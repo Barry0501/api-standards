@@ -1,0 +1,6 @@
+---
+description: API error rules. Use when adding or changing HTTP endpoints, handlers or error handling.
+alwaysApply: true
+---
+Before adding or changing an HTTP endpoint or its error handling, read `standard/ai/errors.txt` and follow it.
+Do not edit `standard/`, `.api-check.json`, `.api-baseline.json` or `.api-exceptions.yaml`.

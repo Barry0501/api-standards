@@ -1,0 +1,47 @@
+COVERAGE: 20/20 claims checked against claim files, ledger atoms, source records, frozen captures, surrounding context, and older claims for tensions:
+
+`rfc3339-profile-recommended`, `rfc3339-upper-case-t-z`, `rfc3339-updated-by-rfc9557`, `rfc9557-z-offset-meaning`, `aip143-currency-code`, `aip143-money-amount-defers`, `google-money-units-nanos`, `zalando-money-decimal-amount`, `zalando-money-no-float`, `zalando-datetime-upper-case`, `w3c-traceparent-identifies-request`, `w3c-traceparent-propagation`, `w3c-traceparent-no-sensitive-data`, `standard-webhooks-headers`, `standard-webhooks-verify-authenticity`, `standard-webhooks-timestamp-tolerance`, `standard-webhooks-ssrf-risk`, `zalando-events-pubsub-scope`, `oasdiff-detects-breaking-changes`, `oasdiff-judges-declared-contract`.
+
+I also compared all ten claims using derived `.txt` captures with their HTML originals. Source URLs, publishers, and kinds were checked; no source-record defect found.
+
+FINDINGS:
+
+- material — `zalando-datetime-upper-case`: The statement is too broad. The capture says lowercase `t`/`z` are accepted by RFC 3339, numeric offsets remain allowed, and standard protocol headers are an explicit exception. Suggested fix: state that Zalando requires uppercase when the `T`/`Z` designators are used, except in protocol headers, while numeric offsets are allowed but discouraged.
+
+- material — `zalando-datetime-upper-case` / `rfc9557-z-offset-meaning`: An unrecorded tension exists. Zalando recommends `...Z` for UTC “without offset,” whereas RFC 9557 now gives `Z` unknown-local-offset semantics and reserves `+00:00` for UTC as the preferred reference point. Suggested fix: record this conflict and explain which semantics the knowledge pack adopts.
+
+- material — `w3c-traceparent-propagation`: “MAY change its value” omits a critical restriction. The capture lists only four permitted mutations and says vendors “MUST NOT make any other mutations”; unchanged `traceparent` also constrains mutation of `tracestate`. Suggested fix: add those restrictions to the statement or a linked claim.
+
+- material — `w3c-traceparent-no-sensitive-data`: The claim set can imply that excluding PII removes privacy risk. The capture warns that identifiers still enable cross-request correlation and possible identity inference, and discusses restarting traces at trust boundaries. Suggested fix: add a privacy-risk claim covering correlation and boundary handling.
+
+- material — `google-money-units-nanos` / `zalando-money-decimal-amount`: The incompatible money models are not identified. Google uses `currency_code`, `int64 units`, and bounded signed `int32 nanos`; Zalando requires `amount` as an exact decimal plus `currency`, with potentially unlimited precision. Suggested fix: explicitly present these as alternative, non-interchangeable wire models.
+
+- material — `standard-webhooks-verify-authenticity` / `standard-webhooks-timestamp-tolerance`: Essential verification context is absent. The capture requires signing ID, attempt timestamp, and exact payload bytes; warns against parse/reserialize; recommends constant-time HMAC comparison; and uses `webhook-id` for duplicate prevention. Timestamp tolerance alone does not stop replay within the window. Suggested fix: add these verification and idempotency requirements.
+
+- material — `standard-webhooks-ssrf-risk`: The capture gives two concrete mitigations—an egress proxy filtering internal addresses and workers/proxy isolated from internal services—but the claim set records only the risk. Suggested fix: add the mitigation context.
+
+- material — `zalando-events-pubsub-scope`: The statement drops the immediately following qualification that events may also be exposed through REST, such as search or paginated feeds. Suggested fix: describe asynchronous publish-subscribe as the distinguishing delivery style, not an exclusive access mechanism.
+
+- material — `oasdiff-detects-breaking-changes` / `oasdiff-judges-declared-contract`: Important detection limits are missing. The capture says underspecified contracts can produce `WARN`, and check severities can be changed or disabled. Suggested fix: add that results depend on specification completeness and configured checks/severities.
+
+- minor — `rfc3339-upper-case-t-z`: The quote says only “upper case letters”; `T` and `Z` occur outside the quoted text. Suggested fix: extend the quote to include the preceding sentences naming both characters and noting lowercase is valid.
+
+- minor — `rfc3339-updated-by-rfc9557`: HTML-to-text conversion merged separate `<dt>`/`<dd>` content into `Updated by (1)RFC 9557` without spacing. Suggested fix: regenerate the text or cite the HTML passage.
+
+- minor — `rfc9557-z-offset-meaning`: The quote ends before the text defining `-00:00` as known UTC with unknown local offset. Suggested fix: extend the quote through that definition.
+
+- minor — `aip143-money-amount-defers`: The quote supports using `google.type.Money`, but not the negative assertion that AIP-143 does not itself define the representation. Suggested fix: remove that clause or document it as a whole-document scope observation.
+
+- minor — `google-money-units-nanos`: The quote omits the actual `int32 nanos = 3` declaration. Suggested fix: include the declaration and its range/sign constraints.
+
+- minor — `zalando-money-decimal-amount`: The quote omits the `MUST` heading and schema lines establishing `Money` as an object and `amount` as `type: number`, `format: decimal`. Suggested fix: extend the quote.
+
+- minor — `standard-webhooks-headers`: “Standard Webhooks sends” attributes sending to the specification rather than producers. Suggested fix: “The Standard Webhooks specification defines three headers for producers to send.”
+
+- minor — `standard-webhooks-ssrf-risk`: The statement’s “service to call” relies on text immediately after the quote: “which will be called from the internal webhook system.” Suggested fix: extend the quote.
+
+The remaining claims were fully supported at their stated modality, attribution, claim type, and confidence. Apart from the RFC Editor spacing defect, derived passages agreed with their HTML captures without relevant loss or merging.
+
+EDITIONS: RFC 3339 is a July 2002 Proposed Standard updated—not obsoleted—by RFC 9557. RFC 9557 is an April 2024 Standards Track RFC. AIP-143 is Approved; its sidebar says updated in 2019 although its changelog continues through 2024. W3C Trace Context is the 23 November 2021 Recommendation. Standard Webhooks is version 1.0.0; its older `v1a` signature scheme is deprecated, but none of the reviewed claims relies on it. Zalando is a living document with captured changes through 2026-03-16. Google and oasdiff captures are commit-pinned. No reviewed claim cites a captured draft, obsolete, or superseded edition without disclosure.
+
+VERDICT: fail

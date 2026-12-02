@@ -1,0 +1,368 @@
+Source-URL: https://docs.stripe.com/api/customers/create
+Fetched: 2026-12-01T17:13:54+00:00
+
+Find anything
+/
+Ask AI
+Introduction
+Authentication
+Errors
+Expanding Responses
+Idempotent requests
+Include-dependent response values (API v2)
+Metadata
+Pagination
+Request IDs
+Connected Accounts
+Versioning
+Enums
+Core Resources
+Accountsv2
+Account Linksv2
+Account Tokensv2
+US Bank Accountsv2
+GB Bank Accountsv2
+Balances
+Balance Transactions
+Charges
+Customers
+The Customer objectCreate a customerUpdate a customerRetrieve a customerList all customersDelete a customerSearch customers
+Customer Sessions
+Disputes
+Events
+Eventsv2
+Event Destinationsv2
+Files
+File Links
+Mandates
+Payment Intents
+Personsv2
+Person Tokensv2
+Setup Intents
+Setup Attempts
+3DS Authentications
+Payouts
+Refunds
+Confirmation Tokens
+Tokens
+Ephemeral Keys
+Payment Methods
+Payment Methods
+Payment Method Configurations
+Payment Method Domains
+Bank Accounts
+Cash Balances
+Cash Balance Transactions
+Cards
+Sources
+Money Management
+Products
+Products
+Prices
+Coupons
+Promotion Codes
+Discounts
+Tax Codes
+Tax Rates
+Shipping Rates
+Product Catalog
+Trial Offers
+Commerce
+Agentic Commerce
+Shared Payment Issued Tokens
+Shared Payment Granted Tokens
+Checkout
+Checkout Sessions
+Payment Links
+Payment Links
+Billing
+Alerts
+Credit Balance Summaries
+Credit Balance Transactions
+Credit Grants
+Credit Notes
+Customer Balance Transactions
+Customer Portal Configurations
+Customer Portal Sessions
+Feedback Options
+Invoices
+Invoice Items
+Invoice Line Items
+Invoice Payments
+Invoice Rendering Templates
+Billing Meters
+Billing Meter Events
+Billing Meter Event Adjustments
+Meter Event Adjustmentsv2
+Meter Event Streamsv2
+Billing Meter Event Summaries
+Meter Eventsv2
+Plans
+Quotes
+Subscriptions
+Subscription Items
+Subscription Schedules
+Tax IDs
+Test Clocks
+Capital
+Financing Offers
+Financing Summaries
+Connect
+Accounts
+Login Links
+Account Links
+Account Sessions
+Application Fees
+Application Fee Refunds
+Capabilities
+Country Specs
+Balance Settings
+External Bank Accounts
+External Account Cards
+Persons
+Top-ups
+Transfers
+Transfer Reversals
+Secrets
+App Installs
+Reserves
+Fraud
+Issuing
+Terminal
+Treasury for Platforms
+Payment Records
+Account Evaluation
+Entitlements
+Sigma
+Reporting
+Financial Connections
+Tax
+Identity
+Crypto
+Climate
+Tax Reporting
+Forwarding
+Privacy
+Webhooks
+Sandboxes
+Claimable Sandboxesv2
+2026-11-18.endive
+API Reference
+Docs
+Support
+Sign in →
+Create a customer v1
+Ask about this section
+Copy for LLM
+View as Markdown
+POST /v1/customers
+Creates a new customer object.
+Parameters
+addressobjectRequired if calculating taxes
+The customer’s address. Learn about country-specific requirements for calculating tax.
+Show child parameters
+descriptionstring
+An arbitrary string that you can attach to a customer object. It is displayed alongside the customer in the dashboard.
+emailstring
+Customer’s email address. It’s displayed alongside the customer in your dashboard and can be useful for searching and tracking. This may be up to 512 characters.
+The maximum length is 512 characters.
+metadatamap
+Set of key-value pairs that you can attach to an object. This can be useful for storing additional information about the object in a structured format. Individual keys can be unset by posting an empty value to them. All keys can be unset by posting an empty value to metadata.
+namestring
+The customer’s full name or business name.
+The maximum length is 256 characters.
+payment_methodstring
+ID of the PaymentMethod to attach to the customer
+phonestring
+The customer’s phone number.
+The maximum length is 20 characters.
+shippingobject
+The customer’s shipping information. Appears on invoices emailed to this customer.
+Show child parameters
+taxobjectRecommended if calculating taxes
+Tax details about the customer.
+Show child parameters
+More parameters
+Expand all
+balanceinteger
+business_namestring
+cash_balanceobject
+individual_namestring
+invoice_prefixstring
+invoice_settingsobject
+marketing_attributionsarray of objectsPreview feature
+next_invoice_sequenceinteger
+preferred_localesarray of strings
+sourcestring
+tax_exemptenum
+tax_id_dataarray of objects
+test_clockstring
+Returns
+Returns a customer object if the call succeeded. The returned object will have information about subscriptions, discount, and payment sources, if that information has been provided. If an invoice payment is due and a source is not provided, the call will raise an error. If a non-existent plan or a non-existent or expired coupon is provided, the call will raise an error.
+If a source has been attached to the customer, the returned customer object will have a default_source attribute, which is an ID that can be expanded into the full source details when retrieving the customer.
+curl https://api.stripe.com/v1/customers \
+-u "sk_test_...sk_test_...:" \
+-H "Stripe-Version: 2026-11-18.endive" \
+-d "name=Jenny Rosen" \
+--data-urlencode "email=jennyrosen@example.com"
+Response
+{
+"id": "cus_NffrFeUfNV2Hib",
+"object": "customer",
+"address": null,
+"balance": 0,
+"created": 1680893993,
+"currency": null,
+"default_source": null,
+"delinquent": false,
+"description": null,
+"email": "jennyrosen@example.com",
+"invoice_prefix": "0759376C",
+"invoice_settings": {
+"custom_fields": null,
+"default_payment_method": null,
+"footer": null,
+"rendering_options": null
+},
+"livemode": false,
+"metadata": {},
+"name": "Jenny Rosen",
+"next_invoice_sequence": 1,
+"phone": null,
+"preferred_locales": [],
+"shipping": null,
+"tax_exempt": "none",
+"test_clock": null
+}
+Update a customer v1
+Ask about this section
+Copy for LLM
+View as Markdown
+POST /v1/customers/:id
+Updates the specified customer by setting the values of the parameters passed. Any parameters not provided are left unchanged. For example, if you pass the source parameter, that becomes the customer’s active source (such as a card) to be used for all charges in the future. When you update a customer to a new valid card source by passing the source parameter: for each of the customer’s current subscriptions, if the subscription bills automatically and is in the past_due state, then the latest open invoice for the subscription with automatic collection enabled is retried. This retry doesn’t count as an automatic retry, and doesn’t affect the next regularly scheduled payment for the invoice. Changing the default_source for a customer doesn’t trigger this behavior.
+This request accepts mostly the same arguments as the customer creation call.
+Parameters
+idstringRequired
+Unique identifier for the object.
+addressobjectRequired if calculating taxes
+The customer’s address. Learn about country-specific requirements for calculating tax.
+Show child parameters
+descriptionstring
+An arbitrary string that you can attach to a customer object. It is displayed alongside the customer in the dashboard.
+emailstring
+Customer’s email address. It’s displayed alongside the customer in your dashboard and can be useful for searching and tracking. This may be up to 512 characters.
+The maximum length is 512 characters.
+metadatamap
+Set of key-value pairs that you can attach to an object. This can be useful for storing additional information about the object in a structured format. Individual keys can be unset by posting an empty value to them. All keys can be unset by posting an empty value to metadata.
+namestring
+The customer’s full name or business name.
+The maximum length is 256 characters.
+phonestring
+The customer’s phone number.
+The maximum length is 20 characters.
+shippingobject
+The customer’s shipping information. Appears on invoices emailed to this customer.
+Show child parameters
+taxobjectRecommended if calculating taxes
+Tax details about the customer.
+Show child parameters
+More parameters
+Expand all
+balanceinteger
+business_namestring
+cash_balanceobject
+default_sourcestring
+individual_namestring
+invoice_prefixstring
+invoice_settingsobject
+marketing_attributionsarray of objectsPreview feature
+next_invoice_sequenceinteger
+preferred_localesarray of strings
+sourcestring
+tax_exemptenum
+Returns
+Returns the customer object if the update succeeded. Raises an error if update parameters are invalid (for example, specifying an invalid source).
+curl https://api.stripe.com/v1/customers/{{CUSTOMER_ID}} \
+-u "sk_test_...sk_test_...:" \
+-H "Stripe-Version: 2026-11-18.endive" \
+-d "metadata[order_id]=6735"
+Response
+{
+"id": "cus_NffrFeUfNV2Hib",
+"object": "customer",
+"address": null,
+"balance": 0,
+"created": 1680893993,
+"currency": null,
+"default_source": null,
+"delinquent": false,
+"description": null,
+"email": "jennyrosen@example.com",
+"invoice_prefix": "0759376C",
+"invoice_settings": {
+"custom_fields": null,
+"default_payment_method": null,
+"footer": null,
+"rendering_options": null
+},
+"livemode": false,
+"metadata": {
+"order_id": "6735"
+},
+"name": "Jenny Rosen",
+"next_invoice_sequence": 1,
+"phone": null,
+"preferred_locales": [],
+"shipping": null,
+"tax_exempt": "none",
+"test_clock": null
+}
+Retrieve a customer v1
+Ask about this section
+Copy for LLM
+View as Markdown
+GET /v1/customers/:id
+Retrieves a Customer object.
+Parameters
+idstringRequired
+Unique identifier for the object.
+Returns
+Returns the Customer object for a valid identifier. If it’s for a deleted Customer, a subset of the customer’s information is returned, including a deleted property that’s set to true.
+curl https://api.stripe.com/v1/customers/{{CUSTOMER_ID}} \
+-u "sk_test_...sk_test_...:" \
+-H "Stripe-Version: 2026-11-18.endive"
+Response
+{
+"id": "cus_NffrFeUfNV2Hib",
+"object": "customer",
+"address": null,
+"balance": 0,
+"created": 1680893993,
+"currency": null,
+"default_source": null,
+"delinquent": false,
+"description": null,
+"email": "jennyrosen@example.com",
+"invoice_prefix": "0759376C",
+"invoice_settings": {
+"custom_fields": null,
+"default_payment_method": null,
+"footer": null,
+"rendering_options": null
+},
+"livemode": false,
+"metadata": {},
+"name": "Jenny Rosen",
+"next_invoice_sequence": 1,
+"phone": null,
+"preferred_locales": [],
+"shipping": null,
+"tax_exempt": "none",
+"test_clock": null
+}
+Need help? Contact Support.
+Chat with Stripe developers on Discord.
+Check out our changelog.
+Questions? Contact Sales.
+LLM? Read llms.txt.
+Powered by Markdoc

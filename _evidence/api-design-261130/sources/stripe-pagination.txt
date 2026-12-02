@@ -1,0 +1,308 @@
+Source-URL: https://docs.stripe.com/api/pagination
+Fetched: 2026-12-01T17:13:56+00:00
+
+Find anything
+/
+Ask AI
+Introduction
+Authentication
+Errors
+Expanding Responses
+Idempotent requests
+Include-dependent response values (API v2)
+Metadata
+Pagination
+SearchAuto-pagination
+Request IDs
+Connected Accounts
+Versioning
+Enums
+Core Resources
+Accountsv2
+Account Linksv2
+Account Tokensv2
+US Bank Accountsv2
+GB Bank Accountsv2
+Balances
+Balance Transactions
+Charges
+Customers
+Customer Sessions
+Disputes
+Events
+Eventsv2
+Event Destinationsv2
+Files
+File Links
+Mandates
+Payment Intents
+Personsv2
+Person Tokensv2
+Setup Intents
+Setup Attempts
+3DS Authentications
+Payouts
+Refunds
+Confirmation Tokens
+Tokens
+Ephemeral Keys
+Payment Methods
+Payment Methods
+Payment Method Configurations
+Payment Method Domains
+Bank Accounts
+Cash Balances
+Cash Balance Transactions
+Cards
+Sources
+Money Management
+Products
+Products
+Prices
+Coupons
+Promotion Codes
+Discounts
+Tax Codes
+Tax Rates
+Shipping Rates
+Product Catalog
+Trial Offers
+Commerce
+Agentic Commerce
+Shared Payment Issued Tokens
+Shared Payment Granted Tokens
+Checkout
+Checkout Sessions
+Payment Links
+Payment Links
+Billing
+Alerts
+Credit Balance Summaries
+Credit Balance Transactions
+Credit Grants
+Credit Notes
+Customer Balance Transactions
+Customer Portal Configurations
+Customer Portal Sessions
+Feedback Options
+Invoices
+Invoice Items
+Invoice Line Items
+Invoice Payments
+Invoice Rendering Templates
+Billing Meters
+Billing Meter Events
+Billing Meter Event Adjustments
+Meter Event Adjustmentsv2
+Meter Event Streamsv2
+Billing Meter Event Summaries
+Meter Eventsv2
+Plans
+Quotes
+Subscriptions
+Subscription Items
+Subscription Schedules
+Tax IDs
+Test Clocks
+Capital
+Financing Offers
+Financing Summaries
+Connect
+Accounts
+Login Links
+Account Links
+Account Sessions
+Application Fees
+Application Fee Refunds
+Capabilities
+Country Specs
+Balance Settings
+External Bank Accounts
+External Account Cards
+Persons
+Top-ups
+Transfers
+Transfer Reversals
+Secrets
+App Installs
+Reserves
+Fraud
+Issuing
+Terminal
+Treasury for Platforms
+Payment Records
+Account Evaluation
+Entitlements
+Sigma
+Reporting
+Financial Connections
+Tax
+Identity
+Crypto
+Climate
+Tax Reporting
+Forwarding
+Privacy
+Webhooks
+Sandboxes
+Claimable Sandboxesv2
+2026-11-18.endive
+API Reference
+Docs
+Support
+Sign in →
+Pagination
+Ask about this section
+Copy for LLM
+View as Markdown
+All top-level API resources have support for bulk fetches through “list” API methods. For example, you can list charges, list customers, and list invoices. These list API methods share a common structure and accept, at a minimum, the following three parameters: limit, starting_after, and ending_before.
+Stripe’s list API methods use cursor-based pagination through the starting_after and ending_before parameters. Both parameters accept an existing object ID value (see below) and return objects in reverse chronological order. The ending_before parameter returns objects listed before the named object. The starting_after parameter returns objects listed after the named object. These parameters are mutually exclusive. You can use either the starting_after or ending_before parameter, but not both simultaneously.
+Our client libraries offer auto-pagination helpers to traverse all pages of a list.
+Parameters
+limitoptional, default is 10
+This specifies a limit on the number of objects to return, ranging between 1 and 100.
+starting_afteroptional object ID
+A cursor to use in pagination. starting_after is an object ID that defines your place in the list. For example, if you make a list request and receive 100 objects, ending with obj_foo, your subsequent call can include starting_after=obj_foo to fetch the next page of the list.
+ending_beforeoptional object ID
+A cursor to use in pagination. ending_before is an object ID that defines your place in the list. For example, if you make a list request and receive 100 objects, starting with obj_bar, your subsequent call can include ending_before=obj_bar to fetch the previous page of the list.
+List Response Format
+objectstring, value is "list"
+A string that provides a description of the object type that returns.
+dataarray
+An array containing the actual response elements, paginated by any request parameters.
+has_moreboolean
+Whether or not there are more elements available after this set. If false, this set comprises the end of the list.
+urlurl
+The URL for accessing this list.
+v2 API pagination
+APIs within the /v2 namespace contain a different pagination interface than the v1 namespace.
+Was this section helpful?YesNo
+curl -G https://api.stripe.com/v1/customers \
+-u "sk_test_...sk_test_...:" \
+-d limit=3 \
+-d starting_after={{CUSTOMER_ID}}
+Response
+{
+"object": "list",
+"url": "/v1/customers",
+"has_more": false,
+"data": [
+{
+"id": "cus_4QFJOjw2pOmAGJ",
+"object": "customer",
+"address": null,
+"balance": 0,
+"created": 1405641735,
+"currency": "usd",
+"default_source": "card_14HOpG2eZvKYlo2Cz4u5AJG5",
+"delinquent": false,
+"description": "New customer",
+"discount": null,
+"email": null,
+"invoice_prefix": "7D11B54",
+"invoice_settings": {
+"custom_fields": null,
+"default_payment_method": null,
+"footer": null,
+"rendering_options": null
+},
+"livemode": false,
+"metadata": {
+"order_id": "6735"
+},
+"name": "cus_4QFJOjw2pOmAGJ",
+"next_invoice_sequence": 25,
+"phone": null,
+"preferred_locales": [],
+"shipping": null,
+"tax_exempt": "none",
+"test_clock": null
+},
+]
+}
+Search
+Ask about this section
+Copy for LLM
+View as Markdown
+Some top-level API resource have support for retrieval via “search” API methods. For example, you can search charges, search customers, and search subscriptions.
+Stripe’s search API methods utilize cursor-based pagination via the page request parameter and next_page response parameter. For example, if you make a search request and receive "next_page": "pagination_key" in the response, your subsequent call can include page=pagination_key to fetch the next page of results.
+Our client libraries offer auto-pagination helpers to easily traverse all pages of a search result.
+Search request format
+queryrequired
+The search query string. See search query language.
+limitoptional
+A limit on the number of objects returned. Limit can range between 1 and 100, and the default is 10.
+pageoptional
+A cursor for pagination across multiple pages of results. Don’t include this parameter on the first call. Use the next_page value returned in a previous response to request subsequent results.
+Search response format
+objectstring, value is "search_result"
+A string describing the object type returned.
+urlstring
+The URL for accessing this list.
+has_moreboolean
+Whether or not there are more elements available after this set. If false, this set comprises the end of the list.
+dataarray
+An array containing the actual response elements, paginated by any request parameters.
+next_pagestring
+A cursor for use in pagination. If has_more is true, you can pass the value of next_page to a subsequent call to fetch the next page of results.
+total_countoptional positive integer or zero
+The total number of objects that match the query, only accurate up to 10,000. This field isn’t included by default. To include it in the response, expand the total_count field.
+Was this section helpful?YesNo
+curl -G https://api.stripe.com/v1/customers/search \
+-u "sk_test_...sk_test_...:" \
+--data-urlencode "query=name:'Jane Doe'" \
+-d limit=3
+Response
+{
+"object": "search_result",
+"url": "/v1/customers/search",
+"has_more": false,
+"data": [
+{
+"id": "cus_4QFJOjw2pOmAGJ",
+"object": "customer",
+"address": null,
+"balance": 0,
+"created": 1405641735,
+"currency": "usd",
+"default_source": "card_14HOpG2eZvKYlo2Cz4u5AJG5",
+"delinquent": false,
+"description": "someone@example.com for Coderwall",
+"discount": null,
+"email": null,
+"invoice_prefix": "7D11B54",
+"invoice_settings": {
+"custom_fields": null,
+"default_payment_method": null,
+"footer": null,
+"rendering_options": null
+},
+"livemode": false,
+"metadata": {
+"foo": "bar"
+},
+"name": "Jane Doe",
+"next_invoice_sequence": 25,
+"phone": null,
+"preferred_locales": [],
+"shipping": null,
+"tax_exempt": "none",
+"test_clock": null
+}
+]
+}
+Auto-pagination
+Ask about this section
+Copy for LLM
+View as Markdown
+Our libraries support auto-pagination. This feature allows you to easily iterate through large lists of resources without having to manually perform the requests to fetch subsequent pages.
+Since curl simply emits raw HTTP requests, it doesn’t support auto-pagination.
+Was this section helpful?YesNo
+# The auto-pagination feature is specific to Stripe's
+# libraries and cannot be used directly with curl.
+Need help? Contact Support.
+Chat with Stripe developers on Discord.
+Check out our changelog.
+Questions? Contact Sales.
+LLM? Read llms.txt.
+Powered by Markdoc
