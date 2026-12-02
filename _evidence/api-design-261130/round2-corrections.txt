@@ -1,0 +1,44 @@
+Corrections after independent review cursor-review-4.txt (verdict fail, 2026-12-02).
+Each old claim is deprecated, not edited; the replacement holds a corrected atom (round 3, backfill=true).
+rfc9110-post-created-201-location, rfc9110-post-201-body-describes-status -> rfc9110-post-201-location-and-representation: quotes stopped mid-sentence.
+rfc9110-put-replace-200-or-204 -> rfc9110-put-existing-200-or-204: quote omitted the condition (existing representation modified).
+rfc9110-200-post-status-or-result -> rfc9110-200-content-by-method: quote omitted that the table describes 200 content.
+aip133-create-returns-resource, aip133-create-fully-populated -> aip133-create-response-is-resource: omitted the long-running exception.
+rfc8144-extends-representation-to-412 -> rfc8144-412-conditional-representation: overgeneralised; Section 3.2 is a conditional-request rule.
+delete-missing-resource-conflict -> delete-missing-resource-conflict-v2: omitted allow_missing.
+delete-body-conflict -> delete-body-conflict-v2: quote did not show the full-resource directive.
+pagination-added-later-compatibility-tension -> zalando-top-level-object-allows-pagination-later: a difference of scope, not a contradiction (reviewer finding, agreed).
+capec111-json-hijacking-mechanism -> capec111-json-hijacking-mechanism-v2: quote lacked the theft of JSON data.
+zalando-110-top-level-object, zalando-110-no-top-level-maps, zalando-248-page-object-items -> zalando-top-level-object-required, zalando-top-level-no-maps, zalando-page-items-array: rule numbers are not in the frozen text.
+rfc9110-201-primary-resource-identification -> rfc9110-201-primary-resource-of-request: the resource is created by the request, not by the 201 response.
+azure-post-create-201-url -> azure-sync-post-create-201-url: "synchronous" came from table context outside the quote.
+
+Group B (from the failed reviews of runs api-gaps-261201 and api-gaps-261201b, which were never fixed):
+money-models-precision-inference -> money-models-precision-inference-v2: "more than nine decimal places" overstated; only a non-zero fraction beyond nine places is not exact, and int64 units bound the magnitude.
+zalando-money-decimal-amount-r3 -> zalando-money-common-object-v2: omitted that decimal is not a standard OpenAPI format.
+zalando-datetime-upper-case-r2 -> zalando-datetime-upper-case-v3: omitted the scope of Zalando's guidelines (see zalando-guidelines-scope-new-apis).
+standard-webhooks-timestamp-tolerance-r3 -> standard-webhooks-timestamp-tolerance-v4: the 5-minute figure is an example; the ID stays the same across retries. The multi-day retry advice became the claim webhook-multi-day-retry-vs-no-retry-of-failed-retry (CONTRADICTION with http-no-retry-of-failed-retry).
+oasdiff-detects-breaking-changes-r3 -> oasdiff-detects-breaking-changes-v4: omitted ignore, exclude and extension-tracking controls.
+
+Review 3 fixes (replaced claims; each replacement restores a qualification the source states next to the quote):
+aip133-create-response-is-resource -> -v2 (should include fully-populated resource; must include provided fields; long-running case).
+aip135-delete-returns-empty -> aip135-delete-response-v2 (long-running Delete returns an Operation).
+azure-delete-204-even-if-missing -> azure-delete-204-sync-v2 (202 when asynchronous).
+zalando-guidelines-scope-new-apis -> zalando-guidelines-scope-v2 (externally available APIs are re-reviewed).
+heroku-full-resource-200-201 -> heroku-full-resource-v2 ("whenever possible"; DELETE example).
+delete-body-conflict-v2 -> heroku-full-resource-v2: not a stated conflict (Heroku-derived text does not require DELETE to use 200); now a comparison in the guide.
+zalando-top-level-object-allows-pagination-later -> -v2 (quote starts at the antecedent).
+prefer-return-minimal-server-discretion -> prefer-return-minimal-successful-v2 (successful requests).
+webhook-producer-retries-until-success -> webhook-producer-retries-v2 ("may not be possible").
+delete-missing-resource-conflict-v2 -> -v3 (contradicts the sync Azure claim). long-running-post-create-conflict gained a second atom (AIP-133 POST).
+
+Review 4 fixes: w3c-traceparent-unparseable-version-restart -> -v2 (pass-through services should not analyze the version); oasdiff-filter-endpoints added (diff can be narrowed to a subset of endpoints); webhook-attempt-timestamp-refreshed-on-retry added; resolution of webhook-multi-day-retry-vs-no-retry-of-failed-retry reworded (webhook-id supports deduplication only while retained); Zalando scope wording in three editions tables restored with the externally-available exception.
+
+Review 5 (grok-4.7-high) fixes: webhook-multi-day-retry-vs-no-retry-of-failed-retry deprecated, replaced by the FACT webhook-multi-day-retry-schedule: RFC 9110's sentence is about repeating requests after a communication failure, the webhook schedule is an application policy that also retries after non-2xx, so no contradiction is recorded. azure-write-returns-resource-state -> -v2 (202 for asynchronous PUT/POST/DELETE in the quote). azure-post-action-body -> -v2 (200 is the synchronous code). delete-missing-resource-conflict-v3 resolution says the 204 rule is the synchronous one. Guide wording: Zalando also ties the value to UTC; vendors SHOULD minimize trace restarts.
+
+Full self-audit (four read-only audit agents over all 123 cited claims, each finding checked against the capture by me before use). Replaced claims, each restoring a qualification stated next to the quote:
+w3c-traceparent-unparseable-version-restart-v2 -> -v3 (MUST-follow frame; pass-through services); w3c-traceparent-invalid-parent-id -> -v2 (all-zero parent-id); w3c-traceparent-propagation-r2 -> -v3 (closed list; restart SHOULD clean up tracestate); oasdiff-judges-declared-contract-r3 -> -v4 (not for changes that break some setups only); oasdiff-detects-breaking-changes-v4 -> -v6 (disable a check; exclude extension names); standard-webhooks-signed-content-r3 -> standard-webhooks-signing-algorithms plus standard-webhooks-v1a-deprecated (HMAC-SHA256, pure ed25519, raw 32 bytes); standard-webhooks-endpoint-id -> -v2 plus standard-webhooks-endpoint-id-from-producer; standard-webhooks-headers-r2 -> -v2 (space-delimited list for rotation); standard-webhooks-signed-bytes -> -v2 and signed-id-no-full-stop -> standard-webhooks-signed-id-v2 (modality: "important", not "must"); webhook-delivery-success-is-2xx -> webhook-delivery-success-v2 (3xx); azure-delete-lro-202-only -> azure-delete-lro-202-v2 (DELETE LRO and action on existing resource only); azure-put-with-extra-processing-201 -> -v2 (Operation-Id, Operation-Location); azure-delete-204-sync-v2 -> -v3 (403 or 404 for a caller without access); azure-nextlink-omitted-last-page -> -v2 (never null); azure-no-total-count -> -v2 (SHOULD NOT); jsonapi-create-unchanged-204-allowed -> -v2 (client-generated IDs note); oasdiff etc. aip158-end-of-collection-v2 added for the response-body guide (old claim stays cited by the older guide).
+New claims: rfc9110-automatic-retry-scope (backs the webhook Derived note). Corroborating atoms: Zalando UTC paragraph into utc-notation-tension-inference; Azure ARM note into azure-guidelines-data-plane-scope.
+Guides: the Stripe Derived paragraph (no supporting claim) was removed; the Heroku/DELETE negative statement was reworded as a side-by-side listing; the Zalando-versus-AIP-158 Derived text no longer attributes a client-behaviour reason to AIP-158; every Source Editions section now says its rows are page metadata, not claims.
+
+Review 7 fixes: w3c-traceparent-propagation-v3 -> -v4 (sampled-flag update needs a new parent-id; tracestate preservation is an explicit decision); standard-webhooks-signing-algorithms -> -v2 (quote now includes the endpoint_id.msg_id.timestamp.payload formula line); oasdiff-detects-breaking-changes-v6 -> -v7 (quote of the "Command-line tool to compare and detect breaking changes" sentence plus the controls list); jsonapi-create-unchanged-204-allowed-v2 -> -v3 (quote includes the 201-without-primary-data paragraph and the example wording).

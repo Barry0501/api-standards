@@ -1,0 +1,60 @@
+Trial of the errors standard on a real API (2026-12-02)
+Target: a Rust API (disposable local copy, disposable PostgreSQL and Redis; its own repository was not changed).
+Command: python3 standard/checks/api_check.py --spec <openapi.yaml> --blackbox <cases.yaml> --local-only
+Result: FAIL, exit 1. 170 operations in the spec, 9 black-box cases (one per kind).
+The checker had not been independently reviewed after its last changes. One API, one run.
+
+Black-box findings (calls made to the running API):
+FAIL ERR-001 [MUST]  unknown route: content-type is 'application/json'
+FAIL ERR-001 [MUST]  unsupported method: content-type is 'application/json'
+FAIL ERR-001 [MUST]  unknown resource: content-type is 'application/json'
+FAIL ERR-001 [MUST]  no credentials: content-type is 'application/json'
+FAIL ERR-001 [MUST]  learner on an admin route: content-type is 'application/json'
+FAIL ERR-001 [MUST]  malformed JSON: content-type is 'application/json'
+FAIL ERR-001 [MUST]  wrong content type: content-type is 'application/json'
+FAIL ERR-001 [MUST]  invalid field: content-type is 'application/json'
+FAIL ERR-001 [MUST]  invalid query: content-type is 'application/json'
+FAIL ERR-002 [MUST]  unknown route: title must be a string
+FAIL ERR-002 [MUST]  unknown route: status must be an integer
+FAIL ERR-002 [MUST]  unsupported method: title must be a string
+FAIL ERR-002 [MUST]  unsupported method: status must be an integer
+FAIL ERR-002 [MUST]  unknown resource: title must be a string
+FAIL ERR-002 [MUST]  unknown resource: status must be an integer
+FAIL ERR-002 [MUST]  no credentials: title must be a string
+FAIL ERR-002 [MUST]  no credentials: status must be an integer
+FAIL ERR-002 [MUST]  learner on an admin route: title must be a string
+FAIL ERR-002 [MUST]  learner on an admin route: status must be an integer
+FAIL ERR-002 [MUST]  malformed JSON: title must be a string
+FAIL ERR-002 [MUST]  malformed JSON: status must be an integer
+FAIL ERR-002 [MUST]  wrong content type: title must be a string
+FAIL ERR-002 [MUST]  wrong content type: status must be an integer
+FAIL ERR-002 [MUST]  invalid field: title must be a string
+FAIL ERR-002 [MUST]  invalid field: status must be an integer
+FAIL ERR-002 [MUST]  invalid query: title must be a string
+FAIL ERR-002 [MUST]  invalid query: status must be an integer
+FAIL ERR-006 [MUST]  invalid field: 422 needs its own type, not about:blank
+FAIL ERR-006 [MUST]  invalid field: 422 needs a non-empty errors array with detail and pointer
+FAIL ERR-008 [MUST]  no credentials: 401 without WWW-Authenticate
+FAIL ERR-012 [MUST]  unsupported method: expected 405, got 400
+FAIL ERR-012 [MUST]  wrong content type: expected 415, got 400
+FAIL ERR-013 [SHOULD]  unknown route: no trace_id string
+FAIL ERR-013 [SHOULD]  unsupported method: no trace_id string
+FAIL ERR-013 [SHOULD]  unknown resource: no trace_id string
+FAIL ERR-013 [SHOULD]  no credentials: no trace_id string
+FAIL ERR-013 [SHOULD]  learner on an admin route: no trace_id string
+FAIL ERR-013 [SHOULD]  malformed JSON: no trace_id string
+FAIL ERR-013 [SHOULD]  wrong content type: no trace_id string
+FAIL ERR-013 [SHOULD]  invalid field: no trace_id string
+FAIL ERR-013 [SHOULD]  invalid query: no trace_id string
+
+Contract (spec) violations by rule:
+1836 ERR-001
+  17 ERR-006
+ 131 ERR-010
+
+Final lines of the report:
+contract: ran on 170 operations
+ERR-007 canaries: NONE DECLARED
+blackbox: not exercised by any case: ERR-003, ERR-009
+not decided by this tool, needs human review: ERR-005, ERR-007, ERR-011, ERR-012, ERR-013, ERR-014
+result: FAIL (2025 violation(s) of 7 rule(s), 0 warning(s))

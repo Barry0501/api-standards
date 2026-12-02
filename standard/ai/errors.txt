@@ -1,0 +1,41 @@
+# API error rules (for AI coding agents)
+
+Status: all rules approved on 2026-12-01.
+Full text and reasons: `standard/rules/errors.yaml`. If this file and that one differ, that one wins.
+
+Apply when you add or change an HTTP endpoint or its error handling.
+
+The gate fails on a violation of any rule below, SHOULD included. Deviating needs an approved exception
+(where the rule allows one). If a rule cannot apply, or no rule covers the case, stop and ask.
+
+## MUST
+- ERR-001: every 4xx/5xx (except to HEAD) has an `application/problem+json` body. An endpoint whose error format is fixed by an external standard (for example an OAuth token endpoint) keeps that format; ask the user for an approved exception, do not convert it.
+- ERR-002: the body has `title` (string) and `status` (integer). Omit `type` only for a generic error, never on a 422 (it means `about:blank`); when present it is `about:blank` or an absolute URI. Fill these in one shared error helper.
+- ERR-003: `status` equals the HTTP status code.
+- ERR-005: each error a client handles differently has its own stable `type`, documented with title and status. Client data goes in extension members, never only in `detail`. Do not add a separate `code` member.
+- ERR-006: every operation with a request body declares 422; one whose body cannot be semantically invalid needs an approved exception. A 422 has its own `type` URI (not `about:blank`, and not omitted) and a non-empty `errors` array of `{detail, pointer}`; pointer is a JSON Pointer into the request content, such as `#/items/0/quantity`. Invalid query parameters or headers are 400, not 422.
+- ERR-007: never return stack traces, database messages, server file paths or other internals. Output that is intended (such as errors in the user's own code) needs an approved exception. A canary is a fake secret set up for testing; it must never appear in a response and cannot be excused.
+- ERR-008: 401 sends `WWW-Authenticate`; 405 sends `Allow`.
+- ERR-010: each operation declares at least one 4xx, and `500`, `5XX` or `default` (`default` means an error response).
+- ERR-011: never answer a failure with 2xx.
+- ERR-012: status codes: 400 malformed, or invalid query/header without a more specific code; 401 bad or missing credentials; 403 not allowed (404 may hide the resource); 404 not found; 405 method; 406 no acceptable format; 409 state conflict; 412 precondition failed; 413 too large; 415 media type; 422 well-formed but invalid; 428 conditional request required; 429 rate limit; 500 unexpected; 502/504 bad or slow upstream; 503 temporarily unavailable. Other codes keep their standard HTTP meaning.
+- ERR-014: add or update black-box cases when you add or change an endpoint. One case of every kind that applies: `unknown_route`, `unsupported_method` (always); `unknown_resource` (a path has a parameter); `no_credentials` (an operation requires security); `other_users_resource` (both); `malformed_body`, `wrong_content_type`, `invalid_field` (a request body exists); `invalid_query` (a query parameter exists). A kind that does not apply needs an approved exception. CI runs the cases again in a temporary environment.
+
+## SHOULD (the gate fails on these too)
+- ERR-004: extension names match `^[A-Za-z][A-Za-z0-9_]{2,}$`.
+- ERR-009: 429 sends `Retry-After`.
+- ERR-013: include a `trace_id` string that finds the request in logs or traces; with W3C Trace Context it is that trace-id.
+
+## Before saying the work is done
+1. As soon as an endpoint is written or changed, and whenever the user asks for a check: run the verification. If the project documents a one-command script for it, use that. Otherwise start or reload the API locally with the latest code and run `python3 standard/checks/api_check.py --config .api-check.json --local-only`. Never send cases to another host without the user asking.
+2. Results: exit 0 PASS, exit 1 FAIL (fix every listed violation), exit 2 CANNOT VERIFY (something required did not run). Only PASS counts. If you cannot get it, say so and why.
+3. Report the result and the output as they are (result, number and list of violations, rules not exercised). When the user asks for a check, run it and report; do not answer from memory. PASS is not proof of compliance.
+4. Check the rules listed under "needs human review" yourself and say what you checked.
+
+## Do not
+- Do not edit `standard/`, `.api-check.json`, the baseline or the exceptions file, and do not point the checker at other files.
+- Do not run `--write-baseline`, and do not fill in a baseline's `approved_by`, `reason` or `expires`.
+- Do not delete a black-box case, or change its `kind`, name, method, path or expected status to make a check pass. A case of a kind must exercise a spec operation that fits that kind.
+- Do not remove declarations from the OpenAPI file (security, request body, query parameters, responses, operations) unless the API itself changed that way.
+- Do not remove or change `canaries`, and never replace one with a real secret.
+- Do not skip or weaken a rule.

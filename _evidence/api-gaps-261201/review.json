@@ -1,0 +1,68 @@
+{
+  "reviewer_runtime": "cursor-agent",
+  "verdict": "fail",
+  "note": "Cursor Agent 2026.11.22-e9042b2, fresh ask-mode session on a copy without the run README, draft ledger or earlier reports; 20 new claims. Fail: 9 material, 8 minor findings. Report: cursor-review-1.txt",
+  "reviewed_at": "2026-12-01T01:23:01+00:00",
+  "ledger_sha256": "a8a76476ae685a06cf190c40bfd46c0f4249ea10aba02cf9d51b073f7cb71aef",
+  "captures_sha256": "af96fbe046e83e75de064eed53e1cc6d1c6d740276080b490b0c9a70a3762113",
+  "claims_sha256": "eb1d913022b64bb45a2d1505b2ed423ea87ead4686e4770c0a08e1a7591a234c",
+  "confirm_version_na": false,
+  "confirm_execution_na": false,
+  "sources": [
+    {
+      "url": "https://www.rfc-editor.org/rfc/rfc3339.txt",
+      "path": "_evidence/api-gaps-261201/sources/rfc3339.txt",
+      "status": "ok",
+      "quotes_found": 0,
+      "quotes_total": 2,
+      "missing_atoms": [
+        "n1",
+        "n2"
+      ]
+    },
+    {
+      "url": "https://www.rfc-editor.org/rfc/rfc9557.txt",
+      "path": "_evidence/api-gaps-261201/sources/rfc9557.txt",
+      "status": "ok",
+      "quotes_found": 0,
+      "quotes_total": 1,
+      "missing_atoms": [
+        "n4"
+      ]
+    },
+    {
+      "url": "https://raw.githubusercontent.com/standard-webhooks/standard-webhooks/4a8ee40c5bcb6157f856905cc8871040d41a78ce/spec/standard-webhooks.md",
+      "path": "_evidence/api-gaps-261201/sources/standard-webhooks-spec.md",
+      "status": "ok",
+      "quotes_found": 4,
+      "quotes_total": 4,
+      "missing_atoms": []
+    },
+    {
+      "url": "https://raw.githubusercontent.com/googleapis/googleapis/fc38bc195c0db21fbf363f2b6d824b191e7496d1/google/type/money.proto",
+      "path": "_evidence/api-gaps-261201/sources/google-type-money.proto",
+      "status": "ok",
+      "quotes_found": 0,
+      "quotes_total": 1,
+      "missing_atoms": [
+        "n7"
+      ]
+    },
+    {
+      "url": "https://raw.githubusercontent.com/oasdiff/oasdiff/862cbd4c23fc0973968022020aeaec95127775f9/docs/README.md",
+      "path": "_evidence/api-gaps-261201/sources/oasdiff-readme.md",
+      "status": "ok",
+      "quotes_found": 1,
+      "quotes_total": 1,
+      "missing_atoms": []
+    },
+    {
+      "url": "https://raw.githubusercontent.com/oasdiff/oasdiff/862cbd4c23fc0973968022020aeaec95127775f9/docs/WHAT-IS-BREAKING.md",
+      "path": "_evidence/api-gaps-261201/sources/oasdiff-what-is-breaking.md",
+      "status": "ok",
+      "quotes_found": 1,
+      "quotes_total": 1,
+      "missing_atoms": []
+    }
+  ]
+}

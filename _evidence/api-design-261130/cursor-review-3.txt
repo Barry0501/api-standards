@@ -1,0 +1,12 @@
+COVERAGE: Checked all 44 `claims/*.md` files: 42 active claims and the 2 deprecated/superseded claims (`owasp-sensitive-business-flows`, `stripe-2017-side-effects-once`). Also checked all 17 `sources/*.md`, all 22 frozen captures with surrounding context, `evidence.jsonl`, `state.json`, and every line of `web-api-design-foundations.md`.
+
+FINDINGS:
+- minor — `web-api-design-foundations.md` line 236 / `aip158-rpc-paginate-from-start`: The explanation that an unchanged client receives only part of the collection and does not request another page exceeds the anchored claim’s statement and quote. It is nevertheless accurate: the capture’s “Backwards compatibility” section explicitly says the client previously received all 75 resources, then receives only 50 and “does not know to advance pagination.” Suggested fix: add an atom quoting that rationale, or shorten the Derived note to the existing claim that adding pagination is backwards-incompatible.
+
+No material claim defect, incorrect confidence/type, misleading inference, or unrecorded contradiction found. The two substantive source tensions—repeated retries and idempotent side effects—are recorded and explained.
+
+VERSION_MATCH_HONEST: yes — RFC 9110’s record has empty `obsoleted_by` and `updated_by`; the six verified errata are in the stated sections and do not affect quoted sections; OWASP identifies 2023 as latest; AIP states/changelog dates and Stripe publication dates match the captures.
+
+CONFIRM_EXECUTION_NA: yes — this is a documentary evidence pack with no executable deliverable or behavior requiring runtime verification.
+
+VERDICT: pass

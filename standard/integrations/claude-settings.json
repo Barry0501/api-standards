@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(/standard/**)",
+      "Edit(/.api-check.json)",
+      "Edit(/.api-baseline.json)",
+      "Edit(/.api-exceptions.yaml)",
+      "Edit(/.claude/settings.json)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/standard/integrations/gate.py\" claude",
+            "timeout": 90
+          }
+        ]
+      }
+    ]
+  }
+}

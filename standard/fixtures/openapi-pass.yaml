@@ -1,0 +1,49 @@
+openapi: 3.1.0
+info: {title: Pass fixture, version: "1"}
+paths:
+  /orders:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object}
+      responses:
+        "201": {description: Created}
+        "422": {$ref: "#/components/responses/Invalid"}
+        default: {$ref: "#/components/responses/Problem"}
+components:
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status, trace_id]
+      properties:
+        trace_id: {type: string}
+        type: {type: string, format: uri-reference}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+    ValidationProblem:
+      allOf:
+        - {$ref: "#/components/schemas/Problem"}
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: array
+              items:
+                type: object
+                required: [detail, pointer]
+                properties:
+                  detail: {type: string}
+                  pointer: {type: string}
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
+    Invalid:
+      description: Invalid content
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/ValidationProblem"}

@@ -1,0 +1,276 @@
+Source-URL: https://google.aip.dev/143
+Fetched: 2026-12-02T02:42:48+00:00
+
+AIPs
+Jump to Content
+Browse AIPs
+News
+FAQ
+Contributing
+API Linter
+Search this site
+View on GitHub
+AIPs
+Jump to Content
+View on GitHub
+AIPs by Scope
+General
+Google Cloud Platform
+Auth
+Client libraries
+Workspace
+Actions on Google
+AIPs
+1
+AIP Purpose and Guidelines
+2
+AIP Numbering
+3
+AIP Versioning
+8
+AIP Style and Guidance
+9
+Glossary
+100
+API Design Review FAQ
+111
+Planes
+121
+Resource-oriented design
+122
+Resource names
+123
+Resource types
+124
+Resource association
+126
+Enumerations
+127
+HTTP and gRPC Transcoding
+128
+Declarative-friendly interfaces
+129
+Server-Modified Values and Defaults
+130
+Methods
+131
+Standard methods: Get
+132
+Standard methods: List
+133
+Standard methods: Create
+134
+Standard methods: Update
+135
+Standard methods: Delete
+136
+Custom methods
+140
+Field names
+141
+Quantities
+142
+Time and duration
+143
+Standardized codes
+144
+Repeated fields
+145
+Ranges
+146
+Generic fields
+147
+Sensitive fields
+148
+Standard fields
+149
+Unset field values
+151
+Long-running operations
+152
+Jobs
+153
+Import and export
+154
+Resource freshness validation
+155
+Request identification
+156
+Singleton resources
+157
+Partial responses
+158
+Pagination
+159
+Reading across collections
+160
+Filtering
+161
+Field masks
+162
+Resource Revisions
+163
+Change validation
+164
+Soft delete
+165
+Criteria-based delete
+180
+Backwards compatibility
+181
+Stability levels
+182
+External software dependencies
+184
+API version identifiers
+185
+API Versioning
+190
+Naming conventions
+191
+File and directory structure
+192
+Documentation
+193
+Errors
+194
+Automatic retry configuration
+200
+Precedent
+202
+Fields
+203
+Field behavior documentation
+205
+Beta-blocking changes
+210
+Unicode
+211
+Authorization checks
+213
+Common components
+214
+Resource expiration
+215
+API-specific protos
+216
+States
+217
+Unreachable resources
+231
+Batch methods: Get
+233
+Batch methods: Create
+234
+Batch methods: Update
+235
+Batch methods: Delete
+236
+Policy preview
+Standardized codes
+Number
+143
+Permalink
+google.aip.dev/143
+State
+Approved
+Created
+2019-07-24
+Updated
+2019-07-24
+Contents
+Guidance
+Content types
+Countries and regions
+Currency
+Language
+Time zones
+Rationale
+Country/region field naming
+Changelog
+File Bug
+View source
+Edit this page
+API Improvement Proposals
+General AIPs
+Standardized codes
+AIP-143
+Standardized codes
+Many common concepts, such as spoken languages, countries, currency, and so on,
+have common codes (usually formalized by the International Organization for
+Standardization) that are used in data communication and processing.
+These codes address the issue that there are often different ways to express
+the same concept in written language (for example, "United States" and "USA",
+or "Español" and "Spanish").
+Guidance
+For concepts where a standardized code exists and is in common use, fields
+representing these concepts should use the standardized code for both input
+and output.
+// A message representing a book.
+message Book {
+// Other fields...
+// The IETF BCP-47 language code representing the language in which
+// the book was originally written.
+// https://en.wikipedia.org/wiki/IETF_language_tag
+string language_code = 99;
+}
+Fields representing standardized concepts must use the appropriate data
+type for the standard code (usually string).
+Fields representing standardized concepts should not use enums, even if
+they only allow a small subset of possible values. Using enums in this
+situation often leads to frustrating lookup tables when using multiple APIs
+together.
+Fields representing standardized concepts must indicate which standard
+they follow, preferably with a link (either to the standard itself, the
+Wikipedia description, or something similar).
+The field name should end in _code or _type unless the concept has an
+obviously clearer suffix.
+When accepting values provided by users, validation should be
+case-insensitive unless this would introduce ambiguity (for example, accept
+both en-gb and en-GB). When providing values to users, APIs should
+use the canonical case (in the example above, en-GB).
+Content types
+Fields representing a content or media type must use IANA media types.
+For legacy reasons, the field should be called mime_type.
+Countries and regions
+Fields representing individual countries or nations must use the Unicode
+CLDR region codes (list), such as US or CH, and the field
+must be called region_code.
+Important: Please read the rationale for this
+requirement.
+Currency
+Fields representing currency must use ISO-4217 currency codes,
+such as USD or CHF, and the field must be called currency_code.
+Note: For representing an amount of money in a particular currency, rather
+than the currency code itself, use google.type.Money.
+Language
+Fields representing spoken languages must use IETF BCP-47 language
+codes (list), such as en-US or de-CH, and the field must
+be called language_code.
+Time zones
+Fields representing a time zone should use the IANA TZ codes, and the
+field must be called time_zone.
+Fields also may represent a UTC offset rather than a time zone (note that
+these are subtly different). In this case, the field must use the ISO-8601
+format to represent this, and the field must be named utc_offset.
+Rationale
+Country/region field naming
+The use of region_code instead of country_code is critical to being able to
+convey regions that are distinct from any country and to avoid any political
+disputes associated with said region regarding their sovereignty or affiliation.
+Google and many other companies are supporters of Unicode CLDR and standardize
+their product internationalization efforts on Unicode CLDR, and APIs are no
+different here. Furthermore, many of the values supported by Unicode CLDR are
+not countries on their own, so using a more generic name is actually more
+compatible with the specification.
+Changelog
+2024-12-03: Strengthen rationale of country/region field naming
+2024-11-12: Change country/region code list to CLDR list from IANA list
+2020-05-12: Replaced country_code guidance with region_code,
+correcting an original error.
+Except as otherwise noted, the content of this page is licensed under the
+Creative Commons
+Attribution 4.0 License, and code samples are licensed under the
+Apache 2.0 License.
+For details, see content
+licensing.

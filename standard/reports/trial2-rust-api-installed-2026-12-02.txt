@@ -1,0 +1,70 @@
+Trial 2 of the errors standard, run from the installed copy in a real Rust API's repository (2026-12-02)
+Command (from that repository's root): python3 standard/checks/api_check.py --config .api-check.json --local-only
+Environment: disposable PostgreSQL and Redis in containers, local copy of the API built from the same source.
+Result: FAIL, exit 1. 170 operations in the spec, 9 black-box cases, every case fits a spec operation of its kind.
+Checker: version after the second independent review (80 tests). Not reviewed again after its fixes. One API, one run.
+
+Black-box findings (calls made to the running API):
+FAIL ERR-001 [MUST]  unknown route: content-type is 'application/json'
+FAIL ERR-001 [MUST]  unsupported method: content-type is 'application/json'
+FAIL ERR-001 [MUST]  unknown resource: content-type is 'application/json'
+FAIL ERR-001 [MUST]  no credentials: content-type is 'application/json'
+FAIL ERR-001 [MUST]  learner on an admin route: content-type is 'application/json'
+FAIL ERR-001 [MUST]  malformed JSON: content-type is 'application/json'
+FAIL ERR-001 [MUST]  wrong content type: content-type is 'application/json'
+FAIL ERR-001 [MUST]  invalid field: content-type is 'application/json'
+FAIL ERR-001 [MUST]  invalid query: content-type is 'application/json'
+FAIL ERR-002 [MUST]  unknown route: title must be a string
+FAIL ERR-002 [MUST]  unknown route: status must be an integer
+FAIL ERR-002 [MUST]  unsupported method: title must be a string
+FAIL ERR-002 [MUST]  unsupported method: status must be an integer
+FAIL ERR-002 [MUST]  unknown resource: title must be a string
+FAIL ERR-002 [MUST]  unknown resource: status must be an integer
+FAIL ERR-002 [MUST]  no credentials: title must be a string
+FAIL ERR-002 [MUST]  no credentials: status must be an integer
+FAIL ERR-002 [MUST]  learner on an admin route: title must be a string
+FAIL ERR-002 [MUST]  learner on an admin route: status must be an integer
+FAIL ERR-002 [MUST]  malformed JSON: title must be a string
+FAIL ERR-002 [MUST]  malformed JSON: status must be an integer
+FAIL ERR-002 [MUST]  wrong content type: title must be a string
+FAIL ERR-002 [MUST]  wrong content type: status must be an integer
+FAIL ERR-002 [MUST]  invalid field: title must be a string
+FAIL ERR-002 [MUST]  invalid field: status must be an integer
+FAIL ERR-002 [MUST]  invalid query: title must be a string
+FAIL ERR-002 [MUST]  invalid query: status must be an integer
+FAIL ERR-006 [MUST]  invalid field: 422 needs its own type, not about:blank
+FAIL ERR-006 [MUST]  invalid field: 422 needs a non-empty errors array with detail and pointer
+FAIL ERR-008 [MUST]  no credentials: 401 without WWW-Authenticate
+FAIL ERR-012 [MUST]  unsupported method: expected 405, got 400
+FAIL ERR-012 [MUST]  wrong content type: expected 415, got 400
+FAIL ERR-013 [SHOULD]  unknown route: no trace_id string
+FAIL ERR-013 [SHOULD]  unsupported method: no trace_id string
+FAIL ERR-013 [SHOULD]  unknown resource: no trace_id string
+FAIL ERR-013 [SHOULD]  no credentials: no trace_id string
+FAIL ERR-013 [SHOULD]  learner on an admin route: no trace_id string
+FAIL ERR-013 [SHOULD]  malformed JSON: no trace_id string
+FAIL ERR-013 [SHOULD]  wrong content type: no trace_id string
+FAIL ERR-013 [SHOULD]  invalid field: no trace_id string
+FAIL ERR-013 [SHOULD]  invalid query: no trace_id string
+WARN ERR-005 [MUST]  unknown route: warning: body has a 'code' member; ERR-005 says use type
+WARN ERR-005 [MUST]  unsupported method: warning: body has a 'code' member; ERR-005 says use type
+WARN ERR-005 [MUST]  unknown resource: warning: body has a 'code' member; ERR-005 says use type
+WARN ERR-005 [MUST]  no credentials: warning: body has a 'code' member; ERR-005 says use type
+WARN ERR-005 [MUST]  learner on an admin route: warning: body has a 'code' member; ERR-005 says use type
+WARN ERR-005 [MUST]  malformed JSON: warning: body has a 'code' member; ERR-005 says use type
+WARN ERR-005 [MUST]  wrong content type: warning: body has a 'code' member; ERR-005 says use type
+WARN ERR-005 [MUST]  invalid field: warning: body has a 'code' member; ERR-005 says use type
+WARN ERR-005 [MUST]  invalid query: warning: body has a 'code' member; ERR-005 says use type
+
+Contract (spec) violations by rule:
+1836 FAIL ERR-001
+  17 FAIL ERR-006
+ 152 FAIL ERR-008
+ 131 FAIL ERR-010
+
+Final lines of the report:
+contract: ran on 170 operations
+ERR-007 canaries: NONE DECLARED
+blackbox: not exercised by any case: ERR-003, ERR-009
+not decided by this tool, needs human review: ERR-005, ERR-007, ERR-011, ERR-012, ERR-013, ERR-014
+result: FAIL (2177 violation(s) of 7 rule(s), 9 warning(s))

@@ -1,0 +1,202 @@
+# Error rules for any JSON REST API. A rule is "proposed" until the team approves it.
+# Team decisions (user, 2026-11-30): RFC 9457 for public and internal; 400 and 422 are split;
+# no separate "code" member for now; trace_id is SHOULD.
+# Review round 1 (user, 2026-12-01): ERR-001 with approved exceptions, ERR-006 and ERR-010 approved.
+# Review round 2 (user, 2026-12-01): mandatory black-box cases (ERR-014); run them locally as soon as an
+# endpoint is written, with an ephemeral CI environment as the gate; more codes in ERR-012.
+# Review round 3 (user, 2026-12-01): all remaining rules approved; ERR-007 is enforced in three layers.
+# ERR-002: option A approved (title and status required; type only where clients must tell errors apart).
+# Enforcement (user, 2026-12-01): the gate fails on a violation of any rule, SHOULD included.
+# Deviating from a SHOULD rule needs an approved exception with a reason. Heuristic ERR-007 warnings do not fail.
+# 2026-12-01 (user): a 422 needs its own problem type (ERR-006), because clients read its errors member.
+# origin: external = the cited standard already requires it at this level
+#         team     = this standard's own choice (basis only motivates it)
+# check: contract / blackbox = full | partial ; review = a person must judge
+domain: errors
+scope: [public, internal]
+sources:
+  rfc9457: _evidence/api-errors-261130/sources/rfc9457.txt
+  rfc6585: _evidence/api-errors-261130/sources/rfc6585.txt
+  rfc9110: _evidence/api-design-261130/sources/rfc9110.txt
+  w3c-trace: _evidence/api-errors-261130/sources/w3c-trace-context.txt
+
+rules:
+  - id: ERR-001
+    level: MUST
+    origin: team
+    status: approved
+    rule: >-
+      Every 4xx and 5xx response, except to HEAD, has an application/problem+json body. An endpoint whose
+      error format is fixed by an external standard (for example an OAuth token endpoint) needs an approved exception.
+    exceptions: allowed
+    why: Clients can handle errors from every API with one parser.
+    check: {contract: partial, blackbox: partial}
+    basis:
+      - {source: rfc9457, section: "3", quote: 'that format is identified with the "application/problem+json" media type.'}
+
+  - id: ERR-002
+    level: MUST
+    origin: team
+    status: approved
+    rule: >-
+      A problem object has title (string) and status (integer). type may be omitted for a generic error, and then means
+      "about:blank"; an error clients must handle differently needs its own type (ERR-005). When present, type is
+      "about:blank" or an absolute URI.
+    why: RFC 9457 leaves these members optional. A shared error helper can always fill title and status; a generic error needs no type.
+    check: {contract: partial, blackbox: partial}
+    basis:
+      - {source: rfc9457, section: "3.1.1", quote: 'When this member is not present, its value is assumed to be "about:blank".'}
+      - {source: rfc9457, section: "3.1.1", quote: "Consumers MUST use the \"type\" URI (after resolution, if necessary) as the problem type's primary identifier."}
+      - {source: rfc9457, section: "3.1.1", quote: 'it is RECOMMENDED that absolute URIs be used in "type" when possible'}
+
+  - id: ERR-003
+    level: MUST
+    origin: external
+    status: approved
+    rule: The status member equals the HTTP status code of the response.
+    why: Generic HTTP software only reads the real status code.
+    check: {contract: partial, blackbox: partial}
+    basis:
+      - {source: rfc9457, section: "3.1.2", quote: "Generators MUST use the same status code in the actual HTTP response"}
+
+  - id: ERR-004
+    level: SHOULD
+    origin: external
+    status: approved
+    rule: Extension member names start with a letter, use only letters, digits and "_", and have three or more characters.
+    exceptions: allowed
+    why: Keeps names usable in other serializations of problem details.
+    check: {contract: partial, blackbox: partial}
+    basis:
+      - {source: rfc9457, section: "4", quote: "their names SHOULD start with a letter"}
+      - {source: rfc9457, section: "4", quote: "they SHOULD be three characters or longer."}
+
+  - id: ERR-005
+    level: MUST
+    origin: team
+    status: approved
+    rule: Each error a client must handle differently has its own stable type URI. Data a client needs is in extension members, never only in detail. New type URIs are documented with title and status code. Do not add a separate "code" member that duplicates type.
+    why: detail is prose for people. Clients that parse it break when the wording changes.
+    check: {review: required}
+    basis:
+      - {source: rfc9457, section: "3.1.4", quote: 'Consumers SHOULD NOT parse the "detail" member for information'}
+      - {source: rfc9457, section: "4", quote: "New problem type definitions MUST document:"}
+
+  - id: ERR-006
+    level: MUST
+    origin: team
+    status: approved
+    rule: >-
+      Every operation with a request body declares 422; one whose body cannot be semantically invalid needs an
+      approved exception. A 422 response has its own type URI, not "about:blank" (omitting type means "about:blank"),
+      and a non-empty errors array. Each item has detail and pointer
+      (JSON Pointer into the request content, as "#/..."). Invalid query parameters or headers are 400, see ERR-012.
+    exceptions: allowed
+    why: Clients can attach each message to the input that caused it. pointer can only address request content.
+    check: {contract: partial, blackbox: partial}
+    basis:
+      - {source: rfc9457, section: "3", quote: '"pointer" to locate the problem within the request''s content using a'}
+
+  - id: ERR-007
+    level: MUST
+    origin: team
+    status: approved
+    rule: Error responses expose no stack trace, database message, server file path or other implementation detail.
+    why: Such details can help an attacker.
+    enforcement: >-
+      Blocks on a declared canary value (a fake secret used only in the test environment) and on clear signatures
+      (stack trace or crash dump of the runtime in use, database error, connection string with password). Ambiguous patterns such as file
+      paths only warn. A clear signature that is intended (such as returning the user's own code errors) needs an
+      approved exception.
+    exceptions: allowed
+    check: {blackbox: partial, review: required}
+    basis:
+      - {source: rfc9457, section: "4", quote: "Problem details are not a debugging tool for the underlying"}
+      - {source: rfc9457, section: "5", quote: "Risks include leaking information that can be exploited to compromise"}
+
+  - id: ERR-008
+    level: MUST
+    origin: external
+    status: approved
+    rule: A 401 response has a WWW-Authenticate header. A 405 response has an Allow header.
+    why: HTTP requires both.
+    check: {contract: partial, blackbox: partial}
+    basis:
+      - {source: rfc9110, section: "11.6.1", quote: "A server generating a 401 (Unauthorized) response MUST send a WWW-Authenticate header field containing at least one challenge."}
+      - {source: rfc9110, section: "15.5.6", quote: "The origin server MUST generate an Allow header field in a 405 response"}
+
+  - id: ERR-009
+    level: SHOULD
+    origin: team
+    status: approved
+    rule: A 429 response has a Retry-After header.
+    exceptions: allowed
+    why: The client learns how long to wait. RFC 6585 only says MAY.
+    check: {contract: partial, blackbox: partial}
+    basis:
+      - {source: rfc6585, section: "4", quote: "MAY include a Retry-After header indicating how long"}
+
+  - id: ERR-010
+    level: MUST
+    origin: team
+    status: approved
+    rule: Every operation declares at least one 4xx response, and 500, 5XX or default. In this standard, default means an error response.
+    why: The contract tells clients that failures happen and what they look like.
+    check: {contract: full}
+    basis: []
+
+  - id: ERR-011
+    level: MUST
+    origin: team
+    status: approved
+    rule: A failed request is never answered with a 2xx status.
+    why: Clients, proxies and monitoring would treat the failure as success. Per-item results of batch operations are not covered yet.
+    check: {blackbox: partial, review: required}
+    basis: []
+
+  - id: ERR-012
+    level: MUST
+    origin: team
+    status: approved
+    rule: >-
+      Choose the status code as follows. 400 malformed request, or invalid query parameter or header when no more specific code applies. 401 missing or invalid credentials.
+      403 authenticated but not allowed (404 may be used to hide the resource). 404 no such resource.
+      405 method not supported. 409 conflict with current resource state. 412 a request precondition such as If-Match failed.
+      406 no acceptable response format. 413 request content too large. 415 unsupported content format.
+      422 well-formed content that fails validation. 428 a conditional request is required but was not sent. 429 rate limited.
+      500 unexpected server fault. 502 a gateway or proxy got an invalid response from upstream. 503 temporarily unable
+      to serve (overload or maintenance). 504 a gateway or proxy timed out waiting for upstream.
+      This list is not exhaustive; any other status code is used with its standard HTTP meaning.
+    why: The same failure gets the same code in every project. Splitting 400 and 422 this way is a team choice.
+    check: {blackbox: partial, review: required}
+    basis:
+      - {source: rfc9110, section: "15.5.4", quote: 'MAY instead respond with a status code of 404 (Not Found).'}
+      - {source: rfc9110, section: "15.5.10", quote: "request could not be completed due to a conflict with the current state of the target resource."}
+      - {source: rfc6585, section: "3", quote: "The 428 status code indicates that the origin server requires the request to be conditional."}
+      - {source: rfc9110, section: "15.5.21", quote: "the syntax of the request content is correct, but it was unable to process the contained instructions."}
+
+  - id: ERR-013
+    level: SHOULD
+    origin: team
+    status: approved
+    rule: A problem object has a trace_id string that can be used to find the request in server logs or traces. If the service uses W3C Trace Context, it is that trace-id.
+    exceptions: allowed
+    why: A user can report one value and the team can find the failing request.
+    check: {contract: partial, blackbox: partial, review: required}
+    basis:
+      - {source: w3c-trace, section: "3.2.2.3", quote: "used to uniquely identify a distributed trace through a system."}
+
+  - id: ERR-014
+    level: MUST
+    origin: team
+    status: approved
+    rule: >-
+      A project has a black-box case of every kind that applies to its API: unknown_route and unsupported_method
+      always; unknown_resource if a path has a parameter; no_credentials if an operation requires security;
+      other_users_resource if it has both; malformed_body, wrong_content_type and invalid_field if an operation has a
+      request body; invalid_query if an operation has a query parameter. A kind that does not apply needs an approved
+      exception. Run the cases locally when an endpoint is written; CI runs them again in a temporary environment.
+    why: Otherwise a failing case can be avoided by deleting it.
+    check: {blackbox: partial, review: required}
+    exceptions: allowed
+    basis: []

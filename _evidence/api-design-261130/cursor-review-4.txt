@@ -1,0 +1,29 @@
+COVERAGE: Checked all 62 round-2 atoms, corresponding claim files, source records, frozen captures with surrounding context, four guides, Derived passages, four contradictions/resolutions, and editions. All quotes are verbatim, but several excerpts do not fully support their statements. Confirmed the 64 out-of-scope api-gaps claims are uncited.
+
+FINDINGS:
+- material — rfc9110-post-created-201-location: the quote stops before “identifier for the primary resource created,” yet the statement includes that meaning. Evidence: the omitted continuation supplies the identification semantics. Suggested fix: quote the complete sentence.
+- material — rfc9110-post-201-body-describes-status: the quote begins “and a representation” without establishing POST or 201. Suggested fix: use the complete preceding sentence.
+- material — rfc9110-put-replace-200-or-204: the quote omits the condition that an existing representation was successfully modified. Suggested fix: extend the quote through that condition.
+- material — rfc9110-200-post-status-or-result: the table rows do not establish that they describe content in a 200 response. Suggested fix: include the table introduction and heading.
+- material — aip133-create-returns-resource, aip133-create-fully-populated: both omit the immediately following long-running exception, where the response is an Operation. Suggested fix: qualify them as direct/non-long-running responses.
+- material — prefer-return-minimal-server-discretion: the guide presents RFC 7240’s discretion without explaining that RFC 8144 defines precise minimal-response behavior for successful WebDAV requests. Suggested fix: add the successful-request and WebDAV qualifications.
+- material — rfc8144-extends-representation-to-412: the standalone claim overgeneralizes a WebDAV rule and omits that Section 3.2 concerns conditional state-changing requests whose condition evaluates false. Suggested fix: quote Section 3.2 and state its WebDAV scope.
+- material — delete-missing-resource-conflict: the statement omits AIP-135’s `allow_missing` exception, although the resolution mentions it. Suggested fix: say NOT_FOUND is the default unless supported `allow_missing` is true.
+- material — delete-body-conflict: the excerpt shows only part of an object and does not establish “the full resource.” Evidence: the capture’s preceding directive says to provide the full resource on 200/201, including DELETE. Suggested fix: quote that directive.
+- material — long-running-post-create-conflict: the linked AIP claim proves an Operation response but not the asserted POST mapping. Evidence: the capture separately says “The HTTP verb must be POST.” Suggested fix: promote and link that evidence.
+- material — pagination-added-later-compatibility-tension: this is a difference of scope, not a contradiction; its own resolution says Zalando addresses extensible shape while AIP-158 addresses changed pagination behavior. Suggested fix: make the Zalando statement FACT and keep the comparison as labelled Derived text.
+- material — capec111-json-hijacking-mechanism: the quote contains only the Same Origin Policy mechanism, not the statement’s asserted theft of JSON data. Suggested fix: quote CAPEC-111’s complete sentence.
+- material — azure-post-create-201-url and other Azure-backed claims: editions tables say “Azure services,” but the capture redirects management-plane APIs to the ARM contract. Suggested fix: scope these rules to Azure data-plane APIs.
+- minor — rfc9110-201-primary-resource-identification: says the resource is “created by a 201 response”; RFC 9110 says it is created by the request. Suggested fix: use “request.”
+- minor — azure-post-create-201-url: “synchronous” comes from omitted table context. Suggested fix: include that introduction.
+- minor — jsonapi-create-unchanged-204-allowed: the guide omits that the alternative 201 document may contain no primary data. Suggested fix: state both unchanged-resource alternatives fully.
+- minor — prefer-return-representation: omitted context says the representation may describe another affected resource, identified by Content-Location. Suggested fix: add that qualification.
+- minor — prefer-vary-when-caching-affected: `Vary: *` is presented without the RFC warning that it prevents proxy caching or the advice against using Prefer for content negotiation. Suggested fix: include both warnings.
+- minor — jsonapi-delete-200-or-204: nearby rules requiring 202 for incomplete deletion and recommending 404 for a missing resource are omitted. Suggested fix: cite them in the async and missing-resource sections.
+- minor — heroku-full-resource-200-201, delete-body-conflict: publisher “Heroku,” “Heroku-derived,” and the 2016 history date rely on unfrozen repository material. Suggested fix: freeze that provenance or attribute the source to Interagent.
+- minor — zalando-110-top-level-object, zalando-110-no-top-level-maps, zalando-248-page-object-items: rule numbers 110/248 are absent from the round-2 capture. Suggested fix: register the frozen HTML containing those anchors or remove the numbers.
+- minor — successful-write-responses: “HTTP and six published guides” counts one too many non-RFC guides. Suggested fix: say “HTTP and five published guides.”
+
+EDITIONS: RFC 9110, RFC 7240’s June 2014 Proposed Standard status, RFC 8144’s April 2017 update relationship, Azure commit, JSON:API 1.1, Stripe version and v1 scope, and CAPEC-111 version/history are otherwise accurate. RFC 7240’s table correctly reports two verified and three reported errata but omits one rejected erratum; RFC 8144 errata were not captured or checked. Zalando’s rule provenance, Azure’s scope, and Heroku’s publisher/history need correction or frozen support.
+
+VERDICT: fail
