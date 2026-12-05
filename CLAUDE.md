@@ -1,29 +1,29 @@
-# Quy ước thiết kế API
+# API design conventions
 
-Dự án này chứa bộ quy ước REST API và công cụ kiểm tra. Mục tiêu: mọi API do AI viết đều tuân theo quy ước.
+This project holds the REST API conventions and their checking tools. Goal: every API written by AI follows the conventions.
 
 @AGENTS.md
 
-## Khi viết hoặc sửa một API
+## When writing or changing an API
 
-Làm đủ các bước, không bỏ bước nào kể cả với thay đổi nhỏ.
+Do every step; skip none, even for a small change.
 
-1. **Đọc toàn bộ [docs/rules.md](docs/rules.md)** trước khi viết. Phần tóm tắt trong `AGENTS.md` không thay thế được; khi hai bên khác nhau thì `rules.md` đúng.
-2. **Viết spec OpenAPI 3.1 trước, code sau.** Làm theo mẫu [examples/orders.openapi.yaml](examples/orders.openapi.yaml). Schema dùng chung lấy bằng `$ref` từ `schemas/v1/common.yaml`, không định nghĩa lại. Mã lỗi chung nằm ở `errors/catalog.yaml`.
-3. **Chạy kiểm tra** và sửa cho tới khi exit 0:
+1. **Read all of [docs/rules.md](docs/rules.md)** before writing. The summary in `AGENTS.md` is no substitute; when the two differ, `rules.md` is right.
+2. **Write the OpenAPI 3.1 spec first, code second.** Follow the sample [examples/orders.openapi.yaml](examples/orders.openapi.yaml). Take shared schemas by `$ref` from `schemas/v1/common.yaml`; do not redefine them. Shared error codes are in `errors/catalog.yaml`.
+3. **Run the check** and fix until it exits 0:
    ```bash
-   python3 scripts/local_check.py --spec <đường dẫn spec>
+   python3 scripts/local_check.py --spec <path to spec>
    ```
-   Exit 2 (`INCOMPLETE`) nghĩa là có bước không chạy được: không được coi là đạt, hãy báo người dùng. Dòng `NOT RUN` cũng phải nêu trong báo cáo.
-4. **Tự rà phần máy không kiểm** theo `rules.md`:
-   - mọi quy tắc ghi `AI` hoặc `CI + AI`;
-   - các quy tắc ghi `CI` mà lệnh trên không kiểm: `GEN-003`, `STS-003`, `ERR-003`, `ERR-005`, `HDR-006`, `REL-007`;
-   - mục "Rules without a code" (tenant, phân quyền, dữ liệu nhạy cảm).
-5. **Báo cáo:** kết quả lệnh kiểm tra, các quy tắc đã tự rà, và chỗ nào chưa tuân thủ.
+   Exit 2 (`INCOMPLETE`) means a step could not run: do not treat it as a pass, tell the user. `NOT RUN` lines must also appear in the report.
+4. **Review by hand what the machine does not check**, following `rules.md`:
+   - every rule marked `AI` or `CI + AI`;
+   - the rules marked `CI` that the command above does not check: `GEN-003`, `STS-003`, `ERR-003`, `ERR-005`, `HDR-006`, `REL-007`;
+   - the "Rules without a code" section (tenant, authorization, sensitive data).
+5. **Report:** the result of the check command, the rules you reviewed by hand, and anything that does not comply.
 
-Lưu ý:
-- Coi `SHOULD` là bắt buộc. Muốn làm khác thì hỏi người dùng trước; không tự thêm ngoại lệ.
-- Không sửa quy ước, schema chung hay công cụ kiểm tra để spec của mình qua được.
-- Lệnh kiểm tra không thấy hết hành vi lúc chạy. Hành vi lúc chạy (cookie, `Origin`, transaction, audit, phân quyền) phải tự rà và viết test.
+Notes:
+- Treat `SHOULD` as mandatory. To do otherwise, ask the user first; do not add exceptions yourself.
+- Do not edit the conventions, the shared schemas or the checking tools to make your spec pass.
+- The check command cannot see all runtime behaviour. Review runtime behaviour (cookie, `Origin`, transactions, auditing, authorization) yourself and write tests for it.
 
-Trong dự án này, đường dẫn là `schemas/v1/common.yaml` và `scripts/check.py`. Các đường dẫn trong `AGENTS.md` (`api/common.yaml`, `<api-standards>/...`) áp dụng cho repo của service.
+In this project the paths are `schemas/v1/common.yaml` and `scripts/check.py`. The paths in `AGENTS.md` (`api/common.yaml`, `<api-standards>/...`) apply to a service repo.

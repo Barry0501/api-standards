@@ -1,4 +1,4 @@
-# Kiểm tra chính repo bộ quy ước mỗi khi có thay đổi (OPS: sửa quy ước phải chạy lại CI và test).
+# Test the conventions repository itself on every change (OPS: changing a convention must rerun CI and tests).
 name: self-test
 
 on:
@@ -17,22 +17,22 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install pyyaml==6.* pytest==8.*
 
-      - name: Test hàm rule (không cần Spectral)
+      - name: Rule function tests (no Spectral needed)
         run: node --test spectral/test/rules.test.mjs
 
-      - name: Test script
+      - name: Script tests
         run: python3 -m pytest scripts/ -q
 
-      - name: Spectral thật — spec mẫu đạt chuẩn phải pass
+      - name: Real Spectral — the compliant sample spec must pass
         run: npx --yes @stoplight/spectral-cli@6 lint examples/orders.openapi.yaml --ruleset spectral/ruleset.mjs --fail-severity warn
 
-      - name: Spectral thật — spec vi phạm phải fail
+      - name: Real Spectral — the violating spec must fail
         run: |
           if npx --yes @stoplight/spectral-cli@6 lint examples/bad.openapi.yaml --ruleset spectral/ruleset.mjs --fail-severity error; then
-            echo "Spec vi phạm lại pass — bộ rule không còn hoạt động"; exit 1
+            echo "The violating spec passed — the ruleset no longer works"; exit 1
           fi
 
-      - name: Spec mẫu là OpenAPI hợp lệ
+      - name: The sample spec is valid OpenAPI
         run: npx --yes @stoplight/spectral-cli@6 lint examples/orders.openapi.yaml schemas/v1/common.yaml --ruleset spectral/oas-structure.yaml --fail-severity error
 
   crate:

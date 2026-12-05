@@ -1,6 +1,6 @@
 # API Conventions — rule text
 
-> Conventions 1.2.0-draft. Rule text only; the reasons live in the source document "Quy ước v1.0".
+> Conventions 1.2.0-draft. Rule text only; the reasons live in the source document "Conventions v1.0".
 > `Scan:` **CI** = `scripts/check.py` or the framework's tests · **AI** = an agent reviewing the service's spec and code.
 > Groups and exemptions are set in `rules/registry.yaml`, not here.
 

@@ -1,28 +1,28 @@
-# Workflow dùng chung: service gọi workflow này trong CI của mình (xem docs/service-ci.example.yml).
-# Mỗi job là một hard gate; đặt cả 3 job làm required check trong branch protection
-# (áp dụng cả với admin), nếu không CI chỉ là cảnh báo.
+# Reusable workflow: a service calls it from its own CI (see docs/service-ci.example.yml).
+# Each job is a hard gate; set all 3 jobs as required checks in branch protection
+# (applied to admins too), otherwise CI is only a warning.
 name: api-checks
 
 on:
   workflow_call:
     inputs:
       standards_repo:
-        description: Repo chứa bộ quy ước (owner/api-standards)
+        description: Repository that holds the conventions (owner/api-standards)
         type: string
         required: true
       standards_ref:
-        description: Phiên bản bộ quy ước (tag)
+        description: Version of the conventions (tag)
         type: string
         default: v1.0.0
       spec_path:
         type: string
         default: api/openapi.yaml
       config_path:
-        description: Cấu hình dự án (tenancy, plural_allowlist, session_cookie_name); không có file thì dùng mặc định
+        description: Project configuration (tenancy, plural_allowlist, session_cookie_name); defaults apply without the file
         type: string
         default: api-standards.config.yaml
       common_schema_path:
-        description: Bản copy của schemas/v1/common.yaml trong repo service
+        description: The service repo's copy of schemas/v1/common.yaml
         type: string
         default: api/common.yaml
       exceptions_path:
@@ -38,7 +38,7 @@ on:
         type: string
         default: migrations
       start_command:
-        description: Lệnh khởi động service cho contract test (chạy nền)
+        description: Command that starts the service for the contract test (runs in the background)
         type: string
         required: true
       base_url:
@@ -48,19 +48,19 @@ on:
         type: string
         default: /health
       session_cookie_name:
-        description: Trùng với session_cookie_name trong api-standards.config.yaml (HDR-003)
+        description: Same as session_cookie_name in api-standards.config.yaml (HDR-003)
         type: string
         default: session
       origin:
-        description: Origin được service cho phép; bỏ trống thì lấy từ base_url (HDR-003)
+        description: Origin the service allows; empty means derived from base_url (HDR-003)
         type: string
         default: ""
     secrets:
       standards_token:
-        description: Token đọc repo bộ quy ước (nếu repo private)
+        description: Token that can read the conventions repository (if it is private)
         required: false
       contract_test_session:
-        description: Giá trị session cookie của user test, dùng cho contract test
+        description: Session cookie value of a test user, for the contract test
         required: false
 
 env:
@@ -68,7 +68,7 @@ env:
 
 jobs:
   spec:
-    name: spec (GEN-001, GEN-002, Spectral, sổ ngoại lệ Nhóm 2)
+    name: spec (GEN-001, GEN-002, Spectral, Group 2 exception register)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -84,34 +84,34 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install pyyaml==6.*
 
-      - name: GEN-001 — spec phải tồn tại
+      - name: GEN-001 — the spec must exist
         run: |
-          test -f "${{ inputs.spec_path }}" || { echo "GEN-001: không tìm thấy ${{ inputs.spec_path }}"; exit 1; }
+          test -f "${{ inputs.spec_path }}" || { echo "GEN-001: not found: ${{ inputs.spec_path }}"; exit 1; }
 
-      - name: GEN-002 — schema dùng chung không bị sửa
+      - name: GEN-002 — shared schemas are unmodified
         run: |
           diff -u "$STANDARDS/schemas/v1/common.yaml" "${{ inputs.common_schema_path }}" \
-            || { echo "GEN-002: ${{ inputs.common_schema_path }} khác bản chuẩn ${{ inputs.standards_ref }}"; exit 1; }
+            || { echo "GEN-002: ${{ inputs.common_schema_path }} differs from the standard at ${{ inputs.standards_ref }}"; exit 1; }
 
-      - name: Spec là OpenAPI hợp lệ
+      - name: The spec is valid OpenAPI
         run: npx --yes @stoplight/spectral-cli@6 lint "${{ inputs.spec_path }}" --ruleset "$STANDARDS/spectral/oas-structure.yaml" --fail-severity error
 
-      - name: Bộ rule theo cấu hình dự án
+      - name: Ruleset for the project configuration
         run: |
           python3 "$STANDARDS/scripts/project_config.py" --config "${{ inputs.config_path }}" \
             --emit-ruleset "$STANDARDS/spectral/ruleset.project.mjs"
 
-      - name: Bộ rule quy ước (báo cáo cho người đọc)
+      - name: Convention ruleset (human-readable report)
         run: npx --yes @stoplight/spectral-cli@6 lint "${{ inputs.spec_path }}" --ruleset "$STANDARDS/spectral/ruleset.project.mjs" --fail-severity hint || true
 
-      - name: Cổng Nhóm 1 + Nhóm 2
+      - name: Group 1 + Group 2 gate
         run: |
           npx --yes @stoplight/spectral-cli@6 lint "${{ inputs.spec_path }}" \
             --ruleset "$STANDARDS/spectral/ruleset.project.mjs" --format json --output spectral.json --fail-severity hint || true
           python3 "$STANDARDS/scripts/check_exceptions.py" --results spectral.json --exceptions "${{ inputs.exceptions_path }}"
 
   code:
-    name: code (ast-grep, mã lỗi, migration)
+    name: code (ast-grep, error codes, migrations)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -133,7 +133,7 @@ jobs:
           printf 'ruleDirs:\n  - .standards/ast-grep/rules\n' > sgconfig.yml
           npx --yes @ast-grep/cli scan "${{ inputs.src_dir }}"
 
-      - name: ERR-002, ERR-003 — danh mục mã lỗi
+      - name: ERR-002, ERR-003 — error code catalog
         run: |
           base_args=()
           if [ "${{ github.event_name }}" = "pull_request" ] && \
@@ -143,7 +143,7 @@ jobs:
           python3 .standards/scripts/check_error_codes.py --catalog "${{ inputs.catalog_path }}" \
             --spec "${{ inputs.spec_path }}" --src "${{ inputs.src_dir }}" "${base_args[@]}"
 
-      - name: REL-002 — cột audit trên mọi bảng nghiệp vụ
+      - name: REL-002 — audit columns on every business table
         run: |
           python3 .standards/scripts/check_migrations.py --dir "${{ inputs.migrations_dir }}" \
             --exempt "${{ inputs.migrations_dir }}/.audit-exempt"
@@ -163,22 +163,22 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install "schemathesis>=4,<5"
 
-      - name: Khởi động service
+      - name: Start the service
         run: |
           ( ${{ inputs.start_command }} ) > service.log 2>&1 &
           for i in $(seq 1 60); do
             curl -fsS "${{ inputs.base_url }}${{ inputs.health_path }}" > /dev/null && exit 0
             sleep 2
           done
-          echo "Service không khởi động được"; cat service.log; exit 1
+          echo "The service did not start"; cat service.log; exit 1
 
-      - name: Tên cookie và Origin cho contract test (HDR-003)
+      - name: Cookie name and Origin for the contract test (HDR-003)
         env:
           BASE_URL: ${{ inputs.base_url }}
           COOKIE_BASE: ${{ inputs.session_cookie_name }}
           ORIGIN: ${{ inputs.origin }}
         run: |
-          # __Host- cần Secure nên chỉ dùng được qua HTTPS; HTTP local dùng tên _dev
+          # __Host- needs Secure, so it only works over HTTPS; local HTTP uses the _dev name
           case "$BASE_URL" in
             https://*) cookie="__Host-$COOKIE_BASE" ;;
             *) cookie="${COOKIE_BASE}_dev" ;;
@@ -186,7 +186,7 @@ jobs:
           origin="${ORIGIN:-$(printf '%s' "$BASE_URL" | sed -E 's#^(https?://[^/]+).*#\1#')}"
           { echo "SESSION_COOKIE=$cookie"; echo "REQUEST_ORIGIN=$origin"; } >> "$GITHUB_ENV"
 
-      - name: Nhóm 1 — response khớp spec, không 5xx với input sai, header và format lỗi
+      - name: Group 1 — responses match the spec, no 5xx on bad input, headers and error format
         env:
           PYTHONPATH: .standards
           SCHEMATHESIS_HOOKS: contract_checks.hooks
@@ -196,7 +196,7 @@ jobs:
             --header "Cookie: $SESSION_COOKIE=$SESSION" \
             --header "Origin: $REQUEST_ORIGIN"
 
-      - name: Nhóm 2 — Cache-Control (HDR-006), cảnh báo
+      - name: Group 2 — Cache-Control (HDR-006), warning only
         continue-on-error: true
         env:
           PYTHONPATH: .standards

@@ -1,72 +1,71 @@
 # api-design-standard
 
-Bộ quy ước REST API và công cụ kiểm tra spec, để AI viết API tuân theo quy ước.
+REST API conventions and a spec checking tool, so that APIs written by AI follow the conventions.
 
-## Thành phần
+## Contents
 
-| Đường dẫn | Nội dung |
+| Path | What it holds |
 |---|---|
-| `CLAUDE.md` | Quy trình bắt buộc cho Claude Code khi viết API |
-| `AGENTS.md` | Tóm tắt quy ước cho AI và lập trình viên |
-| `docs/rules.md` | Nội dung quy tắc, bản chuẩn |
-| `docs/Bộ quy ước API backend.md` | Kiến thức nền và các quyết định |
-| `rules/registry.yaml` | Nhóm của từng quy tắc (1: chặn, 2: cần ngoại lệ, 3: khuyến nghị) |
-| `schemas/v1/common.yaml` | Schema dùng chung |
-| `examples/` | Spec mẫu đúng và spec cố ý sai |
-| `errors/catalog.yaml` | Mã lỗi dùng chung |
-| `scripts/`, `spectral/` | Công cụ kiểm tra |
-| `docs/*.example*`, `docs/pull_request_template.md` | File mẫu cho repo của service |
+| `CLAUDE.md` | Required workflow for Claude Code when writing an API |
+| `AGENTS.md` | Summary of the conventions for AI agents and developers |
+| `docs/rules.md` | Rule text, the authoritative version |
+| `rules/registry.yaml` | Group of each rule (1: blocking, 2: needs an exception, 3: recommendation) |
+| `schemas/v1/common.yaml` | Shared schemas |
+| `examples/` | A compliant sample spec and a deliberately broken one |
+| `errors/catalog.yaml` | Shared error codes |
+| `scripts/`, `spectral/` | Checking tools |
+| `docs/*.example*`, `docs/pull_request_template.md` | Template files for a service repo |
 
-## Kiểm tra một spec
-
-```bash
-python3 scripts/check.py --spec <đường dẫn spec> --stage spec
-```
-
-Exit code: 0 đạt, 1 có vi phạm, 2 lỗi cấu hình hoặc công cụ. Cần python3, node, npm và git. Lần chạy đầu trên máy mới sẽ tải Spectral về `~/.cache/api-standards/`.
-
-Tên session cookie mặc định là `session`; đổi bằng `session_cookie_name` trong `api-standards.config.yaml` (mẫu: `docs/api-standards.config.example.yaml`).
-
-## Dùng cho repo của một service
-
-Từ thư mục gốc của service:
+## Check one spec
 
 ```bash
-python3 <đường dẫn dự án này>/scripts/sync_copies.py --write --repo <owner>/api-standards --ref <phiên bản>
+python3 scripts/check.py --spec <path to spec> --stage spec
 ```
 
-Lệnh tạo `api/common.yaml`, `AGENTS.md`, PR template và CODEOWNERS. Với Claude Code, thêm vào `CLAUDE.md` của service dòng `@AGENTS.md`.
+Exit code: 0 pass, 1 violations, 2 configuration or tool error. Needs python3, node, npm and git. The first run on a new machine downloads Spectral into `~/.cache/api-standards/`.
 
-## Chạy toàn bộ kiểm tra ở máy
+The default session cookie name is `session`; change it with `session_cookie_name` in `api-standards.config.yaml` (template: `docs/api-standards.config.example.yaml`).
 
-Từ thư mục gốc của service:
+## Use in a service repo
+
+From the service root:
 
 ```bash
-python3 <đường dẫn dự án này>/scripts/local_check.py
+python3 <path to this project>/scripts/sync_copies.py --write --repo <owner>/api-standards --ref <version>
 ```
 
-| Bước | Chạy khi | Cần cài |
+The command creates `api/common.yaml`, `AGENTS.md`, the PR template and CODEOWNERS. For Claude Code, add the line `@AGENTS.md` to the service's `CLAUDE.md`.
+
+## Run all checks locally
+
+From the service root:
+
+```bash
+python3 <path to this project>/scripts/local_check.py
+```
+
+| Step | Runs when | Needs |
 |---|---|---|
-| spec | luôn chạy | node, npm |
-| ast-grep | có code Rust trong `src/` | `cargo install ast-grep --locked` |
-| error codes | có `src/` | |
-| migrations | có `migrations/` | |
-| tests | có `Cargo.toml` (`cargo test`) | Rust |
-| contract | có `--url` và biến `CONTRACT_TEST_SESSION` | `pip install "schemathesis>=4,<5"` |
+| spec | always | node, npm |
+| ast-grep | there is Rust code in `src/` | `cargo install ast-grep --locked` |
+| error codes | `src/` exists | |
+| migrations | `migrations/` exists | |
+| tests | `Cargo.toml` exists (`cargo test`) | Rust |
+| contract | `--url` is given and `CONTRACT_TEST_SESSION` is set | `pip install "schemathesis>=4,<5"` |
 
-`--spec <file>` chỉ định spec (bước spec khi đó chỉ kiểm quy tắc spec). Exit code: 0 đạt, 1 có vi phạm, 2 có bước không chạy được. Lệnh này không chặn merge; việc đó là của CI.
+`--spec <file>` selects the spec (the spec step then checks the spec rules only). Exit code: 0 pass, 1 violations, 2 a step could not run. This command does not block merges; that is CI's job.
 
 ## CI (hard gate)
 
-| File | Vai trò |
+| File | Role |
 |---|---|
-| `.github/workflows/api-checks.yml` | Workflow dùng chung, repo của service gọi tới (mẫu: `docs/service-ci.example.yml`) |
-| `.github/workflows/self-test.yml` | Kiểm tra chính dự án này |
-| `ast-grep/`, `contract_checks/`, `crates/` | Quét code Rust, contract test, thư viện Rust |
+| `.github/workflows/api-checks.yml` | Reusable workflow that a service repo calls (template: `docs/service-ci.example.yml`) |
+| `.github/workflows/self-test.yml` | Tests this project itself |
+| `ast-grep/`, `contract_checks/`, `crates/` | Rust code scanning, contract tests, Rust library |
 
-CI chỉ chặn merge khi các job được đặt làm **required check** trong branch protection (áp dụng cả với admin).
+CI blocks merges only when the jobs are set as **required checks** in branch protection (applied to admins too).
 
-## Chạy test của công cụ
+## Run the tool's own tests
 
 ```bash
 node --test spectral/test/rules.test.mjs
@@ -76,7 +75,7 @@ node --test spectral/test/rules.test.mjs
 python3 -m pytest scripts/ -q
 ```
 
-## Chưa được kiểm tra tự động
+## Not checked automatically
 
-- Quy tắc ghi `Scan: AI`.
-- Hành vi lúc chạy: thuộc tính cookie, kiểm tra `Origin`, transaction, audit, phân quyền theo đối tượng.
+- Rules marked `Scan: AI`.
+- Runtime behaviour: cookie attributes, the `Origin` check, transactions, auditing, per-object authorization.
