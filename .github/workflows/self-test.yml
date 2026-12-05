@@ -1,0 +1,49 @@
+# Kiểm tra chính repo bộ quy ước mỗi khi có thay đổi (OPS: sửa quy ước phải chạy lại CI và test).
+name: self-test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pyyaml==6.* pytest==8.*
+
+      - name: Test hàm rule (không cần Spectral)
+        run: node --test spectral/test/rules.test.mjs
+
+      - name: Test script
+        run: python3 -m pytest scripts/ -q
+
+      - name: Spectral thật — spec mẫu đạt chuẩn phải pass
+        run: npx --yes @stoplight/spectral-cli@6 lint examples/orders.openapi.yaml --ruleset spectral/ruleset.mjs --fail-severity warn
+
+      - name: Spectral thật — spec vi phạm phải fail
+        run: |
+          if npx --yes @stoplight/spectral-cli@6 lint examples/bad.openapi.yaml --ruleset spectral/ruleset.mjs --fail-severity error; then
+            echo "Spec vi phạm lại pass — bộ rule không còn hoạt động"; exit 1
+          fi
+
+      - name: Spec mẫu là OpenAPI hợp lệ
+        run: npx --yes @stoplight/spectral-cli@6 lint examples/orders.openapi.yaml schemas/v1/common.yaml --ruleset spectral/oas-structure.yaml --fail-severity error
+
+  crate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crates/api-standards
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - run: cargo fmt --check
+      - run: cargo clippy --all-features -- -D warnings
+      - run: cargo test --all-features

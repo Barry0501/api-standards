@@ -1,0 +1,6 @@
+{
+  "name": "api-standards-spectral",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@stoplight/spectral-cli": "6.17.1" }
+}

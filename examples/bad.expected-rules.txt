@@ -1,0 +1,44 @@
+# Canary: the exact set of rule codes that examples/bad.openapi.yaml must produce
+# through Spectral → findings → gate on every check.py run. A difference fails the run with ENG-001.
+# Update this list in the same pull request that changes the ruleset or the bad spec.
+GEN-001
+GEN-002
+URL-002
+URL-003
+URL-004
+URL-005
+URL-006
+URL-007
+MTH-001
+MTH-002
+MTH-003
+MTH-006
+STS-001
+STS-004
+RES-001
+RES-002
+RES-003
+RES-004
+RES-005
+DAT-001
+DAT-002
+DAT-003
+DAT-004
+DAT-005
+DAT-006
+DAT-007
+DAT-008
+ERR-001
+ERR-002
+COL-001
+COL-002
+COL-003
+COL-004
+COL-006
+HDR-001
+HDR-002
+HDR-003
+HDR-004
+HDR-005
+HDR-008
+REL-006

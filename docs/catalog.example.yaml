@@ -1,0 +1,8 @@
+# Place in the service repo: errors/catalog.yaml
+# Only this service's business error codes. The shared codes (INVALID_REQUEST, NOT_FOUND, VALIDATION_FAILED, ...)
+# come from api-standards at the version CI uses (docs/rules.md#error-catalog): do not copy them here.
+# Codes start with the resource name (ERR-002). Released codes are never removed and never change HTTP status
+# (ERR-003); to retire one, set deprecated: true. The examples below belong to an orders service: replace them.
+codes:
+  ORDER_NOT_FOUND: { http: 404, meaning: "Order does not exist" }
+  ORDER_ALREADY_SHIPPED: { http: 409, meaning: "Order has been handed over to the carrier and cannot be cancelled" }

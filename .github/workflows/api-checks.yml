@@ -1,0 +1,209 @@
+# Workflow dùng chung: service gọi workflow này trong CI của mình (xem docs/service-ci.example.yml).
+# Mỗi job là một hard gate; đặt cả 3 job làm required check trong branch protection
+# (áp dụng cả với admin), nếu không CI chỉ là cảnh báo.
+name: api-checks
+
+on:
+  workflow_call:
+    inputs:
+      standards_repo:
+        description: Repo chứa bộ quy ước (owner/api-standards)
+        type: string
+        required: true
+      standards_ref:
+        description: Phiên bản bộ quy ước (tag)
+        type: string
+        default: v1.3.0
+      spec_path:
+        type: string
+        default: api/openapi.yaml
+      config_path:
+        description: Cấu hình dự án (tenancy, plural_allowlist, session_cookie_name); không có file thì dùng mặc định
+        type: string
+        default: api-standards.config.yaml
+      common_schema_path:
+        description: Bản copy của schemas/v1/common.yaml trong repo service
+        type: string
+        default: api/common.yaml
+      exceptions_path:
+        type: string
+        default: api/exceptions.yaml
+      catalog_path:
+        type: string
+        default: errors/catalog.yaml
+      src_dir:
+        type: string
+        default: src
+      migrations_dir:
+        type: string
+        default: migrations
+      start_command:
+        description: Lệnh khởi động service cho contract test (chạy nền)
+        type: string
+        required: true
+      base_url:
+        type: string
+        default: http://localhost:8080
+      health_path:
+        type: string
+        default: /health
+      session_cookie_name:
+        description: Trùng với session_cookie_name trong api-standards.config.yaml (HDR-003)
+        type: string
+        default: session
+      origin:
+        description: Origin được service cho phép; bỏ trống thì lấy từ base_url (HDR-003)
+        type: string
+        default: ""
+    secrets:
+      standards_token:
+        description: Token đọc repo bộ quy ước (nếu repo private)
+        required: false
+      contract_test_session:
+        description: Giá trị session cookie của user test, dùng cho contract test
+        required: false
+
+env:
+  STANDARDS: .standards
+
+jobs:
+  spec:
+    name: spec (GEN-001, GEN-002, Spectral, sổ ngoại lệ Nhóm 2)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.standards_repo }}
+          ref: ${{ inputs.standards_ref }}
+          path: .standards
+          token: ${{ secrets.standards_token || github.token }}
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pyyaml==6.*
+
+      - name: GEN-001 — spec phải tồn tại
+        run: |
+          test -f "${{ inputs.spec_path }}" || { echo "GEN-001: không tìm thấy ${{ inputs.spec_path }}"; exit 1; }
+
+      - name: GEN-002 — schema dùng chung không bị sửa
+        run: |
+          diff -u "$STANDARDS/schemas/v1/common.yaml" "${{ inputs.common_schema_path }}" \
+            || { echo "GEN-002: ${{ inputs.common_schema_path }} khác bản chuẩn ${{ inputs.standards_ref }}"; exit 1; }
+
+      - name: Spec là OpenAPI hợp lệ
+        run: npx --yes @stoplight/spectral-cli@6 lint "${{ inputs.spec_path }}" --ruleset "$STANDARDS/spectral/oas-structure.yaml" --fail-severity error
+
+      - name: Bộ rule theo cấu hình dự án
+        run: |
+          python3 "$STANDARDS/scripts/project_config.py" --config "${{ inputs.config_path }}" \
+            --emit-ruleset "$STANDARDS/spectral/ruleset.project.mjs"
+
+      - name: Bộ rule quy ước (báo cáo cho người đọc)
+        run: npx --yes @stoplight/spectral-cli@6 lint "${{ inputs.spec_path }}" --ruleset "$STANDARDS/spectral/ruleset.project.mjs" --fail-severity hint || true
+
+      - name: Cổng Nhóm 1 + Nhóm 2
+        run: |
+          npx --yes @stoplight/spectral-cli@6 lint "${{ inputs.spec_path }}" \
+            --ruleset "$STANDARDS/spectral/ruleset.project.mjs" --format json --output spectral.json --fail-severity hint || true
+          python3 "$STANDARDS/scripts/check_exceptions.py" --results spectral.json --exceptions "${{ inputs.exceptions_path }}"
+
+  code:
+    name: code (ast-grep, mã lỗi, migration)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.standards_repo }}
+          ref: ${{ inputs.standards_ref }}
+          path: .standards
+          token: ${{ secrets.standards_token || github.token }}
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pyyaml==6.*
+
+      - name: ast-grep (GEN-003, DAT-005, DAT-006, DAT-008, ERR-004, tenant, REL-007)
+        run: |
+          printf 'ruleDirs:\n  - .standards/ast-grep/rules\n' > sgconfig.yml
+          npx --yes @ast-grep/cli scan "${{ inputs.src_dir }}"
+
+      - name: ERR-002, ERR-003 — danh mục mã lỗi
+        run: |
+          base_args=()
+          if [ "${{ github.event_name }}" = "pull_request" ] && \
+             git show "origin/${{ github.base_ref }}:${{ inputs.catalog_path }}" > /tmp/base-catalog.yaml 2>/dev/null; then
+            base_args=(--base-catalog /tmp/base-catalog.yaml)
+          fi
+          python3 .standards/scripts/check_error_codes.py --catalog "${{ inputs.catalog_path }}" \
+            --spec "${{ inputs.spec_path }}" --src "${{ inputs.src_dir }}" "${base_args[@]}"
+
+      - name: REL-002 — cột audit trên mọi bảng nghiệp vụ
+        run: |
+          python3 .standards/scripts/check_migrations.py --dir "${{ inputs.migrations_dir }}" \
+            --exempt "${{ inputs.migrations_dir }}/.audit-exempt"
+
+  contract:
+    name: contract (Schemathesis)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.standards_repo }}
+          ref: ${{ inputs.standards_ref }}
+          path: .standards
+          token: ${{ secrets.standards_token || github.token }}
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install "schemathesis>=4,<5"
+
+      - name: Khởi động service
+        run: |
+          ( ${{ inputs.start_command }} ) > service.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -fsS "${{ inputs.base_url }}${{ inputs.health_path }}" > /dev/null && exit 0
+            sleep 2
+          done
+          echo "Service không khởi động được"; cat service.log; exit 1
+
+      - name: Tên cookie và Origin cho contract test (HDR-003)
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          COOKIE_BASE: ${{ inputs.session_cookie_name }}
+          ORIGIN: ${{ inputs.origin }}
+        run: |
+          # __Host- cần Secure nên chỉ dùng được qua HTTPS; HTTP local dùng tên _dev
+          case "$BASE_URL" in
+            https://*) cookie="__Host-$COOKIE_BASE" ;;
+            *) cookie="${COOKIE_BASE}_dev" ;;
+          esac
+          origin="${ORIGIN:-$(printf '%s' "$BASE_URL" | sed -E 's#^(https?://[^/]+).*#\1#')}"
+          { echo "SESSION_COOKIE=$cookie"; echo "REQUEST_ORIGIN=$origin"; } >> "$GITHUB_ENV"
+
+      - name: Nhóm 1 — response khớp spec, không 5xx với input sai, header và format lỗi
+        env:
+          PYTHONPATH: .standards
+          SCHEMATHESIS_HOOKS: contract_checks.hooks
+          SESSION: ${{ secrets.contract_test_session }}
+        run: |
+          st run "${{ inputs.spec_path }}" --url "${{ inputs.base_url }}" --checks all \
+            --header "Cookie: $SESSION_COOKIE=$SESSION" \
+            --header "Origin: $REQUEST_ORIGIN"
+
+      - name: Nhóm 2 — Cache-Control (HDR-006), cảnh báo
+        continue-on-error: true
+        env:
+          PYTHONPATH: .standards
+          SCHEMATHESIS_HOOKS: contract_checks.hooks
+          STANDARDS_GROUP2: "1"
+          SESSION: ${{ secrets.contract_test_session }}
+        run: |
+          st run "${{ inputs.spec_path }}" --url "${{ inputs.base_url }}" --checks cache_control_no_store \
+            --header "Cookie: $SESSION_COOKIE=$SESSION" \
+            --header "Origin: $REQUEST_ORIGIN"

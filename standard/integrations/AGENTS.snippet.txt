@@ -1,3 +1,0 @@
-## API standard
-Before adding or changing an HTTP endpoint or its error handling, read `standard/ai/errors.txt` and follow it.
-If a rule cannot apply, or no rule covers the case, stop and ask. Do not weaken the checks.

@@ -1,0 +1,18 @@
+id: rel-007-shared-http-client
+language: rust
+# Group 2, but "error" so the scan fails: ast-grep does not read api/exceptions.yaml. An exception approved there
+# also needs "// ast-grep-ignore: rel-007-shared-http-client" above the line.
+severity: error
+message: "REL-007 (Group 2): create HTTP clients via api_standards::http_client so they always have a timeout."
+note: "A hanging external service must not drag down the whole system. Full rule: api-standards/docs/rules.md#rel-007"
+url: api-standards/docs/rules.md#rel-007
+files:
+  - "**/*.rs"
+ignores:
+  - "**/api-standards/src/http_client.rs"
+rule:
+  any:
+    - pattern: reqwest::Client::new()
+    - pattern: reqwest::Client::builder()
+    - pattern: Client::builder()
+    - pattern: reqwest::get($$$)

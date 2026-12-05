@@ -1,0 +1,28 @@
+[package]
+name = "api-standards"
+version = "1.0.0"
+edition = "2021"
+description = "Shared data types and middleware implementing API Conventions v1.0 in a 'correct by construction' way."
+license = "UNLICENSED"
+publish = false
+
+[features]
+default = ["axum"]
+# axum integration: IntoResponse, extractors returning standard errors, X-Request-Id middleware.
+axum = ["dep:axum", "dep:tokio", "dep:http"]
+# Shared HTTP client with timeouts (REL-007).
+reqwest = ["dep:reqwest"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+time = { version = "0.3", features = ["serde", "formatting", "parsing", "macros"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+
+axum = { version = "0.8", optional = true, default-features = false, features = ["json", "query"] }
+http = { version = "1", optional = true }
+tokio = { version = "1", optional = true, features = ["macros", "rt"] }
+reqwest = { version = "0.12", optional = true, default-features = false, features = ["json", "rustls-tls"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

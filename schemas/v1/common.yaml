@@ -1,0 +1,212 @@
+openapi: 3.1.0
+info:
+  title: API Standards — shared schemas
+  version: 1.0.0
+  description: |
+    Schemas, parameters, headers and responses shared by every service (GEN-002).
+    Service specs reference this file via $ref and must not redefine them.
+paths: {}
+components:
+  schemas:
+    Id:
+      description: Opaque string; clients must not parse, compare or generate it (DAT-006).
+      type: string
+      minLength: 1
+      maxLength: 64
+      examples: ["ord_01HXYZ"]
+
+    Timestamp:
+      description: RFC 3339 timestamp in UTC, ending with Z (DAT-002).
+      type: string
+      format: date-time
+      pattern: "Z$"
+      examples: ["2026-12-04T03:00:00Z"]
+
+    Date:
+      description: Date without time, YYYY-MM-DD (DAT-003).
+      type: string
+      format: date
+      examples: ["2026-12-04"]
+
+    Money:
+      description: Money is an integer in the currency's smallest unit, with an ISO 4217 code (DAT-005).
+      type: object
+      required: [amount, currency]
+      properties:
+        amount:
+          type: integer
+          format: int64
+          description: Smallest unit of the currency (dong for VND, cents for USD).
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+          description: ISO 4217 code.
+      examples:
+        - { amount: 1500000, currency: VND }
+
+    Pagination:
+      description: Page-based pagination (COL-002).
+      type: object
+      required: [page, page_size, total_items, total_pages]
+      properties:
+        page: { type: integer, minimum: 1 }
+        page_size: { type: integer, minimum: 1, maximum: 50 }
+        total_items: { type: integer, minimum: 0 }
+        total_pages: { type: integer, minimum: 0 }
+
+    CursorPagination:
+      description: Cursor-based pagination for infinite-scroll lists (COL-004).
+      type: object
+      required: [page_size, next_cursor, has_more]
+      properties:
+        page_size: { type: integer, minimum: 1, maximum: 50 }
+        next_cursor: { type: [string, "null"] }
+        has_more: { type: boolean }
+
+    ErrorDetail:
+      type: object
+      required: [field, issue]
+      properties:
+        field:
+          type: string
+          examples: ["items[0].quantity"]
+        issue:
+          type: string
+          pattern: "^[A-Z][A-Z0-9_]*$"
+
+    ErrorBody:
+      type: object
+      required: [code, message, details, trace_id]
+      properties:
+        code:
+          type: string
+          pattern: "^[A-Z][A-Z0-9_]*$"
+        message:
+          type: string
+        details:
+          type: array
+          items: { $ref: "#/components/schemas/ErrorDetail" }
+        trace_id:
+          type: string
+
+    Error:
+      description: Standard error format for every 4xx and 5xx response (ERR-001).
+      type: object
+      required: [error]
+      properties:
+        error: { $ref: "#/components/schemas/ErrorBody" }
+
+    Job:
+      description: Long-running job (REL-006).
+      type: object
+      required: [id, status, created_at, result_url, error]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        status:
+          type: string
+          enum: [PENDING, RUNNING, SUCCEEDED, FAILED]
+        created_at: { $ref: "#/components/schemas/Timestamp" }
+        result_url: { type: [string, "null"] }
+        error:
+          oneOf:
+            - { $ref: "#/components/schemas/ErrorBody" }
+            - { type: "null" }
+
+    JobResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Job" }
+
+  headers:
+    XRequestId:
+      description: Request trace ID; matches trace_id in the error body (HDR-001, ERR-005).
+      required: true
+      schema: { type: string, format: uuid }
+    ETag:
+      description: The resource's version field, in double quotes (HDR-005).
+      schema: { type: string }
+    Location:
+      description: URL of the newly created resource (HDR-007).
+      schema: { type: string }
+    RetryAfter:
+      description: Number of seconds the client should wait before retrying (HDR-007).
+      schema: { type: integer, minimum: 0 }
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PageSize:
+      name: page_size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 50, default: 10 }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+    Query:
+      name: q
+      in: query
+      schema: { type: string, maxLength: 200 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema: { type: string }
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      schema: { type: string, enum: [vi, en], default: en }
+
+  responses:
+    Error:
+      description: Error in the standard format (ERR-001).
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooManyRequests:
+      description: Rate limit exceeded, code RATE_LIMITED (Retry-After per HDR-007).
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ServiceUnavailable:
+      description: Temporarily unavailable.
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NoContent:
+      description: Success, no body.
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+    Accepted:
+      description: Accepted, processed asynchronously (REL-006).
+      headers:
+        X-Request-Id: { $ref: "#/components/headers/XRequestId" }
+        Location: { $ref: "#/components/headers/Location" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/JobResponse" }
+
+  securitySchemes:
+    SessionCookie:
+      description: >-
+        Session cookie (HDR-003). A spec declares this scheme in its own components, with
+        name __Host-<session_cookie_name> from api-standards.config.yaml.
+      type: apiKey
+      in: cookie
+      name: __Host-session

@@ -1,0 +1,18 @@
+id: tenant-id-not-from-request
+language: rust
+severity: error
+message: "tenant_id comes only from the authenticated session via TenantContext; request DTOs must not have a tenant_id field."
+note: "Full rule: api-standards/docs/rules.md#no-code"
+url: api-standards/docs/rules.md#no-code
+files:
+  - "**/dto/**"
+  - "**/dtos/**"
+  - "**/request/**"
+  - "**/requests/**"
+  - "**/request.rs"
+  - "**/requests.rs"
+rule:
+  kind: field_declaration
+  has:
+    field: name
+    regex: "^tenant_id$"

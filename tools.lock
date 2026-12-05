@@ -1,0 +1,11 @@
+{
+  "_comment": "Pinned tools for scripts/check.py. scripts/toolchain.py installs exactly these into ~/.cache/api-standards/<VERSION>-<hash of this file>/ and verifies every checksum; tools already on the machine are never used. Change a version only together with its checksums.",
+  "python": {
+    "requirements": "scripts/requirements.lock"
+  },
+  "spectral": {
+    "version": "6.17.1",
+    "package": "spectral/package.json",
+    "lockfile": "spectral/package-lock.json"
+  }
+}

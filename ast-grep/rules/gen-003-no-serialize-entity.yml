@@ -1,0 +1,14 @@
+id: gen-003-no-serialize-entity
+language: rust
+severity: error
+message: "GEN-003: structs mapped to database tables must not derive Serialize; return responses through a separate DTO."
+note: "When responses always go through a DTO, adding a sensitive column to a table will not leak it through the API. Full rule: api-standards/docs/rules.md#gen-003"
+url: api-standards/docs/rules.md#gen-003
+files:
+  - "**/entity/**"
+  - "**/entities/**"
+  - "**/entity.rs"
+  - "**/entities.rs"
+rule:
+  kind: attribute_item
+  regex: "derive\\([^)]*\\bSerialize\\b"

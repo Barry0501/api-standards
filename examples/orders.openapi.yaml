@@ -1,0 +1,269 @@
+openapi: 3.1.0
+info:
+  title: Orders API
+  version: 1.0.0
+  description: Sample spec compliant with API Conventions v1.0. Used as a reference and to test the ruleset.
+servers:
+  - url: https://api.example.internal
+security:
+  - SessionCookie: []
+tags:
+  - name: orders
+  - name: jobs
+paths:
+  /orders:
+    get:
+      operationId: list_orders
+      summary: List orders
+      tags: [orders]
+      parameters:
+        - $ref: "../schemas/v1/common.yaml#/components/parameters/Page"
+        - $ref: "../schemas/v1/common.yaml#/components/parameters/PageSize"
+        - $ref: "../schemas/v1/common.yaml#/components/parameters/Query"
+        - name: sort
+          in: query
+          description: "Allowed fields: created_at, order_number. A leading - means descending (COL-003)."
+          schema:
+            type: string
+            pattern: "^-?(created_at|order_number)(,-?(created_at|order_number))*$"
+        - name: status
+          in: query
+          schema: { type: string, pattern: "^[A-Z_]+(,[A-Z_]+)*$" }
+        - name: created_at_from
+          in: query
+          schema: { $ref: "../schemas/v1/common.yaml#/components/schemas/Timestamp" }
+        - name: created_at_to
+          in: query
+          schema: { $ref: "../schemas/v1/common.yaml#/components/schemas/Timestamp" }
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id: { $ref: "../schemas/v1/common.yaml#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderListResponse" }
+        "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+    post:
+      operationId: create_order
+      summary: Create an order
+      tags: [orders]
+      x-critical-write: true
+      parameters:
+        - $ref: "../schemas/v1/common.yaml#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateOrderRequest" }
+      responses:
+        "201":
+          description: Created
+          headers:
+            X-Request-Id: { $ref: "../schemas/v1/common.yaml#/components/headers/XRequestId" }
+            Location: { $ref: "../schemas/v1/common.yaml#/components/headers/Location" }
+            ETag: { $ref: "../schemas/v1/common.yaml#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderResponse" }
+        "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "409":
+          $ref: "../schemas/v1/common.yaml#/components/responses/Error"
+        "422": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+
+  /orders/{order_id}:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
+    get:
+      operationId: get_order
+      summary: Get order details
+      tags: [orders]
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id: { $ref: "../schemas/v1/common.yaml#/components/headers/XRequestId" }
+            ETag: { $ref: "../schemas/v1/common.yaml#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderResponse" }
+        "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "404": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+    patch:
+      operationId: update_order
+      summary: Update the order note
+      tags: [orders]
+      parameters:
+        - $ref: "../schemas/v1/common.yaml#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateOrderRequest" }
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id: { $ref: "../schemas/v1/common.yaml#/components/headers/XRequestId" }
+            ETag: { $ref: "../schemas/v1/common.yaml#/components/headers/ETag" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderResponse" }
+        "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "404": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "412": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "422": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+    delete:
+      operationId: delete_order
+      summary: Delete an order
+      tags: [orders]
+      parameters:
+        - $ref: "../schemas/v1/common.yaml#/components/parameters/IfMatch"
+      responses:
+        "204": { $ref: "../schemas/v1/common.yaml#/components/responses/NoContent" }
+        "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "404": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "412": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+
+  /orders/{order_id}/cancel:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
+    post:
+      operationId: cancel_order
+      summary: Cancel an order
+      tags: [orders]
+      x-critical-write: true
+      parameters:
+        - $ref: "../schemas/v1/common.yaml#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Cancelled
+          headers:
+            X-Request-Id: { $ref: "../schemas/v1/common.yaml#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrderResponse" }
+        "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "403": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "404": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "409":
+          $ref: "../schemas/v1/common.yaml#/components/responses/Error"
+          x-error-codes: [ORDER_ALREADY_SHIPPED]
+
+  /reports/sales-export:
+    post:
+      operationId: export_sales_report
+      summary: Export sales report
+      tags: [jobs]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [period_start_date, period_end_date]
+              properties:
+                period_start_date: { $ref: "../schemas/v1/common.yaml#/components/schemas/Date" }
+                period_end_date: { $ref: "../schemas/v1/common.yaml#/components/schemas/Date" }
+      responses:
+        "202": { $ref: "../schemas/v1/common.yaml#/components/responses/Accepted" }
+        "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "422": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+
+  /jobs/{job_id}:
+    get:
+      operationId: get_job
+      summary: Get job status
+      tags: [jobs]
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id: { $ref: "../schemas/v1/common.yaml#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "../schemas/v1/common.yaml#/components/schemas/JobResponse" }
+        "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "404": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-session
+  schemas:
+    OrderStatus:
+      type: string
+      enum: [PENDING, PAID, SHIPPING, DELIVERED, CANCELLED]
+    OrderItem:
+      type: object
+      required: [product_id, quantity, unit_price]
+      properties:
+        product_id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
+        quantity: { type: integer, minimum: 1 }
+        unit_price: { $ref: "../schemas/v1/common.yaml#/components/schemas/Money" }
+    Order:
+      type: object
+      required: [id, order_number, status, items, total_amount, note, created_at, updated_at, version]
+      properties:
+        id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
+        order_number: { type: string }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/OrderItem" }
+        total_amount:
+          readOnly: true
+          allOf:
+            - $ref: "../schemas/v1/common.yaml#/components/schemas/Money"
+        note: { type: [string, "null"] }
+        created_at: { $ref: "../schemas/v1/common.yaml#/components/schemas/Timestamp" }
+        updated_at: { $ref: "../schemas/v1/common.yaml#/components/schemas/Timestamp" }
+        version: { type: integer, minimum: 1 }
+    OrderResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Order" }
+    OrderListResponse:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/Order" }
+        pagination: { $ref: "../schemas/v1/common.yaml#/components/schemas/Pagination" }
+    CreateOrderRequest:
+      type: object
+      required: [items, shipping_address_id]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [product_id, quantity]
+            properties:
+              product_id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
+              quantity: { type: integer, minimum: 1 }
+        shipping_address_id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
+        note: { type: [string, "null"], maxLength: 500 }
+    UpdateOrderRequest:
+      type: object
+      properties:
+        note: { type: [string, "null"], maxLength: 500 }

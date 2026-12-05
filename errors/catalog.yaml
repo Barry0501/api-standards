@@ -1,0 +1,18 @@
+# Shared error code catalog (docs/rules.md#error-catalog). Services do NOT copy this file: CI reads it from
+# api-standards at the version the service uses. A service lists only its business codes, prefixed with the
+# resource name (ERR-002), in its own errors/catalog.yaml (template: docs/catalog.example.yaml); a service
+# that redefines a code from this file with another HTTP status fails CI.
+# ERR-003: released codes must not be removed, renamed, or have their HTTP status changed; to retire one, set deprecated: true.
+codes:
+  INVALID_REQUEST: { http: 400, meaning: "Bad syntax, wrong type, or invalid parameter or Content-Type" }
+  IF_MATCH_REQUIRED: { http: 400, meaning: "If-Match missing on a resource with optimistic locking" }
+  UNAUTHENTICATED: { http: 401, meaning: "Session missing, invalid, or expired" }
+  FORBIDDEN: { http: 403, meaning: "The object is visible but the action is not permitted" }
+  NOT_FOUND: { http: 404, meaning: "Does not exist, or the caller is not allowed to know it exists" }
+  IDEMPOTENCY_KEY_REUSED: { http: 409, meaning: "Same Idempotency-Key but a different body" }
+  REQUEST_IN_PROGRESS: { http: 409, meaning: "A request with the same key is still being processed" }
+  VERSION_CONFLICT: { http: 412, meaning: "Someone else modified it first" }
+  VALIDATION_FAILED: { http: 422, meaning: "Data constraint violation" }
+  RATE_LIMITED: { http: 429, meaning: "Rate limit exceeded" }
+  INTERNAL_ERROR: { http: 500, meaning: "Unexpected server error" }
+  SERVICE_UNAVAILABLE: { http: 503, meaning: "Overload, maintenance, or failing external dependency" }

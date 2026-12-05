@@ -1,0 +1,15 @@
+id: dat-005-no-float-money
+language: rust
+severity: error
+message: "DAT-005: money fields must use api_standards::Money, not floating-point numbers."
+note: "Floating point produces rounding errors when adding and subtracting; without the currency the real value is unknown. Full rule: api-standards/docs/rules.md#dat-005"
+url: api-standards/docs/rules.md#dat-005
+rule:
+  kind: field_declaration
+  all:
+    - has:
+        field: name
+        regex: "(amount|price|fee|cost|balance|salary|total)$"
+    - has:
+        field: type
+        regex: "^(f32|f64|Option<f32>|Option<f64>|Decimal|Option<Decimal>)$"

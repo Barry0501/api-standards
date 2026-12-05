@@ -1,0 +1,414 @@
+"""Tests for the tier 1 engine: registry, findings, gate, run_tool, config v2, and check.py end to end.
+
+Run with the toolchain venv plus pytest:
+    python3 scripts/toolchain.py install
+    <cache>/venv/bin/python -m pip install pytest      # or any venv with pytest and PyYAML
+    <cache>/venv/bin/python -m pytest scripts/ -q
+The end-to-end tests at the bottom install the pinned tools on first use (network) and need git.
+"""
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import engine  # noqa: E402
+import gate  # noqa: E402
+import project_config  # noqa: E402
+import run_tool  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+REG = engine.load_registry()
+TODAY = dt.date(2026, 12, 5)
+
+
+# ---------- registry consistency (design §6.2 self-test) ----------
+
+def rules_md_codes() -> set:
+    text = (ROOT / "docs" / "rules.md").read_text(encoding="utf-8")
+    return set(re.findall(r"^### ([A-Z]{3}-\d{3}) .+\nScan: (?:CI \+ AI|CI|AI)$", text, re.M))
+
+
+def test_every_rule_in_rules_md_is_a_conventions_rule_in_the_registry():
+    md = rules_md_codes()
+    assert md, "no rule headings found in docs/rules.md"
+    assert len(md) == len(re.findall(r"^### [A-Z]{3}-\d{3} ", (ROOT / "docs" / "rules.md").read_text(encoding="utf-8"), re.M)), \
+        "every rule heading in docs/rules.md must be followed by a 'Scan: CI | AI | CI + AI' line"
+    wrong = sorted(c for c in md if c not in REG.rules or REG.rules[c].policy != "conventions")
+    assert wrong == [], f"in docs/rules.md but not a conventions rule in rules/registry.yaml: {wrong}"
+
+
+def test_every_conventions_code_in_the_registry_has_a_rules_md_heading():
+    md = rules_md_codes()
+    extra = [c for c, r in REG.rules.items() if r.policy == "conventions" and c not in md]
+    assert extra == []
+
+
+def test_rules_md_carries_no_groups():
+    text = (ROOT / "docs" / "rules.md").read_text(encoding="utf-8")
+    assert not re.search(r"\bGroup [123]\b", text), "groups live only in rules/registry.yaml"
+
+
+def test_engine_codes_are_group_1():
+    assert all(r.group == 1 for r in REG.rules.values() if r.policy == "engine")
+    assert "ENG-001" in REG.rules
+
+
+def spectral_rule_table() -> list:
+    out = subprocess.run(["node", "-e", "import('./spectral/rules.mjs').then(m => console.log(JSON.stringify(m.RULE_TABLE)))"],
+                         cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
+def test_spectral_rules_map_to_registry_with_matching_severity():
+    severity = {1: "error", 2: "warn", 3: "info"}
+    problems = []
+    for r in spectral_rule_table():
+        code = REG.map_tool_id("spectral", r["id"])
+        if code is None:
+            problems.append(f"{r['id']} missing from tool_ids.spectral")
+        elif severity[REG.rules[code].group] != r["severity"]:
+            problems.append(f"{r['id']}: Spectral severity {r['severity']}, registry Group {REG.rules[code].group}")
+    assert problems == []
+
+
+def test_structure_ruleset_results_are_all_gen_001():
+    cfg = yaml.safe_load((ROOT / "spectral" / "oas-structure.yaml").read_text())
+    on = [name for name, level in cfg["rules"].items() if level not in ("off", False)]  # PyYAML reads off as False
+    assert {name: REG.map_tool_id("spectral", name) for name in on} == {name: "GEN-001" for name in on}
+
+
+def test_canary_expected_codes_are_registered():
+    codes = {l.split("#")[0].strip() for l in (ROOT / "examples" / "bad.expected-rules.txt").read_text().splitlines()} - {""}
+    assert codes and codes <= set(REG.rules)
+
+
+# ---------- target grammar ----------
+
+@pytest.mark.parametrize("target,prefix,ok", [
+    ("api:paths./v1/orders.get", "api:paths./v1/orders", True),
+    ("api:paths./v1/orders/{order_id}.get", "api:paths./v1/orders", True),
+    ("api:paths./v1/orders-archive.get", "api:paths./v1/orders", False),
+    ("admin:paths./v1/orders.get", "api:paths./v1/orders", False),
+    ("api:paths./v1/orders.get", "api:", True),
+    ("src:services/orders/handler.rs", "src:services/orders/", True),
+    ("QIZ-ACT-012", "QIZ-ACT-012", True),
+    ("api:paths./v1/orders.get", "", False),
+])
+def test_target_matches(target, prefix, ok):
+    assert engine.target_matches(target, prefix) is ok
+
+
+# ---------- gate verdicts (§6.3) ----------
+
+def f(rule, target="api:paths./v1/orders.get"):
+    return engine.finding(rule, "t", rule.lower(), "api", target, "api/openapi.yaml:1:1", "m")
+
+
+def book(tmp_path, kind, entries):
+    p = tmp_path / f"{kind}.yaml"
+    p.write_text(yaml.safe_dump({kind: entries}))
+    return gate.load_book(p, kind, REG, TODAY)
+
+
+EXC = {"id": "EXC-1", "rule": "url-007", "target": "api:paths./v1/orders", "reason": "r", "risk": "r", "plan": "p",
+       "approved_by": "lead", "review_date": "2027-01-01"}
+
+
+def test_group1_fails_group3_is_info():
+    v = gate.judge([f("DAT-005"), f("URL-008")], REG, {}, TODAY)
+    assert [x["status"] for x in v] == ["fail", "info"]
+
+
+def test_group2_needs_matching_exception(tmp_path):
+    entries, problems = book(tmp_path, "exceptions", [EXC])
+    assert problems == []
+    v = gate.judge([f("URL-007"), f("URL-007", "admin:paths./v1/orders.get"), f("HDR-008")], REG,
+                   {"conventions": entries}, TODAY)
+    assert [x["status"] for x in v] == ["exempted", "fail", "fail"]
+
+
+def test_expired_exception_fails(tmp_path):
+    entries, _ = book(tmp_path, "exceptions", [{**EXC, "review_date": "2026-01-01"}])
+    v = gate.judge([f("URL-007")], REG, {"conventions": entries}, TODAY)
+    assert v[0]["status"] == "fail" and "expired" in v[0]["note"]
+
+
+@pytest.mark.parametrize("entry,msg", [
+    ({**EXC, "rule": "DAT-005"}, "only Group 2"),
+    ({**EXC, "target": "paths./v1/orders"}, "prefix"),
+    ({**EXC, "rule": "ENG-001"}, "policy engine"),
+    ({k: v for k, v in EXC.items() if k != "risk"}, "missing field"),
+])
+def test_bad_exception_entries_are_config_errors(tmp_path, entry, msg):
+    entries, problems = book(tmp_path, "exceptions", [entry])
+    assert entries == [] and msg in problems[0]
+
+
+def test_framework_group2_uses_waivers_of_at_most_14_days(tmp_path):
+    reg = engine.Registry({**REG.rules, "API-05": engine.Rule("API-05", 2, "framework", "x")}, REG.tool_ids)
+    w = {"id": "W-1", "rule": "API-05", "target": "src:services/orders/", "reason": "r", "compensating": "manual check",
+         "approved_by": "lead", "created": "2026-12-01", "expires": "2026-12-10"}
+    p = tmp_path / "waivers.yaml"
+    p.write_text(yaml.safe_dump({"waivers": [w]}))
+    entries, problems = gate.load_book(p, "waivers", reg, TODAY)
+    assert problems == []
+    v = gate.judge([f("API-05", "src:services/orders/handler.rs")], reg, {"framework": entries}, TODAY)
+    assert v[0]["status"] == "exempted"
+    # an exception book entry cannot exempt a framework rule
+    v = gate.judge([f("API-05", "src:services/orders/handler.rs")], reg, {"conventions": entries}, TODAY)
+    assert v[0]["status"] == "fail"
+    p.write_text(yaml.safe_dump({"waivers": [{**w, "expires": "2026-12-31"}]}))
+    entries, problems = gate.load_book(p, "waivers", reg, TODAY)
+    assert entries == [] and "at most 14 days" in problems[0]
+
+
+def test_engine_and_unknown_codes_are_engine_errors():
+    v = gate.judge([f("ENG-001"), f("ZZZ-999")], REG, {}, TODAY)
+    assert all(x["status"] == "fail" and x["engine_error"] for x in v)
+
+
+def write_run(d: Path, stages, partial=False):
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "_run.json").write_text(json.dumps({"standards_version": (ROOT / "VERSION").read_text().strip(),
+                                             "stages": stages, "partial": partial}))
+    for s in stages:
+        (d / f"{s}.jsonl").write_text("")
+
+
+def cfg(**kw):
+    c, _ = project_config.load_full(None)
+    return {**c, **kw}
+
+
+def test_gate_exit_codes(tmp_path):
+    d = tmp_path / "findings"
+    write_run(d, ["base.preflight", "base.spec"])
+    assert gate.evaluate(tmp_path, cfg(), d, TODAY)["exit_code"] == 0
+    (d / "framework.tests.jsonl").write_text(json.dumps(f("STS-003")) + "\n")
+    assert gate.evaluate(tmp_path, cfg(), d, TODAY)["exit_code"] == 1
+    (d / "framework.tests.jsonl").write_text("not json\n")
+    assert gate.evaluate(tmp_path, cfg(), d, TODAY)["exit_code"] == 2
+
+
+def test_gate_required_stage_missing(tmp_path):
+    d = tmp_path / "findings"
+    write_run(d, ["base.preflight"])
+    res = gate.evaluate(tmp_path, cfg(required_stages=["base.coverage"]), d, TODAY)
+    assert res["exit_code"] == 2 and any("--coverage" in p for p in res["problems"])
+    write_run(d, ["base.preflight"], partial=True)
+    assert gate.evaluate(tmp_path, cfg(required_stages=["base.coverage"]), d, TODAY)["exit_code"] == 0
+
+
+def test_gate_without_run_file_is_an_error(tmp_path):
+    (tmp_path / "findings").mkdir()
+    assert gate.evaluate(tmp_path, cfg(), tmp_path / "findings", TODAY)["exit_code"] == 2
+
+
+# ---------- run_tool (§7) ----------
+
+def py(code):
+    return [sys.executable, "-c", code]
+
+
+def test_run_tool_fail_closed(tmp_path):
+    assert run_tool.run("t", py("print('[1]')"), valid_exits={0}) == (0, [1])
+    assert run_tool.run("t", py("pass"), valid_exits={0}) == (0, [])
+    with pytest.raises(run_tool.ToolFailure, match="exited 3"):
+        run_tool.run("t", py("import sys; sys.exit(3)"), valid_exits={0, 1})
+    with pytest.raises(run_tool.ToolFailure, match="empty output"):
+        run_tool.run("t", py("import sys; sys.exit(1)"), valid_exits={0, 1})
+    with pytest.raises(run_tool.ToolFailure, match="not JSON"):
+        run_tool.run("t", py("print('oops')"), valid_exits={0})
+    with pytest.raises(run_tool.ToolFailure, match="no output file"):
+        run_tool.run("t", py("pass"), valid_exits={0}, output=tmp_path / "out.json")
+    with pytest.raises(run_tool.ToolFailure, match="cannot start"):
+        run_tool.run("t", ["/nonexistent/tool"], valid_exits={0})
+
+
+# ---------- config version 2 ----------
+
+def load_cfg(tmp_path, text):
+    p = tmp_path / "cfg.yaml"
+    p.write_text(text)
+    return project_config.load_full(p)[0]
+
+
+def test_config_v2_defaults_and_specs(tmp_path):
+    c = load_cfg(tmp_path, "version: 2\nstandards_version: v1.1.0\nspecs:\n  - {name: public, path: api/p.yaml}\n")
+    assert c["specs"][0]["name"] == "public" and c["paths"]["exceptions"] == "api/exceptions.yaml"
+    assert c["base_branch"] == "main" and c["required_stages"] == []
+
+
+@pytest.mark.parametrize("text,msg", [
+    ("version: 2\n", "standards_version"),
+    ("version: 2\nstandards_version: v1.1.0\nspecz: []\n", "unknown key"),
+    ("version: 2\nstandards_version: v1.1.0\nspecs: [{name: a, path: x}, {name: a, path: y}]\n", "used twice"),
+    ("version: 2\nstandards_version: v1.1.0\nrequired_stages: [coverage]\n", "required_stages"),
+    ("version: 2\nstandards_version: v1.1.0\npaths: {catalogue: x}\n", "unknown key(s) in paths"),
+    ("version: 2\nstandards_version: v1.1.0\nservice: {routes: x}\n", "unknown key(s) in service"),
+])
+def test_config_v2_rejects(tmp_path, text, msg):
+    with pytest.raises(project_config.ConfigError, match=re.escape(msg)):
+        load_cfg(tmp_path, text)
+
+
+def test_config_v1_still_loads(tmp_path):
+    c = load_cfg(tmp_path, "version: 1\ntenancy: single\n")
+    assert c["version"] == 1 and c["standards_version"] is None and c["tenancy"] == "single"
+
+
+# ---------- check.py end to end (design §12, phase 1 verification) ----------
+
+VERSION = (ROOT / "VERSION").read_text().strip()
+
+
+def sh(cwd, *cmd):
+    subprocess.run(cmd, cwd=cwd, check=True, capture_output=True)
+
+
+def check(root, *args):
+    env = {**os.environ}
+    env.pop("API_STANDARDS_VENV", None)
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "check.py"), "--format", "json", *args], cwd=root,
+                       capture_output=True, text=True, env=env)
+    try:
+        return p.returncode, json.loads(p.stdout) if p.stdout.strip() else None, p.stderr
+    except json.JSONDecodeError:
+        return p.returncode, None, p.stdout + p.stderr
+
+
+@pytest.fixture
+def service(tmp_path):
+    """A git repo with a correct spec, committed on main."""
+    if shutil.which("git") is None or shutil.which("node") is None:
+        pytest.skip("needs git and node")
+    root = tmp_path / "svc"
+    (root / "api").mkdir(parents=True)
+    (root / "errors").mkdir()
+    spec = (ROOT / "examples" / "orders.openapi.yaml").read_text().replace("../schemas/v1/common.yaml", "./common.yaml")
+    (root / "api" / "openapi.yaml").write_text(spec)
+    shutil.copy(ROOT / "docs" / "catalog.example.yaml", root / "errors" / "catalog.yaml")
+    (root / "api-standards.config.yaml").write_text(f"version: 2\nstandards_version: {VERSION}\nstandards_repo: acme/api-standards\n")
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "sync_copies.py"), "--write", "--repo", "acme/api-standards",
+                    "--ref", VERSION, "--root", str(root)], check=True, capture_output=True)
+    (root / ".gitignore").write_text("findings/\n")
+    sh(root, "git", "init", "-q", "-b", "main")
+    sh(root, "git", "add", "-A")
+    sh(root, "git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "init")
+    return root
+
+
+def test_check_correct_spec_passes(service):
+    code, res, err = check(service)
+    assert code == 0, (res, err)
+    assert set(res["stages"]) == {"base.preflight", "base.spec", "base.copies", "base.catalog"}
+
+
+def test_check_bad_spec_fails_with_codes_and_groups(service):
+    spec = service / "api" / "openapi.yaml"
+    text = spec.read_text()
+    idem = '        - $ref: "./common.yaml#/components/parameters/IdempotencyKey"\n'
+    assert idem in text
+    text = text.replace(idem, "", 1)  # a critical write without Idempotency-Key: HDR-004, Group 2
+    text = text.replace("x-error-codes: [ORDER_ALREADY_SHIPPED]", "x-error-codes: [ORDER_ALREADY_SHIPPED, ORDER_LOCKED]")
+    spec.write_text(text)
+    code, res, err = check(service)
+    assert code == 1, (res, err)
+    by_rule = {(x["rule"], x["group"]) for x in res["findings"]}
+    assert {("HDR-004", 2), ("ERR-002", 1)} <= by_rule
+    # an approved exception lets the Group 2 finding through; Group 1 still fails
+    (service / "api" / "exceptions.yaml").write_text(yaml.safe_dump({"exceptions": [{
+        "id": "EXC-1", "rule": "HDR-004", "target": "api:paths.", "reason": "retries are safe here", "risk": "r", "plan": "p",
+        "approved_by": "lead", "review_date": "2099-01-01"}]}))
+    code, res, _ = check(service)
+    assert code == 1 and res["counts"]["2"]["fail"] == 0 and res["counts"]["2"]["exempted"] > 0
+
+
+def test_check_broken_tool_is_exit_2(service, tmp_path):
+    """A Spectral that crashes (exit 7, outside {0, 1}) must give ENG-001 and exit 2, never a pass."""
+    import toolchain
+
+    toolchain.ensure_all()
+    real = toolchain.cache_dir()
+    fake_base = tmp_path / "cache"
+    fake = fake_base / real.name
+    fake.mkdir(parents=True)
+    for name in ("venv",):
+        (fake / name).symlink_to(real / name)
+    pkg = fake / "spectral" / "node_modules" / "@stoplight" / "spectral-cli"
+    pkg.mkdir(parents=True)
+    shutil.copy(real / "spectral" / "node_modules" / "@stoplight" / "spectral-cli" / "package.json", pkg / "package.json")
+    (fake / "spectral" / ".ok").write_text("ok\n")
+    bin_ = fake / "spectral" / "node_modules" / ".bin" / "spectral"
+    bin_.parent.mkdir(parents=True)
+    bin_.write_text("#!/bin/sh\necho 'panic: boom' >&2\nexit 7\n")
+    bin_.chmod(0o755)
+    env = {**os.environ, "API_STANDARDS_CACHE": str(fake_base)}
+    env.pop("API_STANDARDS_VENV", None)
+    p = subprocess.run([sys.executable, str(ROOT / "scripts" / "check.py"), "--format", "json", "--stage", "spec"],
+                       cwd=service, capture_output=True, text=True, env=env)
+    assert p.returncode == 2, p.stdout + p.stderr
+    res = json.loads(p.stdout)
+    assert any(x["rule"] == "ENG-001" and "exited 7" in x["message"] for x in res["findings"])
+
+
+def test_check_unresolvable_base_branch_is_exit_2(service):
+    cfg = service / "api-standards.config.yaml"
+    cfg.write_text(cfg.read_text() + "base_branch: develop\n")
+    code, res, err = check(service)
+    assert code == 2, (res, err)
+    assert [x for x in res["findings"] if x["rule"] == "ENG-001" and "develop" in x["message"]]
+
+
+def test_check_version_mismatch_is_exit_2(service):
+    cfg = service / "api-standards.config.yaml"
+    cfg.write_text(cfg.read_text().replace(VERSION, "v0.0.1"))
+    code, _, err = check(service)
+    assert code == 2 and "version mismatch" in err
+
+
+def test_check_any_spec_without_config(tmp_path):
+    if shutil.which("node") is None:
+        pytest.skip("needs node")
+    draft = tmp_path / "draft.yaml"
+    shutil.copy(ROOT / "examples" / "bad.openapi.yaml", draft)
+    code, res, err = check(tmp_path, "--spec", str(draft), "--stage", "spec")
+    assert code == 1, (res, err)
+    assert res["partial"] and {"GEN-001", "DAT-005"} <= {x["rule"] for x in res["findings"]}
+    assert all(x["target"].startswith("draft:") for x in res["findings"] if x["rule"] != "ENG-001")
+
+
+# ---------- VERSION matches the release tag (design §8.1) ----------
+
+def test_version_file_format_and_example_config():
+    version = (ROOT / "VERSION").read_text().strip()
+    assert re.fullmatch(r"v\d+\.\d+\.\d+", version), f"VERSION must look like v1.2.0, got {version!r}"
+    example = yaml.safe_load((ROOT / "docs" / "api-standards.config.example.yaml").read_text())
+    assert example["standards_version"] == version, "docs/api-standards.config.example.yaml must use the current VERSION"
+
+
+def release_tags() -> list[str]:
+    """Tags this checkout is being released as: RELEASE_TAG (set by the release job), else the v* tags on HEAD."""
+    if os.environ.get("RELEASE_TAG"):
+        return [os.environ["RELEASE_TAG"]]
+    if shutil.which("git") is None:
+        return []
+    p = subprocess.run(["git", "-C", str(ROOT), "tag", "--points-at", "HEAD", "--list", "v*"], capture_output=True, text=True)
+    return p.stdout.split() if p.returncode == 0 else []
+
+
+def test_version_matches_release_tag():
+    tags = release_tags()
+    if not tags:
+        pytest.skip("not a release: no RELEASE_TAG and no v* tag on HEAD")
+    version = (ROOT / "VERSION").read_text().strip()
+    assert tags == [version], f"releasing as {tags}, but VERSION says {version}: bump VERSION in the same commit"

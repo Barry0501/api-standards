@@ -1,0 +1,140 @@
+// Tests the ruleset without installing Spectral: runs each function directly on the $ref-resolved spec.
+// Run: node --test spectral/test/
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { RULE_FUNCTIONS, makeRuleFunctions } from "../rules.mjs";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const load = (file, raw = false) =>
+  JSON.parse(execFileSync("python3", ["-I", path.join(root, "scripts/resolve_spec.py"), ...(raw ? ["--raw"] : []), path.join(root, file)], { encoding: "utf8" }));
+
+function lint(file) {
+  const resolved = load(file);
+  const raw = load(file, true);
+  const results = [];
+  for (const { id, severity, fn, resolved: useResolved, options } of RULE_FUNCTIONS) {
+    for (const r of fn(useResolved ? resolved : raw, options) ?? []) results.push({ id, severity, ...r });
+  }
+  return results;
+}
+
+test("compliant sample spec: no Group 1 errors or Group 2 warnings", () => {
+  const results = lint("examples/orders.openapi.yaml").filter((r) => r.severity !== "info");
+  assert.deepEqual(results, []);
+});
+
+test("compliant sample spec: Group 3 info results (if any) are listed", () => {
+  const infos = lint("examples/orders.openapi.yaml").filter((r) => r.severity === "info");
+  for (const i of infos) console.log(`  info ${i.id}: ${i.message} @ ${i.path.join(" > ")}`);
+});
+
+const EXPECTED_IN_BAD = [
+  "gen-002", "url-002", "url-003", "url-004", "url-005", "url-006", "url-007",
+  "mth-001", "mth-002", "mth-003", "mth-006", "sts-001", "sts-004",
+  "res-001", "res-002", "res-003", "res-004",
+  "dat-001", "dat-002", "dat-003", "dat-005", "dat-006", "dat-007", "dat-008",
+  "err-001", "err-002", "col-001", "col-002", "col-003", "col-004",
+  "hdr-001", "hdr-002", "hdr-003", "hdr-004", "hdr-005", "hdr-008", "rel-006",
+];
+
+test("violating spec: every rule catches its planted violation", () => {
+  const ids = new Set(lint("examples/bad.openapi.yaml").map((r) => r.id));
+  const missing = EXPECTED_IN_BAD.filter((id) => !ids.has(id));
+  assert.deepEqual(missing, [], `Rules that did not catch their violation: ${missing.join(", ")}`);
+});
+
+test("every result has a valid message and path", () => {
+  for (const r of lint("examples/bad.openapi.yaml")) {
+    assert.equal(typeof r.message, "string");
+    assert.ok(Array.isArray(r.path) && r.path.length > 0, `${r.id} is missing path`);
+  }
+});
+
+test("project config: plural_allowlist adds words for URL-003 and URL-007, keeping the defaults", () => {
+  const doc = {
+    openapi: "3.1.0",
+    paths: {
+      "/v1/personnel": { get: { responses: {} } },
+      "/v1/staff": { get: { responses: {} } },
+    },
+  };
+  const url003 = (config) => {
+    const rule = makeRuleFunctions(config).find((r) => r.id === "url-003");
+    return rule.fn(doc, rule.options).map((r) => r.message);
+  };
+  const flagged = (msgs, seg) => msgs.some((m) => m.includes(`"${seg}"`));
+  assert.ok(flagged(url003({}), "personnel"), "without config, 'personnel' must be flagged");
+  assert.ok(!flagged(url003({}), "staff"), "'staff' is in the shared defaults");
+  const withConfig = url003({ plural_allowlist: ["personnel"] });
+  assert.ok(!flagged(withConfig, "personnel"), "the project word must be accepted");
+  assert.ok(!flagged(withConfig, "staff"), "the shared defaults must still apply");
+});
+
+test("COL-004: a cursor list is checked by COL-004 only, a page list by COL-001/COL-002 only", () => {
+  const list = (params, pagination) => ({
+    openapi: "3.1.0",
+    paths: { "/v1/notifications": { get: {
+      parameters: params.map((name) => ({ name, in: "query", schema: name === "page_size" ? { type: "integer", maximum: 50 } : { type: "string" } })),
+      responses: { "200": { description: "OK", content: { "application/json": { schema: {
+        type: "object", required: ["data", "pagination"],
+        properties: { data: { type: "array", items: { type: "object" } }, pagination },
+      } } } } },
+    } } },
+  });
+  const run = (doc) => makeRuleFunctions().flatMap((r) => (r.fn(doc, r.options) ?? []).map(() => r.id))
+    .filter((id) => ["col-001", "col-002", "col-004"].includes(id));
+  const cursorPg = {
+    type: "object", required: ["page_size", "next_cursor", "has_more"],
+    properties: { page_size: { type: "integer" }, next_cursor: { type: ["string", "null"] }, has_more: { type: "boolean" } },
+  };
+  assert.deepEqual(run(list(["cursor", "page_size"], cursorPg)), [], "a correct cursor list passes");
+  assert.deepEqual(run(list(["cursor"], cursorPg)), ["col-004"], "missing page_size is COL-004, not COL-001");
+  const nonNull = { ...cursorPg, properties: { ...cursorPg.properties, next_cursor: { type: "string" } } };
+  assert.deepEqual(run(list(["cursor", "page_size"], nonNull)), ["col-004"]);
+  const pagePg = { type: "object", required: ["page", "page_size"], properties: {} };
+  assert.deepEqual(run(list(["page", "page_size"], pagePg)), ["col-002"], "a page list never gets COL-004");
+});
+
+test("HDR-003: only the session cookie is accepted, under the configured name", () => {
+  const cookie = (name) => ({ type: "apiKey", in: "cookie", name });
+  const doc = (scheme, extra = {}) => ({
+    openapi: "3.1.0",
+    components: { securitySchemes: { S: scheme } },
+    security: [{ S: [] }],
+    paths: { "/sessions": { post: { responses: { "204": { headers: { "Set-Cookie": {} } } } } } },
+    ...extra,
+  });
+  const run = (d, id, config) => {
+    const rule = makeRuleFunctions(config).find((r) => r.id === id);
+    return rule.fn(d, rule.options).map((r) => r.message);
+  };
+  assert.deepEqual(run(doc(cookie("__Host-session")), "hdr-003"), []);
+  assert.deepEqual(run(doc(cookie("__Host-session")), "hdr-008"), [], "Set-Cookie is a standard header");
+  const named = { session_cookie_name: "duantet_session" };
+  assert.deepEqual(run(doc(cookie("__Host-duantet_session")), "hdr-003", named), []);
+  assert.ok(run(doc(cookie("__Host-session")), "hdr-003", named).length, "wrong cookie name");
+  assert.ok(run(doc(cookie("session")), "hdr-003").length, "missing __Host- prefix");
+  assert.ok(run(doc({ type: "http", scheme: "bearer", bearerFormat: "JWT" }), "hdr-003").length, "bearer token");
+  const extraScheme = doc(cookie("__Host-session"));
+  extraScheme.components.securitySchemes.Key = { type: "apiKey", in: "header", name: "X-Api-Key" };
+  assert.equal(run(extraScheme, "hdr-003").length, 1, "a second scheme");
+  assert.ok(run(doc(cookie("__Host-session"), { security: [{}] }), "hdr-003").length, "optional authentication");
+  const op = (post) => doc(cookie("__Host-session"), { paths: { "/sessions": { post } } });
+  assert.deepEqual(run(op({ security: [], "x-public": true, responses: {} }), "hdr-003"), [], "public endpoint");
+  assert.equal(run(op({ security: [], responses: {} }), "hdr-003").length, 1);
+  for (const [place, name] of [["header", "Authorization"], ["query", "session_token"], ["query", "__Host-session"]]) {
+    assert.equal(run(op({ parameters: [{ name, in: place }], responses: {} }), "hdr-003").length, 1, `${place} ${name}`);
+  }
+  const body = { type: "object", properties: { data: { type: "object", properties: { access_token: { type: "string" } } } } };
+  assert.equal(run(op({ responses: { "200": { content: { "application/json": { schema: body } } } } }), "hdr-003").length, 1, "token in a response body");
+});
+
+test("HDR-008: allowed standard headers pass, custom headers do not", () => {
+  const rule = makeRuleFunctions().find((r) => r.id === "hdr-008");
+  const run = (header) => rule.fn({ openapi: "3.1.0", paths: { "/files": { get: { responses: { "200": { headers: { [header]: {} } } } } } } }, rule.options);
+  for (const h of ["Content-Length", "Accept-Ranges", "Referrer-Policy", "Content-Range", "Content-Disposition", "Content-Security-Policy", "Range", "WWW-Authenticate", "Allow"]) assert.deepEqual(run(h), [], h);
+  assert.equal(run("X-Custom").length, 1);
+});

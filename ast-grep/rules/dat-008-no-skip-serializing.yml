@@ -1,0 +1,16 @@
+id: dat-008-no-skip-serializing
+language: rust
+severity: error
+message: "DAT-008: empty fields must be returned as null and always present; do not use skip_serializing_if in response DTOs."
+note: "Full rule: api-standards/docs/rules.md#dat-008"
+url: api-standards/docs/rules.md#dat-008
+files:
+  - "**/dto/**"
+  - "**/dtos/**"
+  - "**/response/**"
+  - "**/responses/**"
+  - "**/response.rs"
+  - "**/responses.rs"
+rule:
+  kind: attribute_item
+  regex: "skip_serializing_if|skip_serializing\\b"

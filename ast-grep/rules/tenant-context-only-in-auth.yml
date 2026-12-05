@@ -1,0 +1,14 @@
+id: tenant-context-only-in-auth
+language: rust
+severity: error
+message: "Only the authentication middleware may create a TenantContext, after verifying the session."
+note: "Full rule: api-standards/docs/rules.md#no-code"
+url: api-standards/docs/rules.md#no-code
+files:
+  - "**/*.rs"
+ignores:
+  - "**/auth/**"
+  - "**/auth.rs"
+  - "**/api-standards/src/**"
+rule:
+  pattern: TenantContext::from_verified_claims($$$)

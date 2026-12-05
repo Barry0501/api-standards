@@ -1,0 +1,279 @@
+openapi: 3.1.0
+info:
+  title: Bad API
+  version: 1.0.0
+  description: Spec that intentionally violates the conventions, used to test the ruleset. Each violation is annotated with the rule code it breaks.
+security:
+  - BearerAuth: []
+paths:
+  /orders:
+    get:                                     # GEN-001 (no operationId: structurally invalid for the conventions)
+      responses:
+        "200":                               # RES-001, HDR-001
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: object }
+  /v1/paymentVouchers/:                      # URL-002, URL-006
+    get:
+      operationId: list_vouchers
+      parameters:
+        - name: pageSize                     # URL-005, COL-001
+          in: query
+          schema: { type: integer }
+        - name: sort_by                      # COL-003
+          in: query
+          schema: { type: string }
+        - name: access_token                 # HDR-003
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:                      # RES-002 (missing pagination)
+                    type: array
+                    items:
+                      type: object
+                      required: [id]
+                      properties:
+                        id: { type: integer }            # DAT-006
+                        totalAmount: { type: number }    # DAT-001, DAT-005
+                        status:
+                          type: string
+                          enum: [pending, approved]      # DAT-007
+                        createdAt: { type: string, format: date-time }   # DAT-001, DAT-002
+                        due_date: { type: string }       # DAT-003
+                        note: { type: string }           # DAT-008 (not in required)
+                  success: { type: boolean }             # RES-003, STS-001
+  /v1/order/create:                          # URL-003, URL-004
+    post:
+      operationId: create_order
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data: { type: object }       # RES-004
+      responses:
+        "200":                               # MTH-003 (missing 201)
+          description: OK
+          headers:
+            X-Request-Id: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: object }
+        "418":                               # STS-004
+          description: Teapot
+          headers:
+            X-Request-Id: { schema: { type: string } }
+          content:
+            text/plain:                      # HDR-002, ERR-001
+              schema: { type: string }
+  /v1/orders/{order_id}:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: get_order
+      requestBody:                           # MTH-002
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id: { schema: { type: string } }
+            X-Custom-Thing: { schema: { type: string } }    # HDR-008
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [id, version]
+                    properties:
+                      id: { type: string }
+                      version: { type: integer }            # HDR-005 (missing ETag/If-Match)
+    patch:
+      operationId: update_order
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: object, required: [id], properties: { id: { type: string } } }
+    delete:
+      operationId: delete_order
+      responses:
+        "200":                               # MTH-006
+          description: OK
+          headers:
+            X-Request-Id: { schema: { type: string } }
+    head:                                    # MTH-001
+      operationId: head_order
+      responses:
+        "200":
+          description: OK
+  /v1/orders/{order_id}/cancel:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema: { type: string }
+    get:                                     # URL-007
+      operationId: cancel_order
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: object, required: [id], properties: { id: { type: string } } }
+  /v1/public-holidays:
+    post:                                    # MTH-003 (creates but returns 200)
+      operationId: create_public_holiday
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { holiday_date: { type: string, format: date } } }
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: object, required: [id], properties: { id: { type: string } } }
+    get:
+      operationId: list_public_holidays
+      security: []                           # HDR-003 (public but missing x-public)
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - name: page_size
+          in: query
+          schema: { type: integer, maximum: 500 }    # COL-001
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, pagination]
+                properties:
+                  data: { type: array, items: { type: object, required: [], properties: {} } }
+                  pagination:                # COL-002
+                    type: object
+                    required: [page]
+                    properties:
+                      page: { type: integer }
+  /v1/notifications:                         # COL-004 (cursor list without page_size; pagination lacks has_more, page_size)
+    get:
+      operationId: list_notifications
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, pagination]
+                properties:
+                  data:
+                    type: array
+                    items: { type: object }
+                  pagination:
+                    type: object
+                    required: [next_cursor]
+                    properties:
+                      next_cursor: { type: string }
+  /v1/vouchers/{voucher_id}/approve:
+    parameters:
+      - name: voucher_id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: approve_voucher
+      x-critical-write: true                 # HDR-004 (missing Idempotency-Key)
+      responses:
+        "202":                               # REL-006
+          description: Accepted
+          headers:
+            X-Request-Id: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: object, required: [id], properties: { id: { type: string } } }
+        "400":                               # ERR-001
+          description: Bad
+          headers:
+            X-Request-Id: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message: { type: string }
+          x-error-codes: [badRequest]        # ERR-002
+components:
+  securitySchemes:
+    BearerAuth:                              # HDR-003 (a bearer token instead of the session cookie)
+      type: http
+      scheme: bearer
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer }
+  schemas:
+    Money:                                   # GEN-002 (redefined locally)
+      type: object
+      properties:
+        amount: { type: number }

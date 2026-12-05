@@ -1,0 +1,50 @@
+# Place in the service repo root: api-standards.config.yaml
+# Every input of scripts/check.py lives here, not in the CI file, so a local run and CI use the same settings.
+# It describes the project; it cannot turn rules off or relax them: a Group 2 deviation still needs an entry in
+# api/exceptions.yaml. Unknown keys fail the check, so a typo is caught instead of silently ignored.
+# Protect this file with CODEOWNERS.
+version: 2
+
+# The api-standards version this service uses (its VERSION file / git tag). check.py exits 2 when the checkout differs.
+standards_version: v1.3.0
+# The api-standards repository, owner/name: used in rule links and in the managed copies (AGENTS.md, PR template).
+standards_repo: my-org/api-standards
+
+# The OpenAPI spec files, written before the code (GEN-001). One or more; each name is short and unique and
+# prefixes the targets in api/exceptions.yaml (e.g. public:paths./orders.get). Default: [{name: api, path: api/openapi.yaml}]
+specs:
+  - name: api
+    path: api/openapi.yaml
+  # - name: admin
+  #   path: services/admin/admin.openapi.yaml
+
+# Defaults shown; list only what differs.
+# paths:
+#   common_schema: api/common.yaml
+#   catalog: errors/catalog.yaml
+#   exceptions: api/exceptions.yaml
+#   waivers: standards/waivers.yaml   # framework tier only
+
+# Branch to compare with for released error codes (ERR-003).
+base_branch: main
+
+# Stages the gate must see findings for, besides the ones check.py runs (e.g. base.coverage, framework.tests).
+required_stages: []
+
+# multi (default): every business table must have tenant_id (REL-002), and tenant_id comes only from the authenticated session.
+# single: the project serves one organization; tenant_id is not required on tables.
+tenancy: multi
+
+# HDR-003: the session cookie is __Host-<session_cookie_name> (<session_cookie_name>_dev on local HTTP).
+# Lowercase snake_case, without the __Host- prefix. Default: session.
+session_cookie_name: session
+
+# Nouns this project uses as resource names that do not end in "s" (uncountable or singleton),
+# accepted by URL-003 and URL-007 in addition to the shared list (me, settings, staff, inventory, ...).
+# Lowercase kebab-case URL segments. A word most projects need belongs in the shared list instead (pull request to api-standards).
+plural_allowlist:
+  - personnel
+
+# Commands of the service, in any language (optional).
+# service:
+#   error_codes_command: ./scripts/print-error-codes   # prints [{"code": "ORDER_NOT_PAYABLE", "location": "src/x.rs:42"}]
