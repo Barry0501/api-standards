@@ -6,7 +6,7 @@
 version: 2
 
 # The api-standards version this service uses (its VERSION file / git tag). check.py exits 2 when the checkout differs.
-standards_version: v1.1.0
+standards_version: v1.2.0
 # The api-standards repository, owner/name: used in rule links and in the managed copies (AGENTS.md, PR template).
 standards_repo: my-org/api-standards
 
