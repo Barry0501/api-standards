@@ -1,4 +1,4 @@
-# api-design-standard
+# api-standards
 
 REST API conventions and a spec checking tool, so that APIs written by AI follow the conventions.
 
@@ -13,8 +13,33 @@ REST API conventions and a spec checking tool, so that APIs written by AI follow
 | `schemas/v1/common.yaml` | Shared schemas |
 | `examples/` | A compliant sample spec and a deliberately broken one |
 | `errors/catalog.yaml` | Shared error codes |
-| `scripts/`, `spectral/` | Checking tools |
+| `scripts/`, `spectral/` | Checking tools, and `scripts/init.py` for one-command repo setup |
+| `.claude-plugin/`, `skills/` | Claude Code plugin and marketplace manifests, and the three skills |
 | `docs/*.example*`, `docs/pull_request_template.md` | Template files for a service repo |
+
+## Install as a Claude Code plugin (recommended)
+
+The repo is also a Claude Code plugin and marketplace. Install it once; it works in every repo and needs no clone:
+
+```bash
+claude plugin marketplace add Barry0501/api-standards
+```
+
+```bash
+claude plugin install api-standards@api-standards
+```
+
+The repo is private, so Claude Code uses the git login already on the machine (for example `gh auth login` and `gh auth setup-git`). Then, in a service repo:
+
+| Skill | What it does |
+|---|---|
+| `/api-standards:setup` | One-time setup of the repo (runs `scripts/init.py`): config, error catalog, shared schema, `AGENTS.md`, PR template, CODEOWNERS, and a block in `CLAUDE.md` |
+| `api-standards:api-workflow` | Starts by itself whenever Claude writes or changes an API: read the rules, spec first, run the checks, hand review, report |
+| `/api-standards:check` | Runs `scripts/local_check.py` and reports the result without calling an incomplete run a pass |
+
+Update with `claude plugin marketplace update api-standards`, then `claude plugin update api-standards@api-standards`. Keep `version` in `.claude-plugin/plugin.json` equal to `VERSION` (a test enforces it); Claude Code offers updates only when that number changes.
+
+Without the plugin, run the setup yourself from a clone: `python3 <clone>/scripts/init.py --tenancy multi|single [--ci]`.
 
 ## Check one spec
 

@@ -1,0 +1,29 @@
+---
+name: setup
+description: Set up the current repo to follow the api-standards API conventions (config, error catalog, shared schema, AGENTS.md, PR template, CODEOWNERS, CLAUDE.md block, optional CI). Run once per service repo.
+disable-model-invocation: true
+argument-hint: "[multi|single] [--ci]"
+---
+
+# Set up api-standards in this repo
+
+Run this once in the root of a service repo. It is safe to run again: it never overwrites an existing file.
+
+1. Make sure the working directory is the root of the service repo (the folder that holds, or will hold, `api/` and `src/`). If it is not, say so and stop.
+2. Decide two things. If `$ARGUMENTS` already answers them, use that; otherwise ask the user with one question each:
+   - **tenancy**: `multi` (every business table has `tenant_id`, taken only from the session) or `single` (one organization). Never guess it.
+   - **CI**: whether to also create `.github/workflows/api-standards.yml` (`--ci`).
+3. Run, from the repo root:
+
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/init.py" --tenancy <multi|single> [--ci]
+   ```
+
+4. Report what the command created and what it skipped. Then list what is left for the user, exactly as the command printed it:
+   - `.github/CODEOWNERS` has placeholder owners (`@<owner>/backend-leads`, `@<owner>/client-reps`). Ask who the real owners are before changing them; do not invent them.
+   - `errors/catalog.yaml` is empty until the service defines business error codes.
+   - With `--ci`: `start_command` and `base_url` to set, and the secrets `API_STANDARDS_TOKEN` and `CONTRACT_TEST_SESSION` and the branch-protection required checks, which only the user can set on GitHub.
+5. Do not edit the managed block of `AGENTS.md`, `api/common.yaml` or the config to make anything pass.
+6. Suggest the next step: write the OpenAPI spec first (use the `api-workflow` skill). Tell the user the repo needs at least one commit on its base branch (`main` by default, see `base_branch` in the config): without it the full check stops with exit 2 because it compares error codes with that branch.
+
+If the command exits non-zero, show its output and stop; do not work around it by writing the files by hand.

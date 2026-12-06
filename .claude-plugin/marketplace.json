@@ -1,0 +1,14 @@
+{
+  "name": "api-standards",
+  "owner": {
+    "name": "Barry0501"
+  },
+  "description": "Marketplace for the api-standards plugin: REST API conventions and checks for AI-written APIs.",
+  "plugins": [
+    {
+      "name": "api-standards",
+      "source": "./",
+      "description": "REST API conventions and checks for AI-written APIs: spec-first workflow, OpenAPI/Spectral rules, error catalog, one-command repo setup."
+    }
+  ]
+}
