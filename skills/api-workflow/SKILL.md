@@ -17,12 +17,12 @@ If the repo has no `api-standards.config.yaml`, it has not been set up: tell the
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/local_check.py" --spec <path to spec>
    ```
 
-   Exit 2 (`INCOMPLETE`) means a step could not run: it is not a pass; tell the user. A `NOT RUN` line must appear in your report.
-4. **Review by hand what the machine does not check**, following `rules.md`:
+   Exit 2 (`INCOMPLETE`) means a step could not run: it is not a pass; tell the user. A `NOT RUN` line must appear in your report. The command writes `.api-standards/report.md`; keep it, you will build on it in steps 4 and 5.
+4. **Review by hand what the machine does not check.** The "Review by hand" checklist of `.api-standards/report.md` lists them; follow `rules.md` for each:
    - every rule marked `AI` or `CI + AI`;
    - the rules marked `CI` that the command above does not check: `GEN-003`, `STS-003`, `ERR-003`, `ERR-005`, `HDR-006`, `REL-007`;
    - the "Rules without a code" section (tenant, authorization, sensitive data).
-5. **Report:** the result of the check command, the rules you reviewed by hand, and anything that does not comply.
+5. **Report:** the result of the check command, the rules you reviewed by hand (say which checklist items you could not review), anything that does not comply, and the path of `.api-standards/report.md`.
 
 Notes:
 - Do not edit the conventions, the shared schema, the managed blocks, `api-standards.config.yaml` or the checking tools to make your spec pass.

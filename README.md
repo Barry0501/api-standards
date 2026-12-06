@@ -78,6 +78,8 @@ python3 <path to this project>/scripts/local_check.py
 | tests | `Cargo.toml` exists (`cargo test`) | Rust |
 | contract | `--url` is given and `CONTRACT_TEST_SESSION` is set | `pip install "schemathesis>=4,<5"` |
 
+After the steps it writes a report, `.api-standards/report.md` plus `.api-standards/report.json` (`--report-dir` changes the folder, `--no-report` skips it). It holds the result, every violation with its rule and link, what was **not** checked (steps that did not run), and a checklist of what must still be reviewed by hand: the rules marked `AI`, the "Rules without a code" and the runtime behaviour. The report never changes the exit code, and a passing report is not a claim that the API is compliant. `scripts/init.py` adds `.api-standards/` and `findings/` to `.gitignore`.
+
 `--spec <file>` selects the spec (the spec step then checks the spec rules only). Exit code: 0 pass, 1 violations, 2 a step could not run. This command does not block merges; that is CI's job.
 
 ## CI (hard gate)
