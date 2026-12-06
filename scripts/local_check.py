@@ -11,7 +11,7 @@
 Exit code: 0 pass, 1 violations, 2 a check could not run (missing tool, bad config).
 A check that applies but cannot run is never counted as passed.
 
-After the steps it writes a report (report.md and report.json, default directory .api-standards/): the result, every
+After the steps it writes a report (report.html and report.json, default directory .api-standards/): the result, every
 violation with its rule and link, what was NOT checked, and the rules that must still be reviewed by hand.
 --report-dir changes the directory, --no-report skips it. The report never changes the exit code.
 """
@@ -145,10 +145,10 @@ def exit_code(results: list[tuple[str, str, str]]) -> int:
     return 1 if FAIL in statuses else 2 if ERROR in statuses else 0
 
 
-def write_report(root: Path, cfg: dict, results: list, code: int, report_dir: Path) -> None:
+def write_report(root: Path, cfg: dict, results: list, code: int, report_dir: Path, specs: list) -> None:
     """A report problem is a warning: the verdict was decided before and must not change."""
     try:
-        model = report.build(root, cfg, results, code, root / "findings")
+        model = report.build(root, cfg, results, code, root / "findings", specs)
         md, _ = report.write(root / report_dir, model)
         print(f"Report: {md.relative_to(root) if md.is_relative_to(root) else md}")
     except Exception as e:
@@ -164,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--url", help="base URL of the running service: also run the contract tests")
     ap.add_argument("--origin", help="Origin the service allows (default: taken from --url)")
     ap.add_argument("--report-dir", type=Path, default=Path(report.DEFAULT_DIR),
-                    help=f"where report.md and report.json are written (default: {report.DEFAULT_DIR})")
+                    help=f"where report.html and report.json are written (default: {report.DEFAULT_DIR})")
     ap.add_argument("--no-report", action="store_true", help="do not write the report")
     args = ap.parse_args(argv)
 
@@ -197,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     code = exit_code(results)
     print(f"\nResult: {('PASS', 'FAIL', 'INCOMPLETE')[code]} (exit {code})")
     if not args.no_report:
-        write_report(root, cfg, results, code, args.report_dir)
+        write_report(root, cfg, results, code, args.report_dir, specs)
     return code
 
 

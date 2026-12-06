@@ -1,0 +1,184 @@
+# How to fix each rule the checker can report. scripts/report.py shows the text next to every violation.
+# - how:      what to change, in one or two sentences. Write what to DO, not what the rule says (that is docs/rules.md).
+# - example:  optional YAML/JSON snippet that is correct as it stands.
+# - decision: true when the fix is a design choice for the team, not a mechanical edit.
+# Every code must exist in rules/registry.yaml (scripts/test_report.py). A rule without an entry still gets a report row,
+# only without a hint; add an entry when a rule starts to show up in real specs.
+version: 1
+fixes:
+  GEN-001:
+    how: >-
+      The file is not valid OpenAPI 3.1; read the location in the finding. A common cause in YAML is text with a comma,
+      colon or `#` inside a one-line `{ ... }` mapping: the parser splits it into extra keys. Put the text in quotes, or
+      write the mapping in block style.
+    example: |
+      tags:
+        - { name: users, description: "Account management. Needs ACCOUNTS_MANAGE (ADMIN, MANAGER, COACH)." }
+  GEN-002:
+    how: >-
+      Remove the local definition and `$ref` the shared schema from `./common.yaml`. Never edit `common.yaml`: if it
+      drifted from the standard, run `sync_copies.py --write` (see ENG-003).
+  COL-001:
+    how: >-
+      Give the list `page` (integer, minimum 1) and `page_size` (integer, maximum 50) query parameters, or `cursor` +
+      `page_size` for a cursor list. The shared parameters do this for you.
+    example: |
+      parameters:
+        - $ref: "./common.yaml#/components/parameters/Page"
+        - $ref: "./common.yaml#/components/parameters/PageSize"
+  COL-002:
+    how: >-
+      Use the shared `Pagination` schema for `pagination`: it requires `page`, `page_size`, `total_items`, `total_pages`.
+  COL-003:
+    how: >-
+      Replace `sort_by` / `order` with one `sort` parameter such as `-created_at,name` (`-` descending, no `+`). Declare
+      the allowed fields with an `enum` or `pattern`.
+  COL-004:
+    how: >-
+      A cursor list takes `cursor` and `page_size` (no `page`) and its `pagination` is the shared `CursorPagination`
+      (`page_size`, `next_cursor` nullable, `has_more`).
+  COL-005:
+    how: >-
+      Name each filter after its field (`status`, `created_from`, `created_to`); several values are comma-separated; no
+      free-form `filter=`.
+  COL-006:
+    how: >-
+      Add `default: 10` to the `page_size` parameter.
+  DAT-001:
+    how: >-
+      Rename the field to snake_case: lowercase letters, digits and underscores, starting with a letter.
+  DAT-002:
+    how: Use the shared `Timestamp` via `$ref` (RFC 3339 in UTC, ends in `Z`).
+    example: |
+      created_at:
+        $ref: "./common.yaml#/components/schemas/Timestamp"
+  DAT-003:
+    how: >-
+      Type a date without a time as `type: string` with `format: date` (`2026-12-04`).
+  DAT-004:
+    how: End the name of a point in time with `_at` and of a date with `_date`.
+  DAT-005:
+    how: >-
+      Replace the field's type with the shared `Money` schema: an integer `amount` in the smallest unit and a `currency`
+      code. Never a float or a formatted string.
+    example: |
+      unit_price:
+        $ref: "./common.yaml#/components/schemas/Money"
+  DAT-006:
+    how: Type every `id` / `*_id` field as a string (the shared `Id`), never an integer.
+  DAT-007:
+    how: Write enum values as UPPER_SNAKE_CASE strings (`ON_SALE`), never numbers.
+  DAT-008:
+    how: >-
+      List every response field in `required`. An optional value is typed `[string, "null"]` and returned as `null`,
+      never omitted; an empty list is `[]`.
+  ERR-001:
+    how: Give every 4xx and 5xx response the shared error response.
+    example: |
+      "404": { $ref: "./common.yaml#/components/responses/Error" }
+  ERR-002:
+    how: >-
+      Add the code to this service's `errors/catalog.yaml` (UPPER_SNAKE_CASE, starting with the resource name), or use a
+      shared code instead.
+    example: |
+      codes:
+        ORDER_ALREADY_SHIPPED: { http: 409, meaning: "Order has been handed to the carrier" }
+  ERR-003:
+    how: >-
+      Put back the code that was removed or changed in `errors/catalog.yaml`. To retire a released code set
+      `deprecated: true`; never delete it or change its HTTP status.
+  HDR-001:
+    how: Declare `X-Request-Id` on every response, including errors.
+    example: |
+      headers:
+        X-Request-Id: { $ref: "./common.yaml#/components/headers/XRequestId" }
+  HDR-002:
+    decision: true
+    how: >-
+      Request bodies must be `application/json` (uploads: `multipart/form-data`), and the checker also flags
+      `application/merge-patch+json`, even though MTH-004 recommends JSON Merge Patch semantics for PATCH. Declare
+      `application/json` and keep the Merge Patch behaviour, or ask for the conventions to change. This is Group 1:
+      an exception cannot let it through.
+  HDR-003:
+    how: >-
+      Declare the session as a cookie scheme named `__Host-<session_cookie_name>` (`type: apiKey`, `in: cookie`;
+      `session_cookie_name` is in `api-standards.config.yaml`). Mark every endpoint that needs no login with
+      `x-public: true` next to `security: []`.
+    example: |
+      components:
+        securitySchemes:
+          session: { type: apiKey, in: cookie, name: __Host-session }
+      paths:
+        /health:
+          get:
+            x-public: true
+            security: []
+  HDR-004:
+    how: >-
+      Mark a critical write `x-critical-write: true` and declare the `Idempotency-Key` header parameter. This is Group 2:
+      if you will not do it, an approved entry in `api/exceptions.yaml` is needed.
+  HDR-005:
+    how: >-
+      For a resource with a `version` field: return `ETag` on `GET` and after writes, and require `If-Match` on `PATCH`,
+      `PUT` and `DELETE`. This is Group 2: otherwise an approved exception is needed.
+  HDR-007:
+    how: Add a `Location` header to `201` responses and `Retry-After` (seconds) to `429` and `503`.
+  HDR-008:
+    how: Remove the custom header or use a standard one. Header names are `Kebab-Case`.
+  MTH-001:
+    how: Declare only `GET`, `POST`, `PATCH`, `PUT` and `DELETE`.
+  MTH-002:
+    how: >-
+      Remove the request body from the `GET`. A `GET` must not change data: an action that changes data is a `POST`.
+  MTH-003:
+    how: A `POST` that creates returns `201` with the created object under `data`.
+  MTH-006:
+    how: A successful `DELETE` returns `204` with no body and no other 2xx; a missing resource returns `404`.
+  REL-006:
+    how: >-
+      A task that may take over 10 seconds returns `202` with the shared `Job` schema and is followed through
+      `GET /jobs/{job_id}`. This is Group 2.
+  RES-001:
+    how: Put the object of a successful response under a required `data` key.
+  RES-002:
+    how: A list response has a required `data` array and a required `pagination` object; never a top-level array.
+  RES-003:
+    how: The top level of a response holds only `data`, `pagination` and `error`. `meta` is reserved.
+  RES-004:
+    how: >-
+      Remove the top-level `data` key from the request body: only responses are wrapped.
+  RES-005:
+    how: After `POST`, `PATCH` and `PUT`, return the whole object including `id`, `updated_at` and `version`.
+  STS-001:
+    how: A failed request returns 4xx or 5xx. Never a 2xx whose body carries an error.
+  STS-004:
+    how: Declare only the status codes of the status table in `docs/rules.md`.
+  URL-002:
+    how: Write path segments in lowercase words joined by hyphens (`/order-items`); parameters are `{snake_case}`.
+  URL-003:
+    decision: true
+    how: >-
+      A segment that names a collection must be a plural noun (`/orders`). For an uncountable or singleton name that
+      really is the resource (`me`, `settings`) add it to `plural_allowlist` in `api-standards.config.yaml`. Endpoints
+      that are not resources (`/health`, `/auth/login`) are a decision for the team: this is Group 1, so no exception is
+      possible; either reshape the path (for example `/sessions`) or add the word to the allowlist on purpose.
+  URL-004:
+    how: Remove the CRUD verb from the path. The method is the verb (`POST /orders`, not `/create-order`).
+  URL-005:
+    how: Rename the parameter to snake_case. A path parameter carries the resource name (`{order_id}`, not `{id}`).
+  URL-006:
+    how: Remove the trailing `/` or the file extension from the path.
+  URL-007:
+    how: >-
+      Write a business action that is not CRUD as `POST /<resource>/{id}/<verb>` with the verb in kebab-case. Never a
+      `GET`, and not a `PATCH` of `status`. This is Group 2.
+    example: |
+      /orders/{order_id}/cancel:
+        post: { ... }
+  URL-008:
+    how: Nest at most 2 resource levels. Flatten the path and filter with a query parameter instead.
+  ENG-003:
+    how: >-
+      A file copied from api-standards (`api/common.yaml`, `AGENTS.md`, the PR template, CODEOWNERS) differs from the
+      version this service uses. Run `sync_copies.py --write --repo <owner>/api-standards --ref <version>` from the service
+      root, review the change and commit it. Never edit a managed block by hand.

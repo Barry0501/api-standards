@@ -111,7 +111,7 @@ def test_config_emits_ruleset(tmp_path):
     assert '{"plural_allowlist": ["equipment-pool", "personnel"]}' in text
 
 
-@pytest.mark.parametrize("version", ["version: 1\n", "version: 2\nstandards_version: v1.2.0\n"])
+@pytest.mark.parametrize("version", ["version: 1\n", "version: 2\nstandards_version: v1.3.0\n"])
 def test_config_session_cookie_name(tmp_path, version):
     cfg = tmp_path / "cfg.yaml"
     cfg.write_text(version + "session_cookie_name: duantet_session\n")
