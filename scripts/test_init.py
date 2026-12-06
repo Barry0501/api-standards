@@ -73,3 +73,11 @@ def test_bad_repo_is_refused(tmp_path):
     p = subprocess.run([sys.executable, str(SCRIPTS / "init.py"), "--root", str(tmp_path), "--repo", "nonsense",
                         "--tenancy", "multi"], capture_output=True, text=True)
     assert p.returncode == 2
+
+
+def test_gitignore_gets_the_output_folders_once_and_keeps_existing_lines(tmp_path):
+    (tmp_path / ".gitignore").write_text("target/\n")
+    assert init(tmp_path, "--tenancy", "multi")[0] == 0
+    assert init(tmp_path, "--tenancy", "multi")[0] == 0
+    lines = (tmp_path / ".gitignore").read_text().splitlines()
+    assert "target/" in lines and lines.count("findings/") == 1 and lines.count(".api-standards/") == 1

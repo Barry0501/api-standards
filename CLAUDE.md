@@ -14,7 +14,7 @@ Do every step; skip none, even for a small change.
    ```bash
    python3 scripts/local_check.py --spec <path to spec>
    ```
-   Exit 2 (`INCOMPLETE`) means a step could not run: do not treat it as a pass, tell the user. `NOT RUN` lines must also appear in the report.
+   Exit 2 (`INCOMPLETE`) means a step could not run: do not treat it as a pass, tell the user. `NOT RUN` lines must also appear in the report. The command writes `.api-standards/report.md`; its "Review by hand" checklist holds everything listed in step 4.
 4. **Review by hand what the machine does not check**, following `rules.md`:
    - every rule marked `AI` or `CI + AI`;
    - the rules marked `CI` that the command above does not check: `GEN-003`, `STS-003`, `ERR-003`, `ERR-005`, `HDR-006`, `REL-007`;

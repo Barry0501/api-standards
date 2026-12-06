@@ -12,7 +12,8 @@ What it does, skipping anything that already exists (so it is safe to run again)
   2. errors/catalog.yaml         an empty catalog for the service's own business error codes
   3. managed copies              api/common.yaml, AGENTS.md, PR template, CODEOWNERS (scripts/sync_copies.py --write)
   4. CLAUDE.md                   `@AGENTS.md` and a pointer to the api-workflow skill, between markers
-  5. with --ci                   .github/workflows/api-standards.yml from docs/service-ci.example.yml
+  5. .gitignore                  findings/ and .api-standards/ (check output and the report), added if missing
+  6. with --ci                   .github/workflows/api-standards.yml from docs/service-ci.example.yml
 
 It never overwrites a file it did not create, and it prints what is left for a person to do.
 The repository (owner/name) comes from --repo, else `repository` in .claude-plugin/plugin.json,
@@ -135,6 +136,23 @@ def update_claude_md(root: Path, version: str, done: list) -> None:
     done.append("updated CLAUDE.md" if text.strip() else "created CLAUDE.md")
 
 
+IGNORED = ("findings/", ".api-standards/")
+
+
+def update_gitignore(root: Path, done: list) -> None:
+    """The checks write findings/ and the report into the repo; neither belongs in version control."""
+    path = root / ".gitignore"
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    have = {line.strip().rstrip("/") for line in text.splitlines()}
+    add = [i for i in IGNORED if i.rstrip("/") not in have]
+    if not add:
+        return
+    head = text if not text or text.endswith("\n") else text + "\n"
+    path.write_text(head + ("\n" if head else "") + "# api-standards: check output and report\n" + "\n".join(add) + "\n",
+                    encoding="utf-8")
+    done.append(("updated" if text else "created") + " .gitignore")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", type=Path, default=Path("."), help="service repo root (default: current directory)")
@@ -176,6 +194,7 @@ def main() -> int:
              if line and not line.startswith("sync_copies:")]
 
     update_claude_md(root, version, done)
+    update_gitignore(root, done)
 
     if args.ci:
         template = (STANDARDS / "docs" / "service-ci.example.yml").read_text(encoding="utf-8")

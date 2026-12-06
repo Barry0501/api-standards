@@ -18,4 +18,6 @@ Read the summary at the end of the output and report it as it is:
 - **Exit 1 / `FAIL`**: list each failing rule with its code (for example `URL-003`), the location, and the link the tool prints. Fix the spec or code, never the rules, the shared schema or the tool, then run it again.
 - **Exit 2 / `INCOMPLETE` or `ERROR`**: a step could not run (missing tool, bad config, wrong version). This is not a pass. Say which step and why, and what the user must install or fix.
 
+Every run writes a report to `.api-standards/report.md` (and `report.json`) in the repo: the result, each violation with its rule and link, what was not checked, and a checklist of what must be reviewed by hand. Read it, summarise it for the user in a few lines, and give its path; do not paste the whole file. Pass `--no-report` only if the user asks.
+
 Rules marked `Scan: AI` and runtime behaviour (cookie attributes, `Origin` check, transactions, audit, per-object authorization) are not covered by this command. Say so; the `api-workflow` skill covers them.

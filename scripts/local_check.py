@@ -10,6 +10,10 @@
 
 Exit code: 0 pass, 1 violations, 2 a check could not run (missing tool, bad config).
 A check that applies but cannot run is never counted as passed.
+
+After the steps it writes a report (report.md and report.json, default directory .api-standards/): the result, every
+violation with its rule and link, what was NOT checked, and the rules that must still be reviewed by hand.
+--report-dir changes the directory, --no-report skips it. The report never changes the exit code.
 """
 import sys
 from pathlib import Path
@@ -27,6 +31,7 @@ import subprocess  # noqa: E402
 from urllib.parse import urlsplit  # noqa: E402
 
 import project_config  # noqa: E402
+import report  # noqa: E402
 
 STANDARDS = toolchain.STANDARDS
 PASS, FAIL, ERROR, NOT_APPLICABLE, NOT_RUN = "PASS", "FAIL", "ERROR", "N/A", "NOT RUN"
@@ -59,7 +64,7 @@ def step_spec(root: Path, args) -> tuple[str, str]:
         cmd += ["--stage", "spec"]
     code = run(cmd, root)
     if code == 2:
-        return ERROR, "check.py could not run (see above)"
+        return ERROR, "check.py could not run: a config or tool error, printed in the console output of this run"
     status, note = verdict(code)
     if status == PASS and args.spec:
         note = "spec rules only; run without --spec for the managed copies and the error catalog"
@@ -140,6 +145,16 @@ def exit_code(results: list[tuple[str, str, str]]) -> int:
     return 1 if FAIL in statuses else 2 if ERROR in statuses else 0
 
 
+def write_report(root: Path, cfg: dict, results: list, code: int, report_dir: Path) -> None:
+    """A report problem is a warning: the verdict was decided before and must not change."""
+    try:
+        model = report.build(root, cfg, results, code, root / "findings")
+        md, _ = report.write(root / report_dir, model)
+        print(f"Report: {md.relative_to(root) if md.is_relative_to(root) else md}")
+    except Exception as e:
+        print(f"warning: the report could not be written: {e}", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--root", type=Path, default=Path("."), help="service repo root (default: current directory)")
@@ -148,6 +163,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--migrations", default="migrations", help="migrations directory (default: migrations)")
     ap.add_argument("--url", help="base URL of the running service: also run the contract tests")
     ap.add_argument("--origin", help="Origin the service allows (default: taken from --url)")
+    ap.add_argument("--report-dir", type=Path, default=Path(report.DEFAULT_DIR),
+                    help=f"where report.md and report.json are written (default: {report.DEFAULT_DIR})")
+    ap.add_argument("--no-report", action="store_true", help="do not write the report")
     args = ap.parse_args(argv)
 
     root = args.root.resolve()
@@ -178,6 +196,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{status:8} {name:12} {note}".rstrip())
     code = exit_code(results)
     print(f"\nResult: {('PASS', 'FAIL', 'INCOMPLETE')[code]} (exit {code})")
+    if not args.no_report:
+        write_report(root, cfg, results, code, args.report_dir)
     return code
 
 

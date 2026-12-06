@@ -13,7 +13,7 @@ Run this once in the root of a service repo. It is safe to run again: it never o
 2. Decide two things. If `$ARGUMENTS` already answers them, use that; otherwise ask the user with one question each:
    - **tenancy**: `multi` (every business table has `tenant_id`, taken only from the session) or `single` (one organization). Never guess it.
    - **CI**: whether to also create `.github/workflows/api-standards.yml` (`--ci`).
-3. Run, from the repo root:
+3. Run, from the repo root (it also adds `findings/` and `.api-standards/`, where the checks write their output and report, to `.gitignore`):
 
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/init.py" --tenancy <multi|single> [--ci]
