@@ -179,8 +179,9 @@ def main() -> int:
 
     if args.ci:
         template = (STANDARDS / "docs" / "service-ci.example.yml").read_text(encoding="utf-8")
-        template = template.replace("my-org/api-standards", repo).replace("@v1.0.0", f"@{version}") \
-                           .replace("standards_ref: v1.0.0", f"standards_ref: {version}")
+        template = template.replace("my-org/api-standards", repo)
+        template = re.sub(r"@v\d+\.\d+\.\d+", f"@{version}", template)
+        template = re.sub(r"standards_ref: v\d+\.\d+\.\d+", f"standards_ref: {version}", template)
         write_new(root / ".github" / "workflows" / "api-standards.yml", template, done, skipped, root)
 
     for line in done:

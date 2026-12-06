@@ -8,10 +8,10 @@ on:
 
 jobs:
   checks:
-    uses: my-org/api-standards/.github/workflows/api-checks.yml@v1.0.0
+    uses: my-org/api-standards/.github/workflows/api-checks.yml@v1.1.0
     with:
       standards_repo: my-org/api-standards
-      standards_ref: v1.0.0
+      standards_ref: v1.1.0
       spec_path: api/openapi.yaml
       config_path: api-standards.config.yaml   # optional; see docs/api-standards.config.example.yaml
       start_command: docker compose up --build api

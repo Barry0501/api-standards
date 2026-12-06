@@ -1,6 +1,6 @@
 {
   "name": "api-standards",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "REST API conventions and checks for AI-written APIs: spec-first workflow, OpenAPI/Spectral rules, error catalog, one-command repo setup.",
   "author": { "name": "Barry0501" },
   "repository": "https://github.com/Barry0501/api-standards",
