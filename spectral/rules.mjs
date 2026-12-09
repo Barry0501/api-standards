@@ -27,11 +27,10 @@ const RULES = [
   ["mth-006", "DELETE returns 204", G1, f.mth006Delete204],
 
   ["sts-001", "Never return 2xx on failure", G1, f.sts001No2xxError],
-  ["sts-004", "Use only status codes from the allowed list", G2, f.sts004AllowedCodes],
+  ["sts-002", "Use only status codes from the allowed list", G1, f.sts002AllowedCodes],
 
-  ["res-001", "Response wrapped in data", G1, f.res001DataEnvelope],
+  ["res-001", "Response wrapped in data, with only allowed top-level keys", G1, f.res001DataEnvelope],
   ["res-002", "List responses include pagination", G1, f.res002ListPagination],
-  ["res-003", "Only allowed keys at the top level", G1, f.res003TopLevelKeys],
   ["res-004", "Request body is not wrapped", G1, f.res004RequestNoEnvelope],
   ["res-005", "After a write, return the object in its new state", G3, f.res005WriteReturnsResource],
 
@@ -52,7 +51,6 @@ const RULES = [
   ["col-003", "Sorting via the sort parameter", G1, f.col003Sort],
   ["col-004", "Cursor pagination for infinite-scroll lists", G1, f.col004CursorPagination],
   ["col-005", "Filtering via parameters named after fields", G2, f.col005FilterNaming],
-  ["col-006", "page_size defaults to 10", G3, f.col006DefaultPageSize],
 
   ["hdr-001", "X-Request-Id on every response", G1, f.hdr001RequestId],
   ["hdr-002", "Content-Type JSON", G1, f.hdr002ContentType],

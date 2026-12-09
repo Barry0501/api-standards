@@ -8,10 +8,9 @@
 # - docs/rules.md carries no groups: this file is the only place a group is set.
 version: 1
 rules:
-  GEN-001: { group: 1, policy: conventions, title: "OpenAPI spec before code" }
+  GEN-001: { group: 1, policy: conventions, title: "Every API has an OpenAPI spec, and the code matches it" }
   GEN-002: { group: 1, policy: conventions, title: "Use shared schemas via $ref" }
   GEN-003: { group: 1, policy: conventions, title: "Responses go through a DTO, never a database entity" }
-  GEN-004: { group: 2, policy: conventions, title: "Design around the business, not the database" }
   URL-002: { group: 1, policy: conventions, title: "Lowercase, words joined by hyphens" }
   URL-003: { group: 1, policy: conventions, title: "Resources are plural nouns" }
   URL-004: { group: 1, policy: conventions, title: "No verbs for CRUD operations" }
@@ -26,14 +25,13 @@ rules:
   MTH-005: { group: 2, policy: conventions, title: "PUT only for full replacement" }
   MTH-006: { group: 1, policy: conventions, title: "DELETE returns 204" }
   STS-001: { group: 1, policy: conventions, title: "Never return 2xx on failure" }
-  STS-002: { group: 1, policy: conventions, title: "Use each code with the meaning in the table" }
+  STS-002: { group: 1, policy: conventions, title: "Use only the codes in the table, each with its meaning" }
   STS-003: { group: 1, policy: conventions, title: "Bad input never causes 500" }
-  STS-004: { group: 2, policy: conventions, title: "Use only codes from the allowed list" }
-  RES-001: { group: 1, policy: conventions, title: "A single-object response is wrapped in data" }
+  RES-001: { group: 1, policy: conventions, title: "A response is wrapped in data, with no other top-level keys" }
   RES-002: { group: 1, policy: conventions, title: "A list response has data and pagination" }
-  RES-003: { group: 1, policy: conventions, title: "Only allowed keys at the top level" }
   RES-004: { group: 1, policy: conventions, title: "Request bodies are not wrapped" }
   RES-005: { group: 3, policy: conventions, title: "After a write, return the object in its new state" }
+  RES-006: { group: 1, policy: conventions, title: "A request body is accepted only in its documented JSON shape" }
   DAT-001: { group: 1, policy: conventions, title: "Field names in snake_case" }
   DAT-002: { group: 1, policy: conventions, title: "Points in time are RFC 3339 UTC" }
   DAT-003: { group: 1, policy: conventions, title: "Dates without a time use YYYY-MM-DD" }
@@ -48,13 +46,11 @@ rules:
   ERR-004: { group: 1, policy: conventions, title: "message contains no technical details" }
   ERR-005: { group: 1, policy: conventions, title: "trace_id equals X-Request-Id" }
   ERR-006: { group: 3, policy: conventions, title: "details pinpoints the invalid field" }
-  ERR-007: { group: 3, policy: conventions, title: "message in the client's language" }
   COL-001: { group: 1, policy: conventions, title: "Every list must be paginated" }
   COL-002: { group: 1, policy: conventions, title: "Structure of pagination" }
   COL-003: { group: 1, policy: conventions, title: "Sorting via the sort parameter" }
   COL-004: { group: 1, policy: conventions, title: "Cursor pagination for infinite-scroll lists" }
   COL-005: { group: 2, policy: conventions, title: "Filtering with parameters named after the field" }
-  COL-006: { group: 3, policy: conventions, title: "Default page_size is 10" }
   HDR-001: { group: 1, policy: conventions, title: "X-Request-Id on every response" }
   HDR-002: { group: 1, policy: conventions, title: "Content-Type JSON UTF-8" }
   HDR-003: { group: 1, policy: conventions, title: "Authentication via an HttpOnly session cookie" }
@@ -92,10 +88,9 @@ tool_ids:
     mth-003: MTH-003
     mth-006: MTH-006
     sts-001: STS-001
-    sts-004: STS-004
+    sts-002: STS-002
     res-001: RES-001
     res-002: RES-002
-    res-003: RES-003
     res-004: RES-004
     res-005: RES-005
     dat-001: DAT-001
@@ -113,7 +108,6 @@ tool_ids:
     col-003: COL-003
     col-004: COL-004
     col-005: COL-005
-    col-006: COL-006
     hdr-001: HDR-001
     hdr-002: HDR-002
     hdr-003: HDR-003

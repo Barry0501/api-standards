@@ -54,7 +54,7 @@ paths:
                         createdAt: { type: string, format: date-time }   # DAT-001, DAT-002
                         due_date: { type: string }       # DAT-003
                         note: { type: string }           # DAT-008 (not in required)
-                  success: { type: boolean }             # RES-003, STS-001
+                  success: { type: boolean }             # RES-001, STS-001
   /v1/order/create:                          # URL-003, URL-004
     post:
       operationId: create_order
@@ -76,7 +76,7 @@ paths:
                 type: object
                 properties:
                   data: { type: object }
-        "418":                               # STS-004
+        "418":                               # STS-002
           description: Teapot
           headers:
             X-Request-Id: { schema: { type: string } }

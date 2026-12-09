@@ -33,8 +33,8 @@ test("compliant sample spec: Group 3 info results (if any) are listed", () => {
 
 const EXPECTED_IN_BAD = [
   "gen-002", "url-002", "url-003", "url-004", "url-005", "url-006", "url-007",
-  "mth-001", "mth-002", "mth-003", "mth-006", "sts-001", "sts-004",
-  "res-001", "res-002", "res-003", "res-004",
+  "mth-001", "mth-002", "mth-003", "mth-006", "sts-001", "sts-002",
+  "res-001", "res-002", "res-004",
   "dat-001", "dat-002", "dat-003", "dat-005", "dat-006", "dat-007", "dat-008",
   "err-001", "err-002", "col-001", "col-002", "col-003", "col-004",
   "hdr-001", "hdr-002", "hdr-003", "hdr-004", "hdr-005", "hdr-008", "rel-006",
@@ -77,7 +77,7 @@ test("COL-004: a cursor list is checked by COL-004 only, a page list by COL-001/
   const list = (params, pagination) => ({
     openapi: "3.1.0",
     paths: { "/v1/notifications": { get: {
-      parameters: params.map((name) => ({ name, in: "query", schema: name === "page_size" ? { type: "integer", maximum: 50 } : { type: "string" } })),
+      parameters: params.map((name) => ({ name, in: "query", schema: name === "page_size" ? { type: "integer", maximum: 50, default: 10 } : { type: "string" } })),
       responses: { "200": { description: "OK", content: { "application/json": { schema: {
         type: "object", required: ["data", "pagination"],
         properties: { data: { type: "array", items: { type: "object" } }, pagination },

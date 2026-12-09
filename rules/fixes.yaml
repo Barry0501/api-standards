@@ -41,9 +41,6 @@ fixes:
     how: >-
       Name each filter after its field (`status`, `created_from`, `created_to`); several values are comma-separated; no
       free-form `filter=`.
-  COL-006:
-    how: >-
-      Add `default: 10` to the `page_size` parameter.
   DAT-001:
     how: >-
       Rename the field to snake_case: lowercase letters, digits and underscores, starting with a letter.
@@ -139,11 +136,11 @@ fixes:
       A task that may take over 10 seconds returns `202` with the shared `Job` schema and is followed through
       `GET /jobs/{job_id}`. This is Group 2.
   RES-001:
-    how: Put the object of a successful response under a required `data` key.
+    how: >-
+      Put the object of a successful response under a required `data` key. The top level of a response holds only
+      `data`, `pagination` and `error`; `meta` is reserved.
   RES-002:
     how: A list response has a required `data` array and a required `pagination` object; never a top-level array.
-  RES-003:
-    how: The top level of a response holds only `data`, `pagination` and `error`. `meta` is reserved.
   RES-004:
     how: >-
       Remove the top-level `data` key from the request body: only responses are wrapped.
@@ -151,7 +148,7 @@ fixes:
     how: After `POST`, `PATCH` and `PUT`, return the whole object including `id`, `updated_at` and `version`.
   STS-001:
     how: A failed request returns 4xx or 5xx. Never a 2xx whose body carries an error.
-  STS-004:
+  STS-002:
     how: Declare only the status codes of the status table in `docs/rules.md`.
   URL-002:
     how: Write path segments in lowercase words joined by hyphens (`/order-items`); parameters are `{snake_case}`.

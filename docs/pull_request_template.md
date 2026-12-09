@@ -21,7 +21,6 @@ in `docs/rules.md` of the api-standards repo, at the version your CI uses. Mark 
 - [ ] [Sensitive data](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#no-code) is neither returned nor logged
 
 ### Group 2 — checked only by review; a violation needs an approved exception
-- [ ] [GEN-004](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#gen-004): resource and field names reflect business concepts, not tables or columns
 - [ ] [MTH-004](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#mth-004): partial updates use PATCH; fields not sent stay unchanged, `null` clears a field
 - [ ] [MTH-005](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#mth-005): PUT is used only for full replacement; missing fields are rejected with 422
 - [ ] [REL-003](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#rel-003): DELETE is a soft delete (`deleted_at`); any hard delete has a stated reason and is audited
@@ -32,4 +31,3 @@ in `docs/rules.md` of the api-standards repo, at the version your CI uses. Mark 
 
 ### Group 3 — recommendations (reviewer points out, author decides)
 - [ ] [ERR-006](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#err-006): 422 errors list one `details` entry per invalid field
-- [ ] [ERR-007](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#err-007): `message` follows `Accept-Language`

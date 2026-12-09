@@ -14,10 +14,10 @@
 ## GEN — General
 
 <a id="gen-001"></a>
-### GEN-001 OpenAPI spec before code
+### GEN-001 Every API has an OpenAPI spec, and the code matches it
 Scan: CI + AI
 
-Every new or changed API MUST have an OpenAPI 3.1 spec, merged before or with the code. The code MUST match the spec.
+Every API MUST have an OpenAPI 3.1 spec, and the code MUST match it.
 
 <a id="gen-002"></a>
 ### GEN-002 Use shared schemas via `$ref`
@@ -33,13 +33,6 @@ of each kind of value is checked by its own rule (DAT-002, DAT-005, DAT-006, COL
 Scan: AI
 
 A struct that maps a database table MUST NOT be serialized into a response. Every response uses its own DTO.
-
-<a id="gen-004"></a>
-### GEN-004 Design around the business, not the database
-Scan: AI
-
-Resource and field names SHOULD be business concepts, not table, column or join-table names
-(`/orders/{order_id}/items`, not `/tbl-order-detail?ord_id=42`).
 
 ---
 
@@ -113,7 +106,7 @@ Scan: CI + AI
 ### MTH-003 `POST` that creates returns `201`
 Scan: CI
 
-A `POST` that creates a resource MUST return `201` with the created object in `data`.
+A `POST` that creates a resource MUST return `201`.
 
 <a id="mth-004"></a>
 ### MTH-004 `PATCH` for partial updates, with JSON Merge Patch semantics
@@ -166,11 +159,11 @@ Scan: CI
 A failed request MUST return 4xx or 5xx. A 2xx body MUST NOT carry an error flag or the `Error` schema.
 
 <a id="sts-002"></a>
-### STS-002 Use each code with the meaning in the table
-Scan: AI
+### STS-002 Use only the codes in the table, each with its meaning
+Scan: CI + AI
 
-Each code MUST have the meaning in the [status table](#status-table): `400` syntax vs `422` data constraint;
-`409` business conflict vs `412` version conflict.
+A spec MUST declare only the codes in the [status table](#status-table), and each code MUST have the meaning given
+there: `400` syntax vs `422` data constraint; `409` business conflict vs `412` version conflict.
 
 <a id="sts-003"></a>
 ### STS-003 Bad input never causes `500`
@@ -178,22 +171,17 @@ Scan: AI
 
 Every invalid client input MUST be answered with 4xx.
 
-<a id="sts-004"></a>
-### STS-004 Use only codes from the allowed list
-Scan: CI
-
-A spec SHOULD declare only the codes in the [status table](#status-table).
-
 ---
 
 <a id="chapter-5"></a>
 ## RES — Request and response structure
 
 <a id="res-001"></a>
-### RES-001 A single-object response is wrapped in `data`
+### RES-001 A response is wrapped in `data`, with no other top-level keys
 Scan: CI
 
-A successful response with a body MUST put the object under the required key `data`.
+A successful response with a body MUST put the object under the required key `data`. The top level of a response
+MUST contain only `data`, `pagination`, `error`; `meta` is reserved.
 
 <a id="res-002"></a>
 ### RES-002 A list response has `data` and `pagination`
@@ -201,12 +189,6 @@ Scan: CI
 
 A list response MUST have `data` (an array) and the required key `pagination`: COL-002 for page-based lists, COL-004
 for cursor-based lists. A top-level array is forbidden.
-
-<a id="res-003"></a>
-### RES-003 Only allowed keys at the top level
-Scan: CI
-
-The top level of a response MUST contain only `data`, `pagination`, `error`. `meta` is reserved.
 
 <a id="res-004"></a>
 ### RES-004 Request bodies are not wrapped
@@ -220,6 +202,22 @@ Scan: CI
 
 `POST`, `PATCH`, `PUT` and synchronous actions SHOULD return the whole object, including server-generated fields
 (`id`, `updated_at`, `version`).
+
+<a id="res-006"></a>
+### RES-006 A request body is accepted only in its documented JSON shape
+Scan: AI
+
+The server MUST answer `400` `INVALID_REQUEST` when the JSON type of a request body, or of any part of it, differs
+from the documented type. This holds at every level: the whole body, a nested object and an array item.
+
+- An array MUST NOT be accepted where an object is documented. Some deserialization libraries read an array into an
+  object by field position, so `["a","b"]` can pass for `{"username":"a","password":"b"}` unless the server checks
+  the type itself.
+- An object MUST NOT be accepted where an array is documented. A string, number or `null` MUST NOT be accepted where
+  an object or array is documented, unless the field is documented as nullable.
+
+Review: for every object in the documented body, send an array of its values (in the order the server declares its
+fields); every such request must get `400`.
 
 ---
 
@@ -286,7 +284,7 @@ omitted (no `skip_serializing_if`). An empty list MUST be `[]`, never `null`.
 Scan: CI + AI
 
 Every 4xx and 5xx response, including middleware errors, MUST have this body (the shared `Error`); all four fields
-are required, `details` is `[]` when empty:
+are required:
 
 ```json
 { "error": { "code": "VALIDATION_FAILED", "message": "...", "details": [ { "field": "items[0].quantity", "issue": "MUST_BE_POSITIVE" } ], "trace_id": "..." } }
@@ -325,12 +323,6 @@ Scan: AI
 A `422` SHOULD have one `details` entry per invalid field: `field` is the path in the body, `issue` an
 `UPPER_SNAKE_CASE` code from the [issue list](#error-catalog).
 
-<a id="err-007"></a>
-### ERR-007 `message` in the client's language
-Scan: AI
-
-`message` SHOULD follow `Accept-Language` (`vi`, `en`); the default is `vi`.
-
 ---
 
 <a id="chapter-8"></a>
@@ -341,7 +333,7 @@ Scan: AI
 Scan: CI
 
 A list endpoint MUST take `page` + `page_size`, or `cursor` + `page_size` (COL-004). `page` starts at 1; `page_size`
-declares `maximum` ≤ 50, and a larger value returns `400`, never silently capped.
+declares `maximum` ≤ 50, and a larger value returns `400`, never silently capped. `page_size` MUST declare `default: 10`.
 
 <a id="col-002"></a>
 ### COL-002 Structure of `pagination`
@@ -370,12 +362,6 @@ Scan: CI + AI
 A filter SHOULD be a query parameter named after the field; several values are comma-separated; ranges use
 `<field>_from` (inclusive) and `<field>_to` (exclusive); no free-form `filter=`. An unsupported filter returns `400`.
 
-<a id="col-006"></a>
-### COL-006 Default `page_size` is 10
-Scan: CI
-
-`page_size` SHOULD declare `default: 10`.
-
 ---
 
 <a id="chapter-9"></a>
@@ -390,7 +376,6 @@ Scan: CI
 | `ETag` / `If-Match` | HDR-005 |
 | `Cache-Control` | HDR-006 |
 | `Location`, `Retry-After` | HDR-007 |
-| `Accept-Language` | ERR-007 |
 
 <a id="hdr-001"></a>
 ### HDR-001 `X-Request-Id` on every response
@@ -467,7 +452,7 @@ Scan: CI + AI
 
 Headers outside the table above SHOULD NOT be used. Header names are `Kebab-Case`.
 These standard HTTP headers are also allowed: `Content-Length`, `Content-Range`,
-`Content-Disposition`, `Content-Security-Policy`, `Accept-Ranges`, `Range`, `Referrer-Policy`, `WWW-Authenticate`, `Allow`.
+`Content-Disposition`, `Content-Security-Policy`, `Accept-Language`, `Accept-Ranges`, `Range`, `Referrer-Policy`, `WWW-Authenticate`, `Allow`.
 
 ---
 

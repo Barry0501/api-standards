@@ -18,27 +18,30 @@ Viết spec trước không phải mục đích. Repo không đi giải quyết 
 
 | Phần | Nội dung |
 |---|---|
-| Quy ước | [rules.md](rules.md): 60 quy tắc. [AGENTS.md](../AGENTS.md) là bản tóm tắt cho AI, [CLAUDE.md](../CLAUDE.md) là quy trình bắt buộc khi Claude Code viết API |
-| Nhóm quy tắc | `rules/registry.yaml`: 40 quy tắc nhóm 1 (luôn chặn), 13 nhóm 2 (chặn trừ khi có ngoại lệ được duyệt), 7 nhóm 3 (khuyến nghị) |
-| Ai quét quy tắc | Dòng `Scan:` trong `rules.md`: 29 `CI`, 17 `CI + AI`, 14 `AI` |
+| Quy ước | [rules.md](rules.md): 56 quy tắc. [AGENTS.md](../AGENTS.md) là bản tóm tắt cho AI, [CLAUDE.md](../CLAUDE.md) là quy trình bắt buộc khi Claude Code viết API |
+| Nhóm quy tắc | `rules/registry.yaml`: 40 quy tắc nhóm 1 (luôn chặn), 11 nhóm 2 (chặn trừ khi có ngoại lệ được duyệt), 5 nhóm 3 (khuyến nghị) |
+| Ai quét quy tắc | Dòng `Scan:` trong `rules.md`: 26 `CI`, 18 `CI + AI`, 12 `AI` |
 | Máy kiểm | `scripts/check.py` (cổng chặn) và `scripts/local_check.py` (chạy một lệnh ở máy). Chỉ kiểm **spec OpenAPI**: 43 quy tắc có luật Spectral, kèm mã lỗi, migration, ngoại lệ, bản sao được quản lý, và báo cáo HTML/JSON có gợi ý cách sửa (`rules/fixes.yaml`) |
-| Dùng trong repo service | Plugin Claude Code với 3 skill (`setup`, `api-workflow`, `check`), workflow CI dùng lại được, các file mẫu trong `docs/` |
+| Dùng trong repo service | Plugin Claude Code với 4 skill (`setup`, `api-workflow`, `check`, `runtime-report`), workflow CI dùng lại được, các file mẫu trong `docs/` |
+| Probe và báo cáo runtime | `scripts/probe_lib.py` (ghi lại request và response, kiểm những gì response nào cũng phải có), `examples/probe_example.py` (ví dụ cho một service, phải sửa theo service khác), `scripts/runtime_report.py` (sinh trang HTML: tổng quan rồi từng module; mặc định tiếng Anh, `--lang vi` cho tiếng Việt), skill `runtime-report`. Đây là bản xem cho người, không phải cổng chặn |
 | Mẫu | `examples/orders.openapi.yaml` (đúng), `examples/bad.openapi.yaml` (cố tình sai), `schemas/v1/common.yaml`, `errors/catalog.yaml` |
 
-Kiểm thử của chính repo: 8 test Node cho luật Spectral, 116 test Python (chạy bằng trình chạy tự viết vì máy chưa có pytest), cộng `self-test.yml` trên GitHub (chưa chạy với bản hiện tại).
+Kiểm thử của chính repo: 8 test Node cho luật Spectral, 124 test Python (chạy bằng trình chạy tự viết vì máy chưa có pytest), cộng `self-test.yml` trên GitHub (chưa chạy với bản hiện tại).
 
 ## 3. Máy kiểm làm được gì và không làm được gì
 
 | Máy làm | Máy không làm |
 |---|---|
 | Đọc spec và chấm 43 quy tắc | Đọc code của service |
-| Kiểm mã lỗi trong spec với catalog | Gọi API đang chạy |
+| Kiểm mã lỗi trong spec với catalog | Gọi API đang chạy (việc này do probe riêng làm, xem phần 2) |
 | Kiểm cột audit trong migration | Chạy test của dự án |
 | Kiểm ngoại lệ và bản sao được quản lý | So code với spec |
 
 **Bằng chứng (2026-12-08):** một server nhận mảng thay cho object (`[[...],"a1",null]` thay vì `{...}`, cả ở cấp ngoài lẫn object con) được kiểm với spec mẫu đúng. Kết quả `PASS`, exit 0. Cùng server đó trả `200` dạng text trong khi spec đòi `201` JSON, vẫn `PASS`.
 
-Vì vậy mọi thứ liên quan đến code, hành vi lúc chạy và việc code có khớp spec đều dựa vào review tay: 31 quy tắc `AI` hoặc `CI + AI`, cộng phần "Rules without a code" (tenant, phân quyền, dữ liệu nhạy cảm).
+**Probe runtime (2026-12-09):** chạy thử trên một backend thật (40 API, 10 module, 1421 kiểm tra, database dùng một lần). Probe không thấy lỗi mảng-thay-object ở server đó, và thấy những chỗ spec không nói: tiền trả về là số trần (DAT-005), key viết hoa trong `by_status` (DAT-001), field `_at` chứa `"23:59"` (DAT-002). Nó vẫn không đọc code, nên transaction, audit, tenant, timeout và DTO vẫn thuộc review tay. Mới thử trên một dự án.
+
+Vì vậy mọi thứ liên quan đến code, hành vi lúc chạy và việc code có khớp spec đều dựa vào review tay: 30 quy tắc `AI` hoặc `CI + AI`, cộng phần "Rules without a code" (tenant, phân quyền, dữ liệu nhạy cảm).
 
 ## 4. Hướng đã chọn: AI đọc code và chấm theo `rules.md`
 
@@ -118,11 +121,10 @@ Chạy lại cả 3 bước cho phần đã đổi. Đổi phần dùng chung th
 
 | # | Vấn đề | Mức chắc chắn |
 |---|---|---|
-| 1 | **Không quy tắc nào cấm body sai dạng JSON** (mảng thay object, ở cấp ngoài hoặc cấp con). Chỗ gần nhất là `GEN-001` ("code phải khớp spec"), cần có spec. Theo hướng không cần spec, ca này không có ô nào để chấm | Đã tái hiện |
+| 1 | **Quy tắc về dạng body đã có (`RES-006`, 2026-12-09) nhưng chỉ do AI review kiểm.** Máy không kiểm được: spec không nói server làm gì khi nhận mảng thay object. Chưa biết AI review có bắt được ca này đều đặn không | Quy tắc: đã thêm. Khả năng bắt: chưa đo |
 | 2 | **CI chấm khác máy cá nhân.** Ngoại lệ viết theo mẫu (`api:paths./...`) vẫn bị `check_exceptions.py` chặn vì nó so với đường dẫn không có tiền tố `api:`. Bước mã lỗi của CI không truyền `--shared-catalog`, nên mã dùng chung như `FORBIDDEN` bị báo `ERR-002`. CI chạy Spectral và `check_exceptions.py`, không chạy `check.py` | Đã tái hiện |
 | 3 | `AGENTS.md` cấm tiền tố version trong URL, nhưng `rules.md` không có quy tắc đó (nhóm `URL` bắt đầu từ `URL-002`) | Đã đối chiếu |
-| 4 | `Accept-Language` mặc định `vi` trong `rules.md`, `en` trong `schemas/v1/common.yaml` | Đã đối chiếu |
-| 5 | Nhiều chỗ còn nói "spec trước": `CLAUDE.md`, `AGENTS.md`, các skill, mô tả plugin, `README.md`, và 13 quy tắc viết theo spec (`GEN-001`, `GEN-002`, `MTH-001`, `STS-004`, `DAT-003`, `DAT-008`, `COL-001`, `COL-003`, `COL-006`, `HDR-002`, `HDR-003`, `HDR-004`, `HDR-006`) | Đã đối chiếu |
+| 4 | Nhiều chỗ còn nói "spec trước": `CLAUDE.md`, `AGENTS.md`, các skill, mô tả plugin, `README.md`, và 12 quy tắc viết theo spec (`GEN-001`, `GEN-002`, `MTH-001`, `STS-002`, `DAT-003`, `DAT-008`, `COL-001`, `COL-003`, `HDR-002`, `HDR-003`, `HDR-004`, `HDR-006`) | Đã đối chiếu |
 
 ## 7. Chưa biết và việc tiếp theo
 
@@ -130,12 +132,11 @@ Chạy lại cả 3 bước cho phần đã đổi. Đổi phần dùng chung th
 
 Thứ tự đề xuất:
 
-1. **Thêm quy tắc về dạng body** vào `rules.md`: body sai dạng JSON (mảng thay object, ở mọi cấp) phải bị từ chối bằng `400`. Quy tắc phải nói được mà không cần spec.
-2. **Đo.** Cài sẵn lỗi vào vài mẫu (ít nhất hai ngôn ngữ), cho AI chấm nhiều lần theo 3 bước, đếm lỗi sót và báo sai. So với AI chỉ có `rules.md`.
-3. **Sửa hai lỗi CI** (vấn đề 2), vì CI phải cho cùng kết quả với máy cá nhân.
-4. **Sửa các chỗ lệch tài liệu** (vấn đề 3, 4).
-5. **Quyết hướng chính** sau khi có số đo, rồi sửa các chỗ còn nói "spec trước" (vấn đề 5) cho khớp. Máy kiểm spec giữ hay bỏ cũng quyết ở đây.
-6. **Viết skill cho 3 bước** nếu số đo cho thấy đáng làm.
+1. **Đo.** Cài sẵn lỗi vào vài mẫu (ít nhất hai ngôn ngữ), cho AI chấm nhiều lần theo 3 bước, đếm lỗi sót và báo sai. Mẫu phải có ca mảng thay object (cấp ngoài và cấp con) để thử `RES-006`. So với AI chỉ có `rules.md`.
+2. **Sửa hai lỗi CI** (vấn đề 2), vì CI phải cho cùng kết quả với máy cá nhân.
+3. **Sửa các chỗ lệch tài liệu** (vấn đề 3, 4).
+4. **Quyết hướng chính** sau khi có số đo, rồi sửa các chỗ còn nói "spec trước" (vấn đề 5) cho khớp. Máy kiểm spec giữ hay bỏ cũng quyết ở đây.
+5. **Viết skill cho 3 bước** nếu số đo cho thấy đáng làm.
 
 ## 8. Đã bỏ
 

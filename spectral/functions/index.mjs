@@ -325,7 +325,7 @@ export function sts001No2xxError(doc) {
   return out;
 }
 
-export function sts004AllowedCodes(doc, opts) {
+export function sts002AllowedCodes(doc, opts) {
   opts = opts ?? {};
   const allowed = opts.allowed ?? ALLOWED_STATUS;
   const out = [];
@@ -337,15 +337,21 @@ export function sts004AllowedCodes(doc, opts) {
 
 // ---------- RES ----------
 
-export function res001DataEnvelope(doc) {
+export function res001DataEnvelope(doc, opts) {
   const out = [];
+  const unwrapped = [];
   for (const r of responses(doc)) {
     if (!is2xx(r.code) || r.code === "204") continue;
     const m = jsonMedia(r.response.content);
     const e = eff(m?.media?.schema);
     if (!isObj(e) || !isObj(e.properties?.data) || !(e.required ?? []).includes("data")) {
       out.push(res(`Response ${r.code} must wrap its payload in the required key "data"`, r.rpath));
+      unwrapped.push(r.rpath.join("/"));
     }
+  }
+  // Keys next to `data`. A response that is not wrapped at all is reported once above, not once per field.
+  for (const f of topLevelKeyFindings(doc, opts)) {
+    if (!unwrapped.some((p) => f.path.join("/").startsWith(p + "/"))) out.push(f);
   }
   return out;
 }
@@ -364,7 +370,7 @@ export function res002ListPagination(doc) {
   return out;
 }
 
-export function res003TopLevelKeys(doc, opts) {
+function topLevelKeyFindings(doc, opts) {
   opts = opts ?? {};
   const allowed = opts.allowed ?? ALLOWED_TOP_LEVEL;
   const out = [];
@@ -532,7 +538,9 @@ export function dat008AllFieldsPresent(doc) {
       const props = Object.keys(e?.properties ?? {});
       const req = e?.required ?? [];
       for (const p of props) {
-        if (!req.includes(p)) out.push(res(`Field "${p}" must always be present in the response (list it in required; use null when empty)`, [...path, "properties", p]));
+        // A list response without `pagination` is reported once, by RES-002.
+        const topLevel = path.join("/") === r.spath.join("/");
+        if (!req.includes(p) && !(topLevel && p === "pagination")) out.push(res(`Field "${p}" must always be present in the response (list it in required; use null when empty)`, [...path, "properties", p]));
         const ps = eff(e.properties[p]);
         const t = typesOf(ps);
         if (t.includes("array") && t.includes("null")) out.push(res(`List "${p}" must not be null; use []`, [...path, "properties", p]));
@@ -613,7 +621,7 @@ export function col001Pagination(doc, opts) {
       out.push(res(`page_size must declare a maximum of no more than ${max}`, [...names.page_size.path, "schema"]));
     }
   }
-  return out;
+  return [...out, ...pageSizeDefaultFindings(doc, opts)];
 }
 
 export function col002PaginationShape(doc) {
@@ -696,13 +704,13 @@ export function col005FilterNaming(doc) {
   return out;
 }
 
-export function col006DefaultPageSize(doc, opts) {
+function pageSizeDefaultFindings(doc, opts) {
   opts = opts ?? {};
   const def = opts.default ?? 10;
   const out = [];
   for (const o of listOperations(doc)) {
     const ps = paramsOf(o).find(({ p }) => p.in === "query" && p.name === "page_size");
-    if (ps && eff(ps.p.schema)?.default !== def) out.push(res(`page_size should have default: ${def}`, [...ps.path, "schema"]));
+    if (ps && eff(ps.p.schema)?.default !== def) out.push(res(`page_size must have default: ${def}`, [...ps.path, "schema"]));
   }
   return out;
 }
