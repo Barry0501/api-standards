@@ -22,11 +22,11 @@ Viết spec trước không phải mục đích. Repo không đi giải quyết 
 | Nhóm quy tắc | `rules/registry.yaml`: 40 quy tắc nhóm 1 (luôn chặn), 11 nhóm 2 (chặn trừ khi có ngoại lệ được duyệt), 5 nhóm 3 (khuyến nghị) |
 | Ai quét quy tắc | Dòng `Scan:` trong `rules.md`: 26 `CI`, 18 `CI + AI`, 12 `AI` |
 | Máy kiểm | `scripts/check.py` (cổng chặn) và `scripts/local_check.py` (chạy một lệnh ở máy). Chỉ kiểm **spec OpenAPI**: 43 quy tắc có luật Spectral, kèm mã lỗi, migration, ngoại lệ, bản sao được quản lý, và báo cáo HTML/JSON có gợi ý cách sửa (`rules/fixes.yaml`) |
-| Dùng trong repo service | Plugin Claude Code với 4 skill (`setup`, `api-workflow`, `check`, `runtime-report`), workflow CI dùng lại được, các file mẫu trong `docs/` |
+| Dùng trong repo service | Plugin Claude Code với 4 skill (`setup`, `api-workflow`, `check`, `runtime-report`), workflow CI dùng lại được (`api-checks.yml`: job `contract` chạy `check.py`, job `migrations` chạy `check_migrations.py`; mọi đầu vào lấy từ file config), các file mẫu trong `docs/` |
 | Probe và báo cáo runtime | `scripts/probe_lib.py` (ghi lại request và response, kiểm những gì response nào cũng phải có), `examples/probe_example.py` (ví dụ cho một service, phải sửa theo service khác), `scripts/runtime_report.py` (sinh trang HTML: tổng quan rồi từng module; mặc định tiếng Anh, `--lang vi` cho tiếng Việt), skill `runtime-report`. Đây là bản xem cho người, không phải cổng chặn |
 | Mẫu | `examples/orders.openapi.yaml` (đúng), `examples/bad.openapi.yaml` (cố tình sai), `schemas/v1/common.yaml`, `errors/catalog.yaml` |
 
-Kiểm thử của chính repo: 8 test Node cho luật Spectral, 124 test Python (chạy bằng trình chạy tự viết vì máy chưa có pytest), cộng `self-test.yml` trên GitHub (chưa chạy với bản hiện tại).
+Kiểm thử của chính repo: 8 test Node cho luật Spectral, 122 test Python chạy qua và 1 bị bỏ qua (kiểm tra bản phát hành, chỉ chạy khi HEAD có tag `v*`), cộng `self-test.yml` và `api-checks.yml` trên GitHub (chưa chạy với bản hiện tại). Máy chưa có pytest hệ thống: chạy bằng một venv riêng có `pytest` và `pyyaml`.
 
 ## 3. Máy kiểm làm được gì và không làm được gì
 
@@ -122,9 +122,9 @@ Chạy lại cả 3 bước cho phần đã đổi. Đổi phần dùng chung th
 | # | Vấn đề | Mức chắc chắn |
 |---|---|---|
 | 1 | **Quy tắc về dạng body đã có (`RES-006`, 2026-12-09) nhưng chỉ do AI review kiểm.** Máy không kiểm được: spec không nói server làm gì khi nhận mảng thay object. Chưa biết AI review có bắt được ca này đều đặn không | Quy tắc: đã thêm. Khả năng bắt: chưa đo |
-| 2 | **CI chấm khác máy cá nhân.** Ngoại lệ viết theo mẫu (`api:paths./...`) vẫn bị `check_exceptions.py` chặn vì nó so với đường dẫn không có tiền tố `api:`. Bước mã lỗi của CI không truyền `--shared-catalog`, nên mã dùng chung như `FORBIDDEN` bị báo `ERR-002`. CI chạy Spectral và `check_exceptions.py`, không chạy `check.py` | Đã tái hiện |
-| 3 | `AGENTS.md` cấm tiền tố version trong URL, nhưng `rules.md` không có quy tắc đó (nhóm `URL` bắt đầu từ `URL-002`) | Đã đối chiếu |
-| 4 | Nhiều chỗ còn nói "spec trước": `CLAUDE.md`, `AGENTS.md`, các skill, mô tả plugin, `README.md`, và 12 quy tắc viết theo spec (`GEN-001`, `GEN-002`, `MTH-001`, `STS-002`, `DAT-003`, `DAT-008`, `COL-001`, `COL-003`, `HDR-002`, `HDR-003`, `HDR-004`, `HDR-006`) | Đã đối chiếu |
+| 2 | **Đã sửa (2026-12-09): CI chấm khác máy cá nhân.** Lỗi cũ: ngoại lệ viết theo mẫu (`api:paths./...`) bị `check_exceptions.py` chặn vì nó so với đường dẫn không có tiền tố `api:`; bước mã lỗi không truyền `--shared-catalog` nên mã dùng chung như `FORBIDDEN` bị báo `ERR-002`; CI không chạy `check.py`. Cách sửa: workflow chạy chính `check.py` với file config, nên không còn cổng thứ hai; `check_exceptions.py` bị xoá, `test_plugin.py` có test giữ cho workflow và file mẫu không lệch nhau. Đã chạy `check.py` trên một repo service thử: ngoại lệ theo mẫu được chấp nhận. Chưa chạy workflow thật trên GitHub | Đã kiểm trên máy |
+| 3 | **Đã sửa (2026-12-09):** `AGENTS.md` cấm tiền tố version trong URL nhưng `rules.md` không có quy tắc đó, các luật Spectral bỏ qua đoạn `v1`, và `bad.openapi.yaml` dùng `/v1/...` mà canary không báo. Đã bỏ câu đó khỏi `AGENTS.md` (khi hai bản lệch nhau thì `rules.md` đúng). Nếu muốn cấm tiền tố version, cần thêm quy tắc, luật Spectral và sửa các mẫu | Đã đối chiếu |
+| 4 | Nhiều chỗ còn nói "spec trước": `CLAUDE.md`, `AGENTS.md`, các skill, mô tả plugin, `README.md`, `scripts/init.py`, `scripts/check.py` và 12 quy tắc viết theo spec (`GEN-001`, `GEN-002`, `MTH-001`, `STS-002`, `DAT-003`, `DAT-008`, `COL-001`, `COL-003`, `HDR-002`, `HDR-003`, `HDR-004`, `HDR-006`). Chưa sửa: phải theo hướng chính ở mục 4 và 7 | Đã đối chiếu |
 
 ## 7. Chưa biết và việc tiếp theo
 
@@ -133,9 +133,9 @@ Chạy lại cả 3 bước cho phần đã đổi. Đổi phần dùng chung th
 Thứ tự đề xuất:
 
 1. **Đo.** Cài sẵn lỗi vào vài mẫu (ít nhất hai ngôn ngữ), cho AI chấm nhiều lần theo 3 bước, đếm lỗi sót và báo sai. Mẫu phải có ca mảng thay object (cấp ngoài và cấp con) để thử `RES-006`. So với AI chỉ có `rules.md`.
-2. **Sửa hai lỗi CI** (vấn đề 2), vì CI phải cho cùng kết quả với máy cá nhân.
-3. **Sửa các chỗ lệch tài liệu** (vấn đề 3, 4).
-4. **Quyết hướng chính** sau khi có số đo, rồi sửa các chỗ còn nói "spec trước" (vấn đề 5) cho khớp. Máy kiểm spec giữ hay bỏ cũng quyết ở đây.
+2. ~~Sửa hai lỗi CI (vấn đề 2).~~ Xong 2026-12-09.
+3. ~~Sửa chỗ lệch tài liệu về tiền tố version (vấn đề 3).~~ Xong 2026-12-09.
+4. **Quyết hướng chính** sau khi có số đo, rồi sửa các chỗ còn nói "spec trước" (vấn đề 4) cho khớp. Máy kiểm spec giữ hay bỏ cũng quyết ở đây.
 5. **Viết skill cho 3 bước** nếu số đo cho thấy đáng làm.
 
 ## 8. Đã bỏ

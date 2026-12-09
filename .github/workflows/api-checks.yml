@@ -1,6 +1,8 @@
 # Reusable workflow: a service calls it from its own CI (see docs/service-ci.example.yml).
-# Each job is a hard gate; set both jobs as required checks in branch protection
-# (applied to admins too), otherwise CI is only a warning.
+# It runs the same command as a developer machine: scripts/check.py, which reads every input (specs, paths,
+# base branch, tenancy) from api-standards.config.yaml, so CI and a local run give the same verdict.
+# Each job is a hard gate; set both jobs as required checks in branch protection (applied to admins too),
+# otherwise CI is only a warning.
 name: api-checks
 
 on:
@@ -11,26 +13,13 @@ on:
         type: string
         required: true
       standards_ref:
-        description: Version of the conventions (tag)
+        description: Version of the conventions (tag); must equal standards_version in the config
         type: string
         default: v1.3.0
-      spec_path:
-        type: string
-        default: api/openapi.yaml
       config_path:
-        description: Project configuration (tenancy, plural_allowlist, session_cookie_name); defaults apply without the file
+        description: Project configuration (specs, paths, tenancy, plural_allowlist, session_cookie_name, base_branch); defaults apply without the file
         type: string
         default: api-standards.config.yaml
-      common_schema_path:
-        description: The service repo's copy of schemas/v1/common.yaml
-        type: string
-        default: api/common.yaml
-      exceptions_path:
-        type: string
-        default: api/exceptions.yaml
-      catalog_path:
-        type: string
-        default: errors/catalog.yaml
       migrations_dir:
         type: string
         default: migrations
@@ -39,15 +28,14 @@ on:
         description: Token that can read the conventions repository (if it is private)
         required: false
 
-env:
-  STANDARDS: .standards
-
 jobs:
-  spec:
-    name: spec (GEN-001, GEN-002, Spectral, Group 2 exception register)
+  contract:
+    name: "contract (check.py: GEN-001, GEN-002, Spectral, managed copies, error codes, Group 2 exceptions)"
     runs-on: ubuntu-latest
     steps:
+      # Full history: ERR-003 compares the error catalog with the one on the base branch.
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: actions/checkout@v4
         with:
           repository: ${{ inputs.standards_repo }}
@@ -58,40 +46,17 @@ jobs:
         with: { node-version: "22" }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install pyyaml==6.*
 
-      - name: GEN-001 — the spec must exist
-        run: |
-          test -f "${{ inputs.spec_path }}" || { echo "GEN-001: not found: ${{ inputs.spec_path }}"; exit 1; }
+      # Exit 0 pass, 1 violations, 2 the check could not run (wrong version, tool error, base branch not found).
+      # Exits 1 and 2 both fail the job; 2 is never a pass.
+      - name: check.py
+        run: python3 .standards/scripts/check.py --config "${{ inputs.config_path }}"
 
-      - name: GEN-002 — shared schemas are unmodified
-        run: |
-          diff -u "$STANDARDS/schemas/v1/common.yaml" "${{ inputs.common_schema_path }}" \
-            || { echo "GEN-002: ${{ inputs.common_schema_path }} differs from the standard at ${{ inputs.standards_ref }}"; exit 1; }
-
-      - name: The spec is valid OpenAPI
-        run: npx --yes @stoplight/spectral-cli@6 lint "${{ inputs.spec_path }}" --ruleset "$STANDARDS/spectral/oas-structure.yaml" --fail-severity error
-
-      - name: Ruleset for the project configuration
-        run: |
-          python3 "$STANDARDS/scripts/project_config.py" --config "${{ inputs.config_path }}" \
-            --emit-ruleset "$STANDARDS/spectral/ruleset.project.mjs"
-
-      - name: Convention ruleset (human-readable report)
-        run: npx --yes @stoplight/spectral-cli@6 lint "${{ inputs.spec_path }}" --ruleset "$STANDARDS/spectral/ruleset.project.mjs" --fail-severity hint || true
-
-      - name: Group 1 + Group 2 gate
-        run: |
-          npx --yes @stoplight/spectral-cli@6 lint "${{ inputs.spec_path }}" \
-            --ruleset "$STANDARDS/spectral/ruleset.project.mjs" --format json --output spectral.json --fail-severity hint || true
-          python3 "$STANDARDS/scripts/check_exceptions.py" --results spectral.json --exceptions "${{ inputs.exceptions_path }}"
-
-  code:
-    name: code (error codes, migrations)
+  migrations:
+    name: migrations (REL-002)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
       - uses: actions/checkout@v4
         with:
           repository: ${{ inputs.standards_repo }}
@@ -102,17 +67,11 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install pyyaml==6.*
 
-      - name: ERR-002, ERR-003 — error code catalog
-        run: |
-          base_args=()
-          if [ "${{ github.event_name }}" = "pull_request" ] && \
-             git show "origin/${{ github.base_ref }}:${{ inputs.catalog_path }}" > /tmp/base-catalog.yaml 2>/dev/null; then
-            base_args=(--base-catalog /tmp/base-catalog.yaml)
-          fi
-          python3 .standards/scripts/check_error_codes.py --catalog "${{ inputs.catalog_path }}" \
-            --spec "${{ inputs.spec_path }}" "${base_args[@]}"
-
       - name: REL-002 — audit columns on every business table
         run: |
+          exempt=()
+          if [ -f "${{ inputs.migrations_dir }}/.audit-exempt" ]; then
+            exempt=(--exempt "${{ inputs.migrations_dir }}/.audit-exempt")
+          fi
           python3 .standards/scripts/check_migrations.py --dir "${{ inputs.migrations_dir }}" \
-            --exempt "${{ inputs.migrations_dir }}/.audit-exempt"
+            --config "${{ inputs.config_path }}" "${exempt[@]}"

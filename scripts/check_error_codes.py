@@ -9,8 +9,8 @@ The shared codes (INVALID_REQUEST, NOT_FOUND, ...) are read from api-standards i
 services do not copy them; the service catalog holds only its business codes.
 
 scripts/check.py (stage base.catalog) imports the functions below and reads the codes used in the service's code
-from its error_codes_command. The command line below is the older entry point, kept until the CI workflows move to
-check.py.
+from its error_codes_command. CI runs check.py, not this command line; local_check.py still runs it as a separate
+step (spec codes only, without the base branch comparison).
 
     python3 check_error_codes.py --shared-catalog <api-standards>/errors/catalog.yaml --catalog errors/catalog.yaml \
         --spec api/openapi.yaml --base-catalog /tmp/base-catalog.yaml

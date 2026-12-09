@@ -13,7 +13,7 @@ This file is a summary. The rule text of every rule, with who scans it (`Scan: C
 5. `api-standards.config.yaml` describes the project (tenancy, resource nouns that do not end in "s"). Add a word to `plural_allowlist` only when it really is the resource name; never use it, or `tenancy`, to silence a check.
 
 ## Group 1 — invariants (CI fails)
-- **URL:** no version prefix; lowercase, kebab-case; resources are plural nouns; no CRUD verbs in the URL; path/query parameters are `snake_case`, and path params are named after the resource (`{order_id}`); no trailing `/`, no `.json`.
+- **URL:** lowercase, kebab-case; resources are plural nouns; no CRUD verbs in the URL; path/query parameters are `snake_case`, and path params are named after the resource (`{order_id}`); no trailing `/`, no `.json`.
 - **Method:** only GET, POST, PATCH, PUT, DELETE. GET does not change data and has no body. POST that creates returns `201` + `data`. DELETE returns `204`; if the resource does not exist it returns `404`.
 - **Status:** failures are always 4xx/5xx, never `200` with an error flag. `400` syntax error, `422` data constraint violation, `409` business conflict, `412` wrong version, `403` visible but not allowed, `404` does not exist or must not be known, `429` rate limited (`RATE_LIMITED`). Declare only the codes of that table. Bad input never causes a `500`.
 - **Response:** success is wrapped in `data`; lists have `data` (array) + `pagination`; the top level holds only `data`, `pagination`, `error` (`meta` is reserved). Request bodies are not wrapped in `data`. A request body whose JSON type, or the type of any part of it, differs from the documented one (for example an array where an object is documented) returns `400` (RES-006).

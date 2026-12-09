@@ -1,5 +1,4 @@
 """Tests for the check scripts. Run: python3 -m pytest scripts/ -q"""
-import json
 import subprocess
 import sys
 
@@ -283,55 +282,3 @@ def test_sync_common_schema_must_be_identical(tmp_path):
     common.write_text(common.read_text() + "\n# local edit\n")
     code, out = sync(tmp_path, "--check")
     assert code == 1 and "GEN-002" in out
-
-
-# ---------- check_exceptions ----------
-
-def spectral_result(code, severity, path):
-    return {"code": code, "severity": severity, "message": "m", "path": path}
-
-
-EXC = """
-exceptions:
-  - id: EXC-001
-    rule: hdr-005
-    target: paths./v1/tenant-settings.put
-    reason: r
-    risk: r
-    plan: p
-    approved_by: backend-lead
-    review_date: 2027-06-01
-"""
-
-
-def test_exceptions_warn_with_entry_passes(tmp_path):
-    (tmp_path / "r.json").write_text(json.dumps([spectral_result("hdr-005", 1, ["paths", "/v1/tenant-settings", "put"])]))
-    (tmp_path / "e.yaml").write_text(EXC)
-    code, out = run("check_exceptions.py", "--results", tmp_path / "r.json", "--exceptions", tmp_path / "e.yaml", "--today", "2026-12-05")
-    assert code == 0, out
-
-
-def test_exceptions_warn_without_entry_fails(tmp_path):
-    (tmp_path / "r.json").write_text(json.dumps([spectral_result("hdr-004", 1, ["paths", "/v1/orders", "post"])]))
-    (tmp_path / "e.yaml").write_text(EXC)
-    code, out = run("check_exceptions.py", "--results", tmp_path / "r.json", "--exceptions", tmp_path / "e.yaml", "--today", "2026-12-05")
-    assert code == 1 and "hdr-004" in out
-
-
-def test_exceptions_expired_fails(tmp_path):
-    (tmp_path / "r.json").write_text(json.dumps([spectral_result("hdr-005", 1, ["paths", "/v1/tenant-settings", "put"])]))
-    (tmp_path / "e.yaml").write_text(EXC)
-    code, out = run("check_exceptions.py", "--results", tmp_path / "r.json", "--exceptions", tmp_path / "e.yaml", "--today", "2027-07-01")
-    assert code == 1 and "past its review date" in out
-
-
-def test_exceptions_group1_never_passes(tmp_path):
-    (tmp_path / "r.json").write_text(json.dumps([spectral_result("url-002", 0, ["paths", "/Orders"])]))
-    code, out = run("check_exceptions.py", "--results", tmp_path / "r.json")
-    assert code == 1 and "Group 1" in out
-
-
-def test_exceptions_info_only_passes(tmp_path):
-    (tmp_path / "r.json").write_text(json.dumps([spectral_result("url-008", 2, ["paths", "/v1/a"])]))
-    code, out = run("check_exceptions.py", "--results", tmp_path / "r.json")
-    assert code == 0, out
