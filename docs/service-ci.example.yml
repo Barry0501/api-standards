@@ -14,16 +14,5 @@ jobs:
       standards_ref: v1.3.0
       spec_path: api/openapi.yaml
       config_path: api-standards.config.yaml   # optional; see docs/api-standards.config.example.yaml
-      start_command: docker compose up --build api
-      base_url: http://localhost:8080
-      session_cookie_name: session   # same as session_cookie_name in api-standards.config.yaml
     secrets:
       standards_token: ${{ secrets.API_STANDARDS_TOKEN }}
-      contract_test_session: ${{ secrets.CONTRACT_TEST_SESSION }}
-
-  rust:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --all

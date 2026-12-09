@@ -73,11 +73,8 @@ python3 <path to this project>/scripts/local_check.py
 | Step | Runs when | Needs |
 |---|---|---|
 | spec | always | node, npm |
-| ast-grep | there is Rust code in `src/` | `cargo install ast-grep --locked` |
-| error codes | `src/` exists | |
+| error codes | a spec file exists | |
 | migrations | `migrations/` exists | |
-| tests | `Cargo.toml` exists (`cargo test`) | Rust |
-| contract | `--url` is given and `CONTRACT_TEST_SESSION` is set | `pip install "schemathesis>=4,<5"` |
 
 After the steps it writes a report, `.api-standards/report.html` (one self-contained page that opens in any browser) plus `.api-standards/report.json` (the same content for tools and AI agents) (`--report-dir` changes the folder, `--no-report` skips it). It holds the result, a short **To do** list, every violation grouped by rule with **how to fix it** (hints live in `rules/fixes.yaml`; a fix that is a team's decision is flagged), paths relative to the repo so the file can be shared, what was **not** checked (steps that did not run), and a checklist of what must still be reviewed by hand: the rules marked `AI`, the "Rules without a code" and the runtime behaviour. The report never changes the exit code, and a passing report is not a claim that the API is compliant. `scripts/init.py` adds `.api-standards/` and `findings/` to `.gitignore`.
 
@@ -89,7 +86,6 @@ After the steps it writes a report, `.api-standards/report.html` (one self-conta
 |---|---|
 | `.github/workflows/api-checks.yml` | Reusable workflow that a service repo calls (template: `docs/service-ci.example.yml`) |
 | `.github/workflows/self-test.yml` | Tests this project itself |
-| `ast-grep/`, `contract_checks/`, `crates/` | Rust code scanning, contract tests, Rust library |
 
 CI blocks merges only when the jobs are set as **required checks** in branch protection (applied to admins too).
 
@@ -106,4 +102,6 @@ python3 -m pytest scripts/ -q
 ## Not checked automatically
 
 - Rules marked `Scan: AI`.
+- Handler code and the running API: nothing here compares them with the spec.
+- The service's own tests: run them in the service's CI.
 - Runtime behaviour: cookie attributes, the `Origin` check, transactions, auditing, per-object authorization.

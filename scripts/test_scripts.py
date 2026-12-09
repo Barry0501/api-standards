@@ -133,21 +133,22 @@ codes:
 """
 
 
+def codes_spec(path, *codes):
+    """A minimal spec that declares these error codes."""
+    path.write_text(f"paths:\n  /orders:\n    post:\n      responses:\n        '409':\n          x-error-codes: [{', '.join(codes)}]\n")
+    return path
+
+
 def test_error_codes_pass(tmp_path):
     (tmp_path / "catalog.yaml").write_text(CATALOG)
-    src = tmp_path / "src"
-    src.mkdir()
-    (src / "orders.rs").write_text('fn f() -> ApiError { ApiError::conflict("ORDER_ALREADY_SHIPPED", "Already shipped") }')
-    code, out = run("check_error_codes.py", "--catalog", tmp_path / "catalog.yaml", "--spec", ROOT / "examples/orders.openapi.yaml", "--src", src)
+    code, out = run("check_error_codes.py", "--catalog", tmp_path / "catalog.yaml", "--spec", ROOT / "examples/orders.openapi.yaml")
     assert code == 0, out
 
 
 def test_error_codes_unknown_and_bad_case(tmp_path):
     (tmp_path / "catalog.yaml").write_text(CATALOG)
-    src = tmp_path / "src"
-    src.mkdir()
-    (src / "a.rs").write_text('ApiError::new(409, "VOUCHER_LOCKED", "x"); ApiError::not_found("orderMissing");')
-    code, out = run("check_error_codes.py", "--catalog", tmp_path / "catalog.yaml", "--src", src)
+    spec = codes_spec(tmp_path / "s.yaml", "VOUCHER_LOCKED", "orderMissing")
+    code, out = run("check_error_codes.py", "--catalog", tmp_path / "catalog.yaml", "--spec", spec)
     assert code == 1
     assert "VOUCHER_LOCKED" in out and "orderMissing" in out
 
@@ -166,10 +167,8 @@ SHARED = ROOT / "errors" / "catalog.yaml"
 def test_error_codes_shared_codes_come_from_api_standards(tmp_path):
     # the service catalog holds only its own codes; NOT_FOUND comes from the shared catalog
     (tmp_path / "catalog.yaml").write_text("codes:\n  ORDER_ALREADY_SHIPPED: { http: 409, meaning: x }\n")
-    src = tmp_path / "src"
-    src.mkdir()
-    (src / "a.rs").write_text('ApiError::not_found("NOT_FOUND"); ApiError::conflict("ORDER_ALREADY_SHIPPED", "x");')
-    args = ["--catalog", tmp_path / "catalog.yaml", "--src", src]
+    spec = codes_spec(tmp_path / "s.yaml", "NOT_FOUND", "ORDER_ALREADY_SHIPPED")
+    args = ["--catalog", tmp_path / "catalog.yaml", "--spec", spec]
     code, out = run("check_error_codes.py", *args)
     assert code == 1 and "NOT_FOUND" in out  # without the shared catalog it is unknown
     code, out = run("check_error_codes.py", "--shared-catalog", SHARED, *args)
@@ -336,15 +335,3 @@ def test_exceptions_info_only_passes(tmp_path):
     (tmp_path / "r.json").write_text(json.dumps([spectral_result("url-008", 2, ["paths", "/v1/a"])]))
     code, out = run("check_exceptions.py", "--results", tmp_path / "r.json")
     assert code == 0, out
-
-
-def test_error_codes_const_module(tmp_path):
-    (tmp_path / "catalog.yaml").write_text(CATALOG)
-    src = tmp_path / "src"
-    src.mkdir()
-    (src / "e.rs").write_text(
-        'pub mod codes {\n    pub const NOT_FOUND: &str = "NOT_FOUND";\n    pub const VOUCHER_LOCKED: &str = "VOUCHER_LOCKED";\n}\n'
-        'pub mod issues {\n    pub const REQUIRED: &str = "REQUIRED";\n}\n'
-    )
-    code, out = run("check_error_codes.py", "--catalog", tmp_path / "catalog.yaml", "--src", src)
-    assert code == 1 and "VOUCHER_LOCKED" in out and "REQUIRED" not in out

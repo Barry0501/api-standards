@@ -109,7 +109,7 @@ def read_findings(path: Path) -> tuple[list[dict], list[str]]:
 # ---------- target grammar (§6.4) ----------
 # spec:     <spec name>:<path in the spec, keys joined by ".">     public:paths./v1/orders.get.responses.200
 # ontology: <action id>                                             QIZ-ACT-012
-# code:     src:<file path in the service repo>                     src:services/orders/handler.rs
+# code:     src:<file path in the service repo>                     src:services/orders/handler.ts
 # catalog:  catalog:codes.<CODE>
 # A target never holds a line number; that goes in "location".
 

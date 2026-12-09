@@ -47,4 +47,4 @@ plural_allowlist:
 
 # Commands of the service, in any language (optional).
 # service:
-#   error_codes_command: ./scripts/print-error-codes   # prints [{"code": "ORDER_NOT_PAYABLE", "location": "src/x.rs:42"}]
+#   error_codes_command: ./scripts/print-error-codes   # prints [{"code": "ORDER_NOT_PAYABLE", "location": "src/x.ts:42"}]

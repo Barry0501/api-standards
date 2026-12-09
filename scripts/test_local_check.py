@@ -5,58 +5,46 @@ import pytest
 
 @pytest.fixture
 def calls(monkeypatch):
-    """Record the commands instead of running them; every tool is installed and succeeds."""
+    """Record the commands instead of running them; every command succeeds."""
     seen = []
     monkeypatch.setattr(lc, "run", lambda cmd, cwd, env=None: seen.append([str(c) for c in cmd]) or 0)
-    monkeypatch.setattr(lc.shutil, "which", lambda tool: f"/bin/{tool}")
-    monkeypatch.delenv(lc.SESSION_ENV, raising=False)
     return seen
 
 
-def rust_service(root):
-    (root / "src").mkdir()
-    (root / "src" / "main.rs").write_text("fn main() {}\n")
-    (root / "Cargo.toml").write_text("[package]\n")
+def full_service(root):
+    (root / "api").mkdir()
+    (root / "api" / "openapi.yaml").write_text("openapi: 3.1.0\n")
     (root / "migrations").mkdir()
 
 
 def test_spec_only_project(tmp_path, calls, capsys):
     assert lc.main(["--root", str(tmp_path), "--spec", "a.yaml"]) == 0
     assert len(calls) == 1 and calls[0][-2:] == ["--stage", "spec"]
-    assert "NOT RUN  contract" in capsys.readouterr().out
+    assert "does not read the handler code, call the running API" in capsys.readouterr().out
 
 
-def test_rust_service_runs_every_code_step(tmp_path, calls):
-    rust_service(tmp_path)
+def test_every_step_runs(tmp_path, calls):
+    full_service(tmp_path)
     assert lc.main(["--root", str(tmp_path)]) == 0
     text = [" ".join(c) for c in calls]
-    for part in ("check.py", "ast-grep scan", "check_error_codes.py", "check_migrations.py", "cargo test"):
+    for part in ("check.py", "check_error_codes.py", "check_migrations.py"):
         assert any(part in t for t in text), part
     assert "--stage" not in text[0]
+    assert any("--shared-catalog" in t for t in text)
 
 
-def test_missing_tool_is_not_a_pass(tmp_path, calls, monkeypatch):
-    rust_service(tmp_path)
-    monkeypatch.setattr(lc.shutil, "which", lambda tool: None)
+def exit_codes(check_py, others):
+    """A run() that gives check.py one exit code and every other command another."""
+    return lambda cmd, cwd, env=None: check_py if any("check.py" == str(c).rsplit("/", 1)[-1] for c in cmd) else others
+
+
+def test_a_step_that_cannot_run_is_not_a_pass(tmp_path, monkeypatch):
+    full_service(tmp_path)
+    monkeypatch.setattr(lc, "run", exit_codes(2, 0))
     assert lc.main(["--root", str(tmp_path)]) == 2
 
 
-def test_violation_wins_over_missing_tool(tmp_path, calls, monkeypatch):
-    rust_service(tmp_path)
-    monkeypatch.setattr(lc.shutil, "which", lambda tool: None)
-    monkeypatch.setattr(lc, "run", lambda cmd, cwd, env=None: 1)
+def test_violation_wins_over_a_step_that_cannot_run(tmp_path, monkeypatch):
+    full_service(tmp_path)
+    monkeypatch.setattr(lc, "run", exit_codes(2, 1))
     assert lc.main(["--root", str(tmp_path)]) == 1
-
-
-def test_contract_needs_a_session(tmp_path, calls, monkeypatch):
-    argv = ["--root", str(tmp_path), "--spec", "a.yaml", "--url", "http://localhost:8080"]
-    assert lc.main(argv) == 2
-    monkeypatch.setenv(lc.SESSION_ENV, "abc")
-    assert lc.main(argv) == 0
-    assert any("Cookie: session_dev=abc" in c for c in calls)
-
-
-def test_contract_headers():
-    assert lc.contract_headers("http://localhost:8080", "s", "v", None)[1::2] == ["Cookie: s_dev=v", "Origin: http://localhost:8080"]
-    assert lc.contract_headers("https://a.test/api", "s", "v", None)[1::2] == ["Cookie: __Host-s=v", "Origin: https://a.test"]
-    assert lc.contract_headers("https://a.test", "s", "v", "https://app.test")[3] == "Origin: https://app.test"

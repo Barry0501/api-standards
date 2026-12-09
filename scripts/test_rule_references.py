@@ -12,7 +12,7 @@ RULES = ROOT / "docs" / "rules.md"
 CODE = re.compile(r"\b(GEN|URL|MTH|STS|RES|DAT|ERR|COL|HDR|VER|REL)-(\d{3})\b")
 LINK = re.compile(r"rules\.md#([a-z0-9-]+)")
 SKIP_DIRS = {".git", "target", "node_modules", ".pytest_cache", "__pycache__"}
-TEXT_SUFFIXES = {".md", ".mjs", ".js", ".py", ".rs", ".yml", ".yaml", ".txt", ".toml", ".example"}
+TEXT_SUFFIXES = {".md", ".mjs", ".js", ".py", ".yml", ".yaml", ".txt", ".toml", ".example"}
 
 
 def anchors() -> set[str]:
@@ -56,15 +56,11 @@ class RuleReferences(unittest.TestCase):
                         problems.append(f"{path.relative_to(ROOT)}:{n} links to #{target}, which does not exist")
         self.assertEqual(problems, [], "\n".join(problems))
 
-    def test_every_spectral_and_ast_grep_rule_maps_to_a_rule(self):
+    def test_every_spectral_rule_maps_to_a_rule(self):
         known = anchors()
         spectral = re.findall(r'\["([a-z]{3}-\d{3})",', (ROOT / "spectral" / "rules.mjs").read_text(encoding="utf-8"))
         self.assertTrue(spectral)
         self.assertEqual([r for r in spectral if r not in known], [])
-        for rule in (ROOT / "ast-grep" / "rules").glob("*.yml"):
-            url = re.search(r"^url: .*rules\.md#([a-z0-9-]+)$", rule.read_text(encoding="utf-8"), re.M)
-            self.assertIsNotNone(url, f"{rule.name} has no url to docs/rules.md")
-            self.assertIn(url.group(1), known, f"{rule.name} links to a missing anchor")
 
 
 if __name__ == "__main__":

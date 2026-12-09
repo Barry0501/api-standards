@@ -38,9 +38,9 @@ HEADING = re.compile(r"^### ([A-Z]{2,4}-\d{3}) (.+?)\s*$")
 SCAN = re.compile(r"^Scan: (.+?)\s*$")
 VERDICT = {0: "PASS", 1: "FAIL", 2: "INCOMPLETE"}
 
-# Rules marked `Scan: CI` that local_check.py does not run (they need the service's code, a base branch run or a
-# live service), so a person must still look at them. Same list as CLAUDE.md, step 4.
-NOT_RUN_LOCALLY = ("GEN-003", "STS-003", "ERR-003", "ERR-005", "HDR-006", "REL-007")
+# Rules marked `Scan: CI` that local_check.py does not run (they need a base branch run), so a person must still
+# look at them. Same list as CLAUDE.md, step 4.
+NOT_RUN_LOCALLY = ("ERR-003",)
 
 # Behaviour only visible while the service runs; no command here can see it (CLAUDE.md, "Notes").
 RUNTIME = [

@@ -17,7 +17,7 @@ Do every step; skip none, even for a small change.
    Exit 2 (`INCOMPLETE`) means a step could not run: do not treat it as a pass, tell the user. `NOT RUN` lines must also appear in the report. The command writes a report, `.api-standards/report.html` for people and `.api-standards/report.json` for you to read; its `fix_list` says how to fix each violation, and its "Review by hand" checklist holds everything listed in step 4.
 4. **Review by hand what the machine does not check**, following `rules.md`:
    - every rule marked `AI` or `CI + AI`;
-   - the rules marked `CI` that the command above does not check: `GEN-003`, `STS-003`, `ERR-003`, `ERR-005`, `HDR-006`, `REL-007`;
+   - the rules marked `CI` that the command above does not check: `ERR-003`;
    - the "Rules without a code" section (tenant, authorization, sensitive data).
 5. **Report:** the result of the check command, the rules you reviewed by hand, and anything that does not comply.
 

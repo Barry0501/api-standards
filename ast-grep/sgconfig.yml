@@ -1,4 +1,0 @@
-# ast-grep configuration for service Rust code.
-# Run from the service repo root: ast-grep scan --config <path>/ast-grep/sgconfig.yml
-ruleDirs:
-  - rules

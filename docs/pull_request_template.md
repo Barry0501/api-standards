@@ -15,7 +15,7 @@ in `docs/rules.md` of the api-standards repo, at the version your CI uses. Mark 
 - [ ] [HDR-003](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#hdr-003): the session cookie has `HttpOnly; Secure; SameSite=Lax; Path=/` and no `Domain`; logout invalidates it; writes reject a missing or foreign `Origin`
 - [ ] [REL-001](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#rel-001): multi-step writes run in a single transaction, with no external calls mid-transaction
 - [ ] [REL-002](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#rel-002): new write operations are audited
-- [ ] [tenant_id](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#no-code) comes only from the authenticated session; new queries go through TenantContext
+- [ ] [tenant_id](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#no-code) comes only from the authenticated session; new queries are filtered by it
 - [ ] [Permissions](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#no-code) are checked per object; new business permissions have tests
 - [ ] Prices and totals are calculated by the server ([DAT-005](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#dat-005)); the formulas have unit tests
 - [ ] [Sensitive data](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#no-code) is neither returned nor logged

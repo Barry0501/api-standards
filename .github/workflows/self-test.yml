@@ -34,16 +34,3 @@ jobs:
 
       - name: The sample spec is valid OpenAPI
         run: npx --yes @stoplight/spectral-cli@6 lint examples/orders.openapi.yaml schemas/v1/common.yaml --ruleset spectral/oas-structure.yaml --fail-severity error
-
-  crate:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: crates/api-standards
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with: { components: "rustfmt, clippy" }
-      - run: cargo fmt --check
-      - run: cargo clippy --all-features -- -D warnings
-      - run: cargo test --all-features

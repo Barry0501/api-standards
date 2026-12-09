@@ -15,7 +15,7 @@
 
 <a id="gen-001"></a>
 ### GEN-001 OpenAPI spec before code
-Scan: CI
+Scan: CI + AI
 
 Every new or changed API MUST have an OpenAPI 3.1 spec, merged before or with the code. The code MUST match the spec.
 
@@ -30,7 +30,7 @@ of each kind of value is checked by its own rule (DAT-002, DAT-005, DAT-006, COL
 
 <a id="gen-003"></a>
 ### GEN-003 Responses go through a DTO, never a database entity
-Scan: CI
+Scan: AI
 
 A struct that maps a database table MUST NOT be serialized into a response. Every response uses its own DTO.
 
@@ -167,14 +167,14 @@ A failed request MUST return 4xx or 5xx. A 2xx body MUST NOT carry an error flag
 
 <a id="sts-002"></a>
 ### STS-002 Use each code with the meaning in the table
-Scan: CI + AI
+Scan: AI
 
 Each code MUST have the meaning in the [status table](#status-table): `400` syntax vs `422` data constraint;
 `409` business conflict vs `412` version conflict.
 
 <a id="sts-003"></a>
 ### STS-003 Bad input never causes `500`
-Scan: CI
+Scan: AI
 
 Every invalid client input MUST be answered with 4xx.
 
@@ -252,14 +252,14 @@ Points in time SHOULD end in `_at`; dates SHOULD end in `_date`.
 
 <a id="dat-005"></a>
 ### DAT-005 Money is an integer with a currency code
-Scan: CI
+Scan: CI + AI
 
 Money MUST be the shared `Money`: `{ "amount": <integer in the smallest unit>, "currency": "<ISO 4217>" }`. Never a
 float or a formatted string.
 
 <a id="dat-006"></a>
 ### DAT-006 IDs are opaque strings
-Scan: CI
+Scan: CI + AI
 
 Every `id` / `*_id` field MUST be a string. Clients never parse, compare or generate IDs.
 
@@ -271,7 +271,7 @@ Enum values MUST be `UPPER_SNAKE_CASE` strings, never numbers.
 
 <a id="dat-008"></a>
 ### DAT-008 `null` for empty values, `[]` for empty lists
-Scan: CI
+Scan: CI + AI
 
 Every response field MUST be in `required`; an optional value is typed `[..., "null"]` and returned as `null`, never
 omitted (no `skip_serializing_if`). An empty list MUST be `[]`, never `null`.
@@ -283,7 +283,7 @@ omitted (no `skip_serializing_if`). An empty list MUST be `[]`, never `null`.
 
 <a id="err-001"></a>
 ### ERR-001 Standard error format
-Scan: CI
+Scan: CI + AI
 
 Every 4xx and 5xx response, including middleware errors, MUST have this body (the shared `Error`); all four fields
 are required, `details` is `[]` when empty:
@@ -307,14 +307,14 @@ A released code MUST NOT be renamed, removed, change meaning or change HTTP stat
 
 <a id="err-004"></a>
 ### ERR-004 `message` contains no technical details
-Scan: CI + AI
+Scan: AI
 
 `message` and `details` MUST NOT contain stack traces, SQL, table names, server names, file paths or raw library
 errors. A `500` returns `INTERNAL_ERROR` with a generic message.
 
 <a id="err-005"></a>
 ### ERR-005 `trace_id` equals `X-Request-Id`
-Scan: CI
+Scan: AI
 
 `trace_id` MUST equal the `X-Request-Id` header of the same response.
 
@@ -394,14 +394,14 @@ Scan: CI
 
 <a id="hdr-001"></a>
 ### HDR-001 `X-Request-Id` on every response
-Scan: CI
+Scan: CI + AI
 
 Every response, including middleware errors, MUST have `X-Request-Id`. A valid UUID sent by the client is reused;
 otherwise the server generates one.
 
 <a id="hdr-002"></a>
 ### HDR-002 `Content-Type` JSON UTF-8
-Scan: CI
+Scan: CI + AI
 
 A response body MUST have `Content-Type: application/json; charset=utf-8`. A request body MUST be
 `application/json`, otherwise `400`; file uploads use `multipart/form-data`, declared in the spec.
@@ -450,7 +450,7 @@ A resource with a `version` field SHOULD return `ETag: "<version>"` on `GET` and
 
 <a id="hdr-006"></a>
 ### HDR-006 Do not cache user data
-Scan: CI
+Scan: AI
 
 Responses of authenticated endpoints SHOULD have `Cache-Control: no-store`, unless the spec declares the data shared
 and non-sensitive.
@@ -506,7 +506,7 @@ ERR-001 format.
 
 <a id="rel-007"></a>
 ### REL-007 Timeouts on every outbound call
-Scan: CI
+Scan: AI
 
 Every HTTP, database, cache and queue call SHOULD have an explicit timeout, through the shared client builder. A
 failing or timed-out dependency returns `503`.
@@ -544,6 +544,6 @@ only its business codes in its own `errors/catalog.yaml` (template: `docs/catalo
 
 | Requirement | Scan |
 |---|---|
-| `tenant_id` comes only from the authenticated session (`TenantContext`), never from the path, query or body | CI: ast-grep `tenant-id-not-from-request`, `tenant-context-only-in-auth` |
+| `tenant_id` comes only from the authenticated session, never from the path, query or body | AI |
 | Permissions are checked per object; another tenant's object returns `404` | AI |
 | Sensitive data is neither returned nor logged | AI |

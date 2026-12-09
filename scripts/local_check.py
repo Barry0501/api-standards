@@ -5,10 +5,8 @@
     python3 <api-standards>/scripts/local_check.py
     # one spec file, e.g. a draft (spec rules only for the spec step)
     python3 <api-standards>/scripts/local_check.py --spec api/orders.openapi.yaml
-    # also the contract tests, against a running service
-    CONTRACT_TEST_SESSION=<cookie value> python3 <api-standards>/scripts/local_check.py --url http://localhost:8080
 
-Exit code: 0 pass, 1 violations, 2 a check could not run (missing tool, bad config).
+Exit code: 0 pass, 1 violations, 2 a check could not run (bad config or tool error).
 A check that applies but cannot run is never counted as passed.
 
 After the steps it writes a report (report.html and report.json, default directory .api-standards/): the result, every
@@ -26,16 +24,13 @@ if __name__ == "__main__":
 
 import argparse  # noqa: E402
 import os  # noqa: E402
-import shutil  # noqa: E402
 import subprocess  # noqa: E402
-from urllib.parse import urlsplit  # noqa: E402
 
 import project_config  # noqa: E402
 import report  # noqa: E402
 
 STANDARDS = toolchain.STANDARDS
-PASS, FAIL, ERROR, NOT_APPLICABLE, NOT_RUN = "PASS", "FAIL", "ERROR", "N/A", "NOT RUN"
-SESSION_ENV = "CONTRACT_TEST_SESSION"
+PASS, FAIL, ERROR, NOT_APPLICABLE = "PASS", "FAIL", "ERROR", "N/A"
 
 
 def run(cmd: list, cwd: Path, env: dict | None = None) -> int:
@@ -44,14 +39,6 @@ def run(cmd: list, cwd: Path, env: dict | None = None) -> int:
 
 def verdict(code: int) -> tuple[str, str]:
     return (PASS, "") if code == 0 else (FAIL, f"exit {code}")
-
-
-def missing(tool: str, how: str) -> tuple[str, str]:
-    return ERROR, f"'{tool}' is not installed: {how}"
-
-
-def is_rust(root: Path, src: Path) -> bool:
-    return (root / "Cargo.toml").is_file() or (src.is_dir() and next(src.rglob("*.rs"), None) is not None)
 
 
 # ---------- steps ----------
@@ -71,22 +58,14 @@ def step_spec(root: Path, args) -> tuple[str, str]:
     return status, note
 
 
-def step_ast_grep(root: Path, src: Path) -> tuple[str, str]:
-    if not src.is_dir() or not is_rust(root, src):
-        return NOT_APPLICABLE, "no Rust code (the ast-grep rules scan Rust only)"
-    tool = shutil.which("ast-grep")
-    if tool is None:
-        return missing("ast-grep", "cargo install ast-grep --locked")
-    return verdict(run([tool, "scan", "--config", STANDARDS / "ast-grep" / "sgconfig.yml", src], root))
-
-
-def step_error_codes(root: Path, src: Path, specs: list[Path], catalog: Path) -> tuple[str, str]:
-    if not src.is_dir():
-        return NOT_APPLICABLE, f"no source directory {src.name}/"
-    cmd = [sys.executable, STANDARDS / "scripts" / "check_error_codes.py", "--catalog", catalog, "--src", src]
-    for s in specs:
-        if s.is_file():
-            cmd += ["--spec", s]
+def step_error_codes(specs: list[Path], root: Path, catalog: Path) -> tuple[str, str]:
+    found = [s for s in specs if s.is_file()]
+    if not found:
+        return NOT_APPLICABLE, "no spec file"
+    cmd = [sys.executable, STANDARDS / "scripts" / "check_error_codes.py", "--catalog", catalog,
+           "--shared-catalog", STANDARDS / "errors" / "catalog.yaml"]
+    for s in found:
+        cmd += ["--spec", s]
     return verdict(run(cmd, root))
 
 
@@ -98,44 +77,6 @@ def step_migrations(root: Path, migrations: Path, config: Path) -> tuple[str, st
     if exempt.is_file():
         cmd += ["--exempt", exempt]
     return verdict(run(cmd, root))
-
-
-def step_tests(root: Path) -> tuple[str, str]:
-    if not (root / "Cargo.toml").is_file():
-        return NOT_APPLICABLE, "no Cargo.toml: run this project's own tests yourself"
-    if shutil.which("cargo") is None:
-        return missing("cargo", "install Rust from rustup.rs")
-    return verdict(run(["cargo", "test", "--all"], root))
-
-
-def contract_headers(url: str, cookie_name: str, session: str, origin: str | None) -> list[str]:
-    """HDR-003: __Host- needs Secure, so plain HTTP development uses the _dev name."""
-    parts = urlsplit(url)
-    name = f"__Host-{cookie_name}" if parts.scheme == "https" else f"{cookie_name}_dev"
-    return ["--header", f"Cookie: {name}={session}", "--header", f"Origin: {origin or f'{parts.scheme}://{parts.netloc}'}"]
-
-
-def step_contract(root: Path, args, specs: list[Path], cookie_name: str) -> tuple[str, str]:
-    if not args.url:
-        return NOT_RUN, "no --url: the running API was not tested"
-    tool = shutil.which("st")
-    if tool is None:
-        return missing("st", 'pip install "schemathesis>=4,<5"')
-    session = os.environ.get(SESSION_ENV)
-    if not session:
-        return ERROR, f"set {SESSION_ENV} to the session cookie value of a test user"
-    headers = contract_headers(args.url, cookie_name, session, args.origin)
-    env = {"PYTHONPATH": str(STANDARDS), "SCHEMATHESIS_HOOKS": "contract_checks.hooks"}
-    failed, warned = [], []
-    for spec in specs:
-        base = [tool, "run", spec, "--url", args.url, *headers]
-        if run([*base, "--checks", "all"], root, env) != 0:
-            failed.append(spec.name)
-        if run([*base, "--checks", "cache_control_no_store"], root, {**env, "STANDARDS_GROUP2": "1"}) != 0:
-            warned.append(spec.name)
-    if failed:
-        return FAIL, f"Group 1 checks failed for {', '.join(failed)}"
-    return PASS, f"warning: HDR-006 (Group 2) failed for {', '.join(warned)}" if warned else ""
 
 
 # ---------- main ----------
@@ -159,10 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--root", type=Path, default=Path("."), help="service repo root (default: current directory)")
     ap.add_argument("--spec", action="append", default=[], help="spec file, repeatable; default: 'specs' of the config")
-    ap.add_argument("--src", default="src", help="source directory (default: src)")
     ap.add_argument("--migrations", default="migrations", help="migrations directory (default: migrations)")
-    ap.add_argument("--url", help="base URL of the running service: also run the contract tests")
-    ap.add_argument("--origin", help="Origin the service allows (default: taken from --url)")
     ap.add_argument("--report-dir", type=Path, default=Path(report.DEFAULT_DIR),
                     help=f"where report.html and report.json are written (default: {report.DEFAULT_DIR})")
     ap.add_argument("--no-report", action="store_true", help="do not write the report")
@@ -176,15 +114,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"api-standards config error: {e}", file=sys.stderr)
         return 2
     specs = [root / s for s in args.spec] if args.spec else [root / s["path"] for s in cfg["specs"]]
-    src = root / args.src
 
     steps = [
         ("spec", lambda: step_spec(root, args)),
-        ("ast-grep", lambda: step_ast_grep(root, src)),
-        ("error codes", lambda: step_error_codes(root, src, specs, root / cfg["paths"]["catalog"])),
+        ("error codes", lambda: step_error_codes(specs, root, root / cfg["paths"]["catalog"])),
         ("migrations", lambda: step_migrations(root, root / args.migrations, config)),
-        ("tests", lambda: step_tests(root)),
-        ("contract", lambda: step_contract(root, args, specs, cfg["session_cookie_name"])),
     ]
     results = []
     for name, step in steps:
@@ -194,6 +128,7 @@ def main(argv: list[str] | None = None) -> int:
     print("\n=== summary")
     for name, status, note in results:
         print(f"{status:8} {name:12} {note}".rstrip())
+    print("\nThis command does not read the handler code, call the running API or run the project's tests.")
     code = exit_code(results)
     print(f"\nResult: {('PASS', 'FAIL', 'INCOMPLETE')[code]} (exit {code})")
     if not args.no_report:

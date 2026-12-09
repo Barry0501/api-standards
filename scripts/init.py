@@ -214,8 +214,8 @@ def main() -> int:
     print(f"  - write {args.spec} (spec first), commit on the base branch (the full check compares with it), "
           f"then run: python3 {STANDARDS / 'scripts' / 'local_check.py'}")
     if args.ci:
-        print("  - CI: set start_command and base_url in .github/workflows/api-standards.yml; add the secrets "
-              "API_STANDARDS_TOKEN and CONTRACT_TEST_SESSION; make the jobs required checks")
+        print("  - CI: add the secret API_STANDARDS_TOKEN used by .github/workflows/api-standards.yml; "
+              "make the jobs required checks")
     return 0
 
 

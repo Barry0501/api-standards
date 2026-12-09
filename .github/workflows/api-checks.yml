@@ -1,5 +1,5 @@
 # Reusable workflow: a service calls it from its own CI (see docs/service-ci.example.yml).
-# Each job is a hard gate; set all 3 jobs as required checks in branch protection
+# Each job is a hard gate; set both jobs as required checks in branch protection
 # (applied to admins too), otherwise CI is only a warning.
 name: api-checks
 
@@ -31,36 +31,12 @@ on:
       catalog_path:
         type: string
         default: errors/catalog.yaml
-      src_dir:
-        type: string
-        default: src
       migrations_dir:
         type: string
         default: migrations
-      start_command:
-        description: Command that starts the service for the contract test (runs in the background)
-        type: string
-        required: true
-      base_url:
-        type: string
-        default: http://localhost:8080
-      health_path:
-        type: string
-        default: /health
-      session_cookie_name:
-        description: Same as session_cookie_name in api-standards.config.yaml (HDR-003)
-        type: string
-        default: session
-      origin:
-        description: Origin the service allows; empty means derived from base_url (HDR-003)
-        type: string
-        default: ""
     secrets:
       standards_token:
         description: Token that can read the conventions repository (if it is private)
-        required: false
-      contract_test_session:
-        description: Session cookie value of a test user, for the contract test
         required: false
 
 env:
@@ -111,7 +87,7 @@ jobs:
           python3 "$STANDARDS/scripts/check_exceptions.py" --results spectral.json --exceptions "${{ inputs.exceptions_path }}"
 
   code:
-    name: code (ast-grep, error codes, migrations)
+    name: code (error codes, migrations)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -122,16 +98,9 @@ jobs:
           ref: ${{ inputs.standards_ref }}
           path: .standards
           token: ${{ secrets.standards_token || github.token }}
-      - uses: actions/setup-node@v4
-        with: { node-version: "22" }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install pyyaml==6.*
-
-      - name: ast-grep (GEN-003, DAT-005, DAT-006, DAT-008, ERR-004, tenant, REL-007)
-        run: |
-          printf 'ruleDirs:\n  - .standards/ast-grep/rules\n' > sgconfig.yml
-          npx --yes @ast-grep/cli scan "${{ inputs.src_dir }}"
 
       - name: ERR-002, ERR-003 — error code catalog
         run: |
@@ -141,69 +110,9 @@ jobs:
             base_args=(--base-catalog /tmp/base-catalog.yaml)
           fi
           python3 .standards/scripts/check_error_codes.py --catalog "${{ inputs.catalog_path }}" \
-            --spec "${{ inputs.spec_path }}" --src "${{ inputs.src_dir }}" "${base_args[@]}"
+            --spec "${{ inputs.spec_path }}" "${base_args[@]}"
 
       - name: REL-002 — audit columns on every business table
         run: |
           python3 .standards/scripts/check_migrations.py --dir "${{ inputs.migrations_dir }}" \
             --exempt "${{ inputs.migrations_dir }}/.audit-exempt"
-
-  contract:
-    name: contract (Schemathesis)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ inputs.standards_repo }}
-          ref: ${{ inputs.standards_ref }}
-          path: .standards
-          token: ${{ secrets.standards_token || github.token }}
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install "schemathesis>=4,<5"
-
-      - name: Start the service
-        run: |
-          ( ${{ inputs.start_command }} ) > service.log 2>&1 &
-          for i in $(seq 1 60); do
-            curl -fsS "${{ inputs.base_url }}${{ inputs.health_path }}" > /dev/null && exit 0
-            sleep 2
-          done
-          echo "The service did not start"; cat service.log; exit 1
-
-      - name: Cookie name and Origin for the contract test (HDR-003)
-        env:
-          BASE_URL: ${{ inputs.base_url }}
-          COOKIE_BASE: ${{ inputs.session_cookie_name }}
-          ORIGIN: ${{ inputs.origin }}
-        run: |
-          # __Host- needs Secure, so it only works over HTTPS; local HTTP uses the _dev name
-          case "$BASE_URL" in
-            https://*) cookie="__Host-$COOKIE_BASE" ;;
-            *) cookie="${COOKIE_BASE}_dev" ;;
-          esac
-          origin="${ORIGIN:-$(printf '%s' "$BASE_URL" | sed -E 's#^(https?://[^/]+).*#\1#')}"
-          { echo "SESSION_COOKIE=$cookie"; echo "REQUEST_ORIGIN=$origin"; } >> "$GITHUB_ENV"
-
-      - name: Group 1 — responses match the spec, no 5xx on bad input, headers and error format
-        env:
-          PYTHONPATH: .standards
-          SCHEMATHESIS_HOOKS: contract_checks.hooks
-          SESSION: ${{ secrets.contract_test_session }}
-        run: |
-          st run "${{ inputs.spec_path }}" --url "${{ inputs.base_url }}" --checks all \
-            --header "Cookie: $SESSION_COOKIE=$SESSION" \
-            --header "Origin: $REQUEST_ORIGIN"
-
-      - name: Group 2 — Cache-Control (HDR-006), warning only
-        continue-on-error: true
-        env:
-          PYTHONPATH: .standards
-          SCHEMATHESIS_HOOKS: contract_checks.hooks
-          STANDARDS_GROUP2: "1"
-          SESSION: ${{ secrets.contract_test_session }}
-        run: |
-          st run "${{ inputs.spec_path }}" --url "${{ inputs.base_url }}" --checks cache_control_no_store \
-            --header "Cookie: $SESSION_COOKIE=$SESSION" \
-            --header "Origin: $REQUEST_ORIGIN"

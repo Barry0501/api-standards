@@ -99,7 +99,7 @@ def test_canary_expected_codes_are_registered():
     ("api:paths./v1/orders-archive.get", "api:paths./v1/orders", False),
     ("admin:paths./v1/orders.get", "api:paths./v1/orders", False),
     ("api:paths./v1/orders.get", "api:", True),
-    ("src:services/orders/handler.rs", "src:services/orders/", True),
+    ("src:services/orders/handler.ts", "src:services/orders/", True),
     ("QIZ-ACT-012", "QIZ-ACT-012", True),
     ("api:paths./v1/orders.get", "", False),
 ])
@@ -161,10 +161,10 @@ def test_framework_group2_uses_waivers_of_at_most_14_days(tmp_path):
     p.write_text(yaml.safe_dump({"waivers": [w]}))
     entries, problems = gate.load_book(p, "waivers", reg, TODAY)
     assert problems == []
-    v = gate.judge([f("API-05", "src:services/orders/handler.rs")], reg, {"framework": entries}, TODAY)
+    v = gate.judge([f("API-05", "src:services/orders/handler.ts")], reg, {"framework": entries}, TODAY)
     assert v[0]["status"] == "exempted"
     # an exception book entry cannot exempt a framework rule
-    v = gate.judge([f("API-05", "src:services/orders/handler.rs")], reg, {"conventions": entries}, TODAY)
+    v = gate.judge([f("API-05", "src:services/orders/handler.ts")], reg, {"conventions": entries}, TODAY)
     assert v[0]["status"] == "fail"
     p.write_text(yaml.safe_dump({"waivers": [{**w, "expires": "2026-12-31"}]}))
     entries, problems = gate.load_book(p, "waivers", reg, TODAY)

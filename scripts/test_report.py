@@ -14,8 +14,6 @@ REGISTRY = Path(report.STANDARDS) / "rules" / "registry.yaml"
 @pytest.fixture
 def calls(monkeypatch):
     monkeypatch.setattr(lc, "run", lambda cmd, cwd, env=None: 0)
-    monkeypatch.setattr(lc.shutil, "which", lambda tool: f"/bin/{tool}")
-    monkeypatch.delenv(lc.SESSION_ENV, raising=False)
 
 
 def model(root, results, code, gate=None):
@@ -41,7 +39,7 @@ GATE = {"findings": [FINDING], "counts": {1: {"fail": 1, "exempted": 0, "info": 
 def test_review_rules_are_the_ones_scanned_by_ai():
     rules = {r["code"]: r for r in report.review_rules(RULES_MD)}
     assert "URL-003" in rules                      # Scan: CI + AI
-    assert "GEN-001" not in rules                  # Scan: CI
+    assert "GEN-002" not in rules                  # Scan: CI
     text = RULES_MD.read_text()
     expected = len(re.findall(r"^Scan: .*\bAI\b", text, re.M))
     assert len(rules) == expected and expected >= 15
@@ -66,13 +64,13 @@ def test_ci_only_rules_are_real_ci_rules_and_match_claude_md():
 def test_rules_without_a_code_lists_only_the_ai_rows():
     rows = report.review_no_code(RULES_MD)
     assert any("per object" in r for r in rows) and any("Sensitive data" in r for r in rows)
-    assert not any("tenant_id" in r and "ast-grep" in r for r in rows)
+    assert any("tenant_id" in r for r in rows)
 
 
 # ---------- the HTML ----------
 
 def test_html_of_a_failing_run(tmp_path):
-    steps = [("spec", "FAIL", "exit 1"), ("contract", "NOT RUN", "no --url: the running API was not tested")]
+    steps = [("spec", "FAIL", "exit 1"), ("migrations", "NOT RUN", "not run here")]
     page = report.render_html(model(tmp_path, steps, 1, GATE))
     assert page.startswith("<!DOCTYPE html>") and '<html lang="en">' in page
     assert '<span class="badge fail">FAIL</span>' in page and "exit 1" in page
@@ -82,16 +80,16 @@ def test_html_of_a_failing_run(tmp_path):
     assert "Needs a decision" in page                                                  # URL-003 is a team decision
     assert "<strong>How to fix.</strong>" in page and "plural_allowlist" in page      # the hint comes from rules/fixes.yaml
     assert "api/openapi.yaml:13:14" in page and 'href="https://example.test/rules#url-003"' in page
-    assert "<strong>contract</strong> — NOT RUN" in page          # what was not checked is named
-    assert "<strong>URL-003</strong>" in page and "<strong>GEN-003</strong>" in page and "that this command does not run" in page
+    assert "<strong>migrations</strong> — NOT RUN" in page             # what was not checked is named
+    assert "<strong>URL-003</strong>" in page and "<strong>ERR-003</strong>" in page and "that this command does not run" in page
     assert page.count('<input type="checkbox">') >= 25
 
 
 def test_a_passing_run_still_lists_what_was_not_checked(tmp_path):
     gate = {**GATE, "findings": [], "notes": []}
-    page = report.render_html(model(tmp_path, [("spec", "PASS", ""), ("contract", "NOT RUN", "no --url")], 0, gate))
+    page = report.render_html(model(tmp_path, [("spec", "PASS", ""), ("migrations", "NOT RUN", "not run here")], 0, gate))
     assert '<span class="badge pass">PASS</span>' in page and "not the same as compliant" in page
-    assert "No findings." in page and "<strong>contract</strong> — NOT RUN" in page
+    assert "No findings." in page and "<strong>migrations</strong> — NOT RUN" in page
 
 
 def test_an_incomplete_run_is_never_called_a_pass(tmp_path):

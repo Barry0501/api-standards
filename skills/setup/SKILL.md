@@ -22,7 +22,7 @@ Run this once in the root of a service repo. It is safe to run again: it never o
 4. Report what the command created and what it skipped. Then list what is left for the user, exactly as the command printed it:
    - `.github/CODEOWNERS` has placeholder owners (`@<owner>/backend-leads`, `@<owner>/client-reps`). Ask who the real owners are before changing them; do not invent them.
    - `errors/catalog.yaml` is empty until the service defines business error codes.
-   - With `--ci`: `start_command` and `base_url` to set, and the secrets `API_STANDARDS_TOKEN` and `CONTRACT_TEST_SESSION` and the branch-protection required checks, which only the user can set on GitHub.
+   - With `--ci`: the secret `API_STANDARDS_TOKEN` and the branch-protection required checks, which only the user can set on GitHub.
 5. Do not edit the managed block of `AGENTS.md`, `api/common.yaml` or the config to make anything pass.
 6. Suggest the next step: write the OpenAPI spec first (use the `api-workflow` skill). Tell the user the repo needs at least one commit on its base branch (`main` by default, see `base_branch` in the config): without it the full check stops with exit 2 because it compares error codes with that branch.
 
