@@ -40,8 +40,8 @@ tenancy: multi
 session_cookie_name: session
 
 # Nouns this project uses as resource names that do not end in "s" (uncountable or singleton),
-# accepted by URL-003 and URL-007 in addition to the shared list (me, settings, staff, inventory, ...).
-# Lowercase kebab-case URL segments. A word most projects need belongs in the shared list instead (pull request to api-standards).
+# accepted by URL-003 and URL-007. There is no shared list: declare every such word the project uses, `me` and
+# `settings` included. Lowercase kebab-case URL segments.
 plural_allowlist:
   - personnel
 

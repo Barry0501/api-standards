@@ -132,7 +132,11 @@ Chạy lại cả 3 bước cho phần đã đổi. Đổi phần dùng chung th
 
 Thứ tự đề xuất:
 
-1. **Đo.** Cài sẵn lỗi vào vài mẫu (ít nhất hai ngôn ngữ), cho AI chấm nhiều lần theo 3 bước, đếm lỗi sót và báo sai. Mẫu phải có ca mảng thay object (cấp ngoài và cấp con) để thử `RES-006`. So với AI chỉ có `rules.md`.
+1. **Đo.** Cài sẵn lỗi vào vài mẫu (ít nhất hai ngôn ngữ), cho AI chấm nhiều lần theo 3 bước, đếm lỗi sót và báo sai. Mẫu phải có ca mảng thay object (cấp ngoài và cấp con) để thử `RES-006`. So với AI chỉ có `rules.md`. Đã chạy lần đầu (2026-12-10, [eval/README.md](../eval/README.md#kết-quả-2026-12-10)) với 12 lần chấm: 2 mẫu (Express 30 lỗi, FastAPI 26 lỗi) × 2 cách × 3 lần. Kết quả:
+   - Cả hai cách bắt đủ 100% lỗi cài sẵn ở mọi lần, kể cả `RES-006`. Mẫu quá dễ nên chưa đo được độ sót, cũng chưa phân biệt được A với B.
+   - Ở mẫu FastAPI, cách A tìm thêm nhiều lỗi thật ngoài đáp án hơn cách B (trung bình 6,0 so với 3,7). Đây mới là tín hiệu yếu.
+   - Không có báo sai rõ ràng. Riêng URL-003 cho `/me` bị báo 5 lần vì `rules.md` và CI nói khác nhau. Đã sửa CI cho khớp `rules.md`: bỏ danh sách chung, nên mọi tên không kết thúc bằng "s" (kể cả `me`) đều phải khai báo trong `plural_allowlist`.
+   - Chưa đo phần AI **viết** API.
 2. ~~Sửa hai lỗi CI (vấn đề 2).~~ Xong 2026-12-09.
 3. ~~Sửa chỗ lệch tài liệu về tiền tố version (vấn đề 3).~~ Xong 2026-12-09.
 4. **Quyết hướng chính** sau khi có số đo, rồi sửa các chỗ còn nói "spec trước" (vấn đề 4) cho khớp. Máy kiểm spec giữ hay bỏ cũng quyết ở đây.

@@ -51,7 +51,8 @@ Scan: CI + AI
 
 A segment that names a collection MUST be a plural noun; a single item is the collection plus its ID. CI only checks
 that the segment ends in "s"; uncountable and singleton names (`me`, `settings`) go in `plural_allowlist` of
-`api-standards.config.yaml`. AI checks the real plural.
+`api-standards.config.yaml`. There is no shared list: a project declares every such name it uses. AI checks the real
+plural.
 
 <a id="url-004"></a>
 ### URL-004 No verbs for CRUD operations
@@ -144,10 +145,10 @@ deleted returns `404`.
 | `400` | Malformed request: broken JSON, wrong type, invalid parameter, unknown sort/filter field, `page_size` over the limit |
 | `401` | Not authenticated, or the session expired |
 | `403` | Authenticated and can see the object, but may not perform the action |
-| `404` | Does not exist, or the caller must not know it exists (another tenant's object) |
+| `404` | The object in the path does not exist, or the caller must not know it exists (another tenant's object) |
 | `409` | Business conflict |
 | `412` | `If-Match` does not match the current version |
-| `422` | Well-formed but violates a data constraint |
+| `422` | Well-formed but violates a data constraint, including an ID in the body that refers to no usable object (STS-003) |
 | `429` | Too many requests, code `RATE_LIMITED` |
 | `500` | Unexpected server error |
 | `503` | Temporarily unavailable, or an external dependency failing |
@@ -170,6 +171,12 @@ there: `400` syntax vs `422` data constraint; `409` business conflict vs `412` v
 Scan: AI
 
 Every invalid client input MUST be answered with 4xx.
+
+An ID in a request body that refers to an object that does not exist, is soft-deleted or belongs to another tenant
+MUST be answered `422` `VALIDATION_FAILED`, with a `details` entry for that field and `issue: NOT_ALLOWED_VALUE`. The
+three cases get the same answer, so the response does not reveal another tenant's objects. The server checks the
+reference before writing; it does not rely on a database foreign-key error, which would surface as `500`. An unknown
+ID in a query filter is not an error: the list is empty.
 
 ---
 

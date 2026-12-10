@@ -1,0 +1,7 @@
+codes:
+  PRODUCT_NOT_FOUND: { http: 404, meaning: "Product does not exist" }
+  PRODUCT_SKU_TAKEN: { http: 409, meaning: "Another product of the tenant already uses this SKU" }
+  WAREHOUSE_NOT_FOUND: { http: 404, meaning: "Warehouse does not exist" }
+  WAREHOUSE_CODE_TAKEN: { http: 409, meaning: "Another warehouse of the tenant already uses this code" }
+  TRANSFER_NOT_FOUND: { http: 404, meaning: "Transfer does not exist" }
+  STOCK_INSUFFICIENT: { http: 409, meaning: "The source warehouse does not hold enough stock for a line" }
