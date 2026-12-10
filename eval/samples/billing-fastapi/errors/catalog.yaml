@@ -1,0 +1,6 @@
+codes:
+  CUSTOMER_NOT_FOUND: { http: 404, meaning: "Customer does not exist" }
+  CUSTOMER_EMAIL_TAKEN: { http: 409, meaning: "Another customer of the tenant already uses this email" }
+  INVOICE_NOT_FOUND: { http: 404, meaning: "Invoice does not exist" }
+  INVOICE_NOT_PAYABLE: { http: 409, meaning: "Only an issued invoice accepts payments" }
+  PAYMENT_NOT_FOUND: { http: 404, meaning: "Payment does not exist" }

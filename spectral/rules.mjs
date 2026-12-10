@@ -68,7 +68,7 @@ export const RULE_TABLE = RULES.map(([id, description, severity]) => ({ id, desc
 // Per-project options, from the project's api-standards.config.yaml (see scripts/project_config.py).
 // Only project facts go here, such as its vocabulary; nothing here can turn a rule off.
 function optionsFor(config = {}) {
-  const allowlist = [...f.DEFAULT_PLURAL_ALLOWLIST, ...(config.plural_allowlist ?? [])];
+  const allowlist = [...(config.plural_allowlist ?? [])];
   const cookieName = config.session_cookie_name ?? f.DEFAULT_SESSION_COOKIE_NAME;
   return { "url-003": { allowlist }, "url-007": { allowlist }, "hdr-003": { cookieName } };
 }

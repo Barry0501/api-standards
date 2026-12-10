@@ -125,7 +125,7 @@ A tool failure becomes a finding `ENG-001` and fails the run: there is no `|| tr
 | `required_stages` | Extra stages the gate must see findings for |
 | `tenancy` | `multi` (default: `tenant_id` required on every business table) or `single` |
 | `session_cookie_name` | HDR-003: the cookie is `__Host-<name>`; default `session` |
-| `plural_allowlist` | Resource nouns that do not end in "s". Add a word only when it really is the resource name |
+| `plural_allowlist` | Resource nouns that do not end in "s", `me` and `settings` included: there is no shared list. Add a word only when it really is the resource name |
 | `service` | Optional `error_codes_command` (prints `[{"code", "location"}]`), `routes_command`, `infra_routes` |
 
 ### Exceptions (Group 2)

@@ -1,0 +1,9 @@
+version: 2
+standards_version: v1.3.0
+standards_repo: my-org/api-standards
+base_branch: main
+tenancy: multi
+session_cookie_name: billing_session
+plural_allowlist:
+  - me
+  - session

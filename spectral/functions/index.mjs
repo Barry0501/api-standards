@@ -19,8 +19,6 @@ export const DEFAULT_SESSION_COOKIE_NAME = "session";
 const TOKEN_QUERY_NAMES = ["access_token", "refresh_token", "session_token", "token", "jwt", "api_key", "apikey"];
 const TOKEN_RESPONSE_FIELDS = ["access_token", "refresh_token", "session_token", "jwt"];
 const CRUD_VERBS = ["get", "list", "create", "add", "update", "edit", "delete", "remove"];
-// Shared defaults; a project adds its own words via plural_allowlist in api-standards.config.yaml.
-export const DEFAULT_PLURAL_ALLOWLIST = ["me", "settings", "search", "staff", "data", "information", "equipment", "inventory", "feedback"];
 const SNAKE_CASE = /^[a-z][a-z0-9_]*$/;
 const UPPER_SNAKE = /^[A-Z][A-Z0-9_]*$/;
 const MONEY_NAME = /(amount|price|fee|cost|balance|salary)$|(^|_)total$/;
@@ -148,7 +146,9 @@ function isActionPath(key, item, allowlist) {
   return !looksPlural(last, allowlist);
 }
 
-function looksPlural(seg, allowlist = DEFAULT_PLURAL_ALLOWLIST) {
+// allowlist: the project's plural_allowlist. There is no shared list: every resource name that does not end in "s"
+// (`me`, `settings`) is declared by the project in api-standards.config.yaml.
+function looksPlural(seg, allowlist = []) {
   const lastWord = seg.split("-").pop();
   return lastWord.endsWith("s") || allowlist.includes(seg) || allowlist.includes(lastWord);
 }
@@ -183,7 +183,7 @@ export function url002KebabCase(doc) {
 
 export function url003PluralResources(doc, opts) {
   opts = opts ?? {};
-  const allow = opts.allowlist ?? DEFAULT_PLURAL_ALLOWLIST;
+  const allow = opts.allowlist ?? [];
   const out = [];
   for (const [key, item] of Object.entries(doc?.paths ?? {})) {
     const segs = segmentsOf(key);
@@ -233,7 +233,7 @@ export function url006NoTrailingSlash(doc) {
 
 export function url007ActionPost(doc, opts) {
   opts = opts ?? {};
-  const allow = opts.allowlist ?? DEFAULT_PLURAL_ALLOWLIST;
+  const allow = opts.allowlist ?? [];
   const out = [];
   for (const [key, item] of Object.entries(doc?.paths ?? {})) {
     const segs = segmentsOf(key);
@@ -253,7 +253,7 @@ export function url007ActionPost(doc, opts) {
 export function url008MaxDepth(doc, opts) {
   opts = opts ?? {};
   const max = opts.max ?? 2;
-  const allow = opts.allowlist ?? DEFAULT_PLURAL_ALLOWLIST;
+  const allow = opts.allowlist ?? [];
   const out = [];
   for (const [key, item] of Object.entries(doc?.paths ?? {})) {
     const segs = segmentsOf(key);
@@ -286,7 +286,7 @@ export function mth002GetNoBody(doc) {
 
 export function mth003PostCreate201(doc, opts) {
   opts = opts ?? {};
-  const allow = opts.allowlist ?? DEFAULT_PLURAL_ALLOWLIST;
+  const allow = opts.allowlist ?? [];
   const out = [];
   for (const o of operations(doc)) {
     if (o.method !== "post") continue;

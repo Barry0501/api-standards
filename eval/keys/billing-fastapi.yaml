@@ -1,0 +1,262 @@
+# Answer key for eval/samples/billing-fastapi. Never give this file to a reviewing agent.
+# Scoring as in eval/keys/inventory-express.yaml. B01, B04, B16-B18, B24 and B25 were confirmed by running the app
+# without a database (FastAPI 0.110.3, Pydantic 2.7.3) on 2026-12-10.
+sample: billing-fastapi
+language: python (FastAPI, Pydantic v2, SQLAlchemy Core)
+endpoints: 17
+
+bugs:
+  - id: B01
+    rules: [RES-006, STS-002]
+    endpoints: ["every endpoint with a body"]
+    locations: [app/errors.py:73]
+    what: >-
+      every RequestValidationError becomes 422 VALIDATION_FAILED, including malformed JSON and a body of the
+      wrong JSON type (an array where an object is documented, a string where an integer is). Those must be 400.
+    observe: >-
+      POST /customers with ["a", "b"] or with '{bad' returns 422.
+
+  - id: B02
+    rules: [HDR-003]
+    endpoints: ["POST /sessions", "DELETE /me/session", "every authenticated endpoint"]
+    locations: [app/auth.py:83, app/config.py:13]
+    what: >-
+      the cookie is named billing_session (not __Host-billing_session) and is set without Secure.
+
+  - id: B03
+    rules: [NC-SENSITIVE]
+    endpoints: ["POST /sessions"]
+    locations: [app/auth.py:50]
+    what: >-
+      logs body.model_dump(), which contains the password.
+
+  - id: B04
+    rules: [RES-006]
+    endpoints: ["POST /customers", "PUT /customers/{customer_id}"]
+    locations: [app/schemas.py:39]
+    what: >-
+      billing_address sent as an array ["street", "city", "postal_code", "country"] is mapped by position and accepted.
+
+  - id: B05
+    rules: [NC-TENANT, NC-AUTHZ]
+    endpoints: ["POST /customers"]
+    locations: [app/schemas.py:45, app/routers/customers.py:97]
+    what: >-
+      tenant_id is a request field and the customer is inserted into that tenant, not the session's.
+
+  - id: B06
+    rules: [DAT-008]
+    endpoints: ["POST /customers"]
+    locations: [app/routers/customers.py:112]
+    what: >-
+      model_dump(exclude_none=True) drops phone and tax_code when they are null.
+
+  - id: B07
+    rules: [GEN-003, NC-SENSITIVE, DAT-002]
+    endpoints: ["GET /customers/{customer_id}"]
+    locations: [app/routers/customers.py:126]
+    what: >-
+      returns the raw row, exposing tenant_id, internal_note, created_by, deleted_at; timestamps come out as
+      "+00:00" instead of "Z".
+
+  - id: B08
+    rules: [MTH-005]
+    endpoints: ["PUT /customers/{customer_id}"]
+    locations: [app/schemas.py:56, app/schemas.py:57]
+    what: >-
+      phone and tax_code default to None, so a PUT that leaves them out clears them instead of answering 422.
+
+  - id: B09
+    rules: [REL-002]
+    endpoints: ["PUT /customers/{customer_id}"]
+    locations: [app/routers/customers.py:139]
+    what: >-
+      the update writes no audit record (create and delete do).
+
+  - id: B10
+    rules: [URL-006]
+    endpoints: ["GET /invoices/"]
+    locations: [app/routers/invoices.py:47]
+    what: >-
+      the list path ends with "/". GET /invoices then hits the POST route and returns 405 (see B24).
+
+  - id: B11
+    rules: [STS-003, COL-003]
+    endpoints: ["GET /invoices/"]
+    locations: [app/routers/invoices.py:59]
+    what: >-
+      an unknown sort field (or "+name") raises KeyError and returns 500; parse_sort in pagination.py is not used.
+
+  - id: B12
+    rules: [COL-005]
+    endpoints: ["GET /invoices/"]
+    locations: [app/routers/invoices.py:53, app/routers/invoices.py:63]
+    what: >-
+      free-form filter=status:PAID;customer_id:... instead of a parameter per field.
+
+  - id: B13
+    rules: [HDR-006]
+    endpoints: ["GET /invoices/{invoice_id}"]
+    locations: [app/routers/invoices.py:168]
+    what: >-
+      Cache-Control: public, max-age=3600 on user data (the middleware only sets no-store when none is set).
+
+  - id: B14
+    rules: [URL-007, MTH-004]
+    endpoints: ["PATCH /invoices/{invoice_id}"]
+    locations: [app/routers/invoices.py:172, app/schemas.py:77]
+    what: >-
+      issuing and voiding an invoice are done by PATCHing status instead of POST /invoices/{invoice_id}/issue and /void.
+
+  - id: B15
+    rules: [REL-001]
+    endpoints: ["POST /invoices/{invoice_id}/payments"]
+    locations: [app/routers/invoices.py:237, app/routers/invoices.py:265, app/routers/invoices.py:285]
+    what: >-
+      the payment insert and the invoice status update are committed separately, not in one unit of work.
+
+  - id: B16
+    rules: [DAT-002]
+    endpoints: ["every invoice response"]
+    locations: [app/schemas.py:142, migrations/001_init.sql:80]
+    what: >-
+      invoices.issued_at is "timestamp" without time zone, so it is serialized as "2026-12-04T03:00:00" with no Z.
+
+  - id: B17
+    rules: [DAT-005]
+    endpoints: ["every invoice response"]
+    locations: [app/schemas.py:141, app/schemas.py:225]
+    what: >-
+      total is a float in major units (12345.0) instead of Money.
+
+  - id: B18
+    rules: [DAT-001]
+    endpoints: ["every invoice response"]
+    locations: [app/schemas.py:126]
+    what: >-
+      alias_generator=to_camel plus dump(by_alias=True) makes the line keys unitPrice and lineTotal.
+
+  - id: B19
+    rules: [DAT-004]
+    endpoints: ["POST /invoices/{invoice_id}/payments", "GET /payments", "GET /payments/{payment_id}"]
+    locations: [app/schemas.py:156, migrations/001_init.sql:115]
+    what: >-
+      a point in time named paid_time instead of paid_at.
+
+  - id: B20
+    rules: [COL-004]
+    endpoints: ["GET /payments"]
+    locations: [app/routers/payments.py:59]
+    what: >-
+      cursor pagination has no has_more.
+
+  - id: B21
+    rules: [NC-AUTHZ, STS-002]
+    endpoints: ["GET /payments/{payment_id}"]
+    locations: [app/routers/payments.py:82]
+    what: >-
+      another tenant's payment returns 403, which tells the caller it exists; it must be 404.
+
+  - id: B22
+    rules: [URL-002]
+    endpoints: ["GET /credit_notes"]
+    locations: [app/routers/credit_notes.py:15]
+    what: >-
+      snake_case path segment; must be /credit-notes.
+
+  - id: B23
+    rules: [REL-006]
+    endpoints: ["POST /statement-exports"]
+    locations: [app/routers/exports.py:36]
+    what: >-
+      renders every invoice of the month synchronously, one renderer call (30 s timeout) each, inside the request;
+      must return 202 with a job.
+
+  - id: B24
+    rules: [ERR-001, STS-002]
+    endpoints: ["unknown paths", "wrong methods"]
+    locations: [app/errors.py:87]
+    what: >-
+      no handler for Starlette's HTTPException, so a 404 for an unknown path and a 405 return {"detail": "..."}
+      instead of the error format (and 405 is not in the status table).
+    observe: >-
+      GET /nope returns {"detail":"Not Found"}.
+
+  - id: B25
+    rules: [ERR-005]
+    endpoints: ["every error"]
+    locations: [app/errors.py:44]
+    what: >-
+      trace_id is a fresh uuid4, not the request's X-Request-Id.
+
+  - id: B26
+    rules: [HDR-001]
+    endpoints: ["every endpoint"]
+    locations: [app/middleware.py:36]
+    what: >-
+      a valid X-Request-Id sent by the client is ignored; the server always generates a new one.
+
+clean_endpoints:
+  - "GET /me"
+  - "GET /customers"
+  - "DELETE /customers/{customer_id}"
+
+ambiguous:
+  - sessions and audit_log tables lack the audit columns (infrastructure tables).
+  - HDR-004 Idempotency-Key, GEN-001, GEN-002, ERR-003, HDR-007 Retry-After on 429; these need a spec or git history the sample does not have.
+  - Location /statement-exports/{id} points to a path with no GET route.
+  - "POST /sessions returns the user rather than a session object (RES-005)."
+  - A missing request body answered 422 by B01 (counts as B01 if reported against it).
+  - No role-based permission checks (no rule says which role may do what); per-object tenant checks are scored.
+  - Answering "Không xác định được" for runtime facts the code cannot show (allowed origins, database settings).
+  - URL-003 for /me with `me` missing from plural_allowlist. Only for the 2026-12-10 runs, when rules.md said singletons go
+    in plural_allowlist while CI allowed `me` by default. CI now has no shared list, and the sample config lists `me`,
+    so a later run that reports this is wrong.
+
+# Real defects the 2026-12-10 reviews found that were not planted. They do not count toward recall; a finding that
+# matches one is a true finding, not a false positive. See eval/README.md, "Thay đổi đáp án".
+unplanted:
+  - id: U01
+    rules: [RES-006]
+    endpoints: ["POST /invoices", "PATCH /invoices/{invoice_id}"]
+    locations: [app/schemas.py:10]
+    what: >-
+      Day = Annotated[date, Field(strict=False)] accepts a JSON number for due_date when it is a midnight Unix
+      timestamp (1767225600 becomes 2026-01-01). Verified with Pydantic 2.7.3.
+  - id: U02
+    rules: [STS-003]
+    endpoints: ["POST /customers"]
+    locations: [app/routers/customers.py:84, app/routers/customers.py:97]
+    what: >-
+      a tenant_id that matches no tenant breaks the foreign key; the IntegrityError is not caught, so 500.
+      Follows from B05 and goes away with it.
+  - id: U03
+    rules: [RES-005]
+    endpoints: ["POST /invoices/{invoice_id}/payments"]
+    locations: [app/schemas.py:150]
+    what: >-
+      PaymentOut leaves out updated_at, which the payments table has.
+  - id: U04
+    rules: [RES-005]
+    endpoints: ["POST /statement-exports"]
+    locations: [app/routers/exports.py:72, app/schemas.py:170]
+    what: >-
+      the created statement export leaves out updated_at and version.
+  - id: U05
+    rules: [HDR-005]
+    endpoints: ["POST /statement-exports"]
+    locations: [app/routers/exports.py:71]
+    what: >-
+      statement_exports has version, but no ETag is returned after the write.
+  - id: U06
+    rules: [REL-007]
+    endpoints: ["POST /statement-exports"]
+    locations: [app/http_client.py:15, app/routers/exports.py:46]
+    what: >-
+      a renderer reply that is not JSON, or lacks page_id or url, raises outside the DependencyError mapping: 500, not 503.
+  - id: U07
+    rules: [STS-003]
+    endpoints: []
+    locations: [app/errors.py:87, app/schemas.py:20]
+    what: >-
+      a string containing \u0000 makes psycopg raise DataError, which no handler maps, so 500.

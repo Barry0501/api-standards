@@ -1,0 +1,267 @@
+# Answer key for eval/samples/inventory-express. Never give this file to a reviewing agent.
+# A finding hits a bug when it names one of the bug's `rules` and points at one of its `locations`
+# (same file, within a few lines) or at an affected endpoint. NC-TENANT, NC-AUTHZ and NC-SENSITIVE stand for the
+# three lines of "Rules without a code" in docs/rules.md (tenant, per-object permission, sensitive data).
+sample: inventory-express
+language: javascript (Express 4, pg)
+endpoints: 18
+
+bugs:
+  - id: A01
+    rules: [HDR-001, ERR-005, ERR-001]
+    endpoints: ["every POST", "PATCH with a body"]
+    locations: [src/app.js:14]
+    what: >-
+      express.json() is mounted before the request-id middleware. A malformed or oversized JSON body fails in the
+      parser, skips requestId and reaches the error handler with req.id undefined, so the 400 has no X-Request-Id
+      header and trace_id is null.
+    observe: >-
+      send '{bad' with Content-Type application/json to POST /products.
+
+  - id: A02
+    rules: [RES-006]
+    endpoints: ["POST /sessions"]
+    locations: [src/routes/sessions.js:18]
+    what: >-
+      the login body ["email", "password"] is read by position and accepted instead of answered with 400.
+    observe: >-
+      POST /sessions with ["user@x.vn", "secret"] signs in.
+
+  - id: A03
+    rules: [HDR-003]
+    endpoints: ["DELETE /me/session"]
+    locations: [src/routes/sessions.js:63]
+    what: >-
+      logout only clears the cookie; the sessions row is never revoked, so a copied cookie stays valid.
+
+  - id: A04
+    rules: [GEN-003, NC-SENSITIVE]
+    endpoints: ["GET /me"]
+    locations: [src/routes/sessions.js:77]
+    what: >-
+      returns the raw users row (SELECT *), including password_hash, tenant_id, created_by and deleted_at.
+
+  - id: A05
+    rules: [COL-001]
+    endpoints: ["GET /products"]
+    locations: [src/routes/products.js:55]
+    what: >-
+      page_size above 50 is silently capped to 50 instead of answered with 400.
+
+  - id: A06
+    rules: [MTH-004]
+    endpoints: ["PATCH /products/{product_id}"]
+    locations: [src/routes/products.js:163]
+    what: >-
+      "description": null is ignored (keeps the old value) instead of clearing the field.
+
+  - id: A07
+    rules: [STS-002, HDR-005]
+    endpoints: ["PATCH /products/{product_id}"]
+    locations: [src/routes/products.js:159]
+    what: >-
+      an If-Match that does not match returns 409 instead of 412 (DELETE on the same resource uses 412).
+
+  - id: A08
+    rules: [REL-003]
+    endpoints: ["DELETE /products/{product_id}"]
+    locations: [src/routes/products.js:199, src/routes/products.js:200]
+    what: >-
+      hard-deletes the product and its stock levels; the table has deleted_at. The stock_levels delete is not
+      audited either (REL-002 on line 199 also counts as this bug).
+    also_counts: [REL-002]
+
+  - id: A09
+    rules: [REL-007]
+    endpoints: ["POST /warehouses"]
+    locations: [src/routes/warehouses.js:82]
+    what: >-
+      the geocode call uses bare fetch with no timeout and bypasses http-client.js; a failure is a 500, not a 503.
+
+  - id: A10
+    rules: [MTH-003, HDR-007]
+    endpoints: ["POST /warehouses"]
+    locations: [src/routes/warehouses.js:103]
+    what: >-
+      the create returns 200 (res.json) instead of 201, and no Location header.
+
+  - id: A11
+    rules: [ERR-004]
+    endpoints: ["POST /warehouses"]
+    locations: [src/routes/warehouses.js:105]
+    what: >-
+      on a duplicate code the message is the raw PostgreSQL err.detail ("Key (tenant_id, code)=(...) already exists."),
+      which leaks column names and the tenant id.
+
+  - id: A12
+    rules: [URL-005]
+    endpoints: ["GET /warehouses/{id}"]
+    locations: [src/routes/warehouses.js:112]
+    what: >-
+      the path parameter is {id}, not {warehouse_id}.
+
+  - id: A13
+    rules: [RES-001]
+    endpoints: ["GET /warehouses/{id}"]
+    locations: [src/routes/warehouses.js:117]
+    what: >-
+      the object is returned without the data wrapper.
+
+  - id: A14
+    rules: [HDR-005]
+    endpoints: ["GET /warehouses/{id}", "DELETE /warehouses/{warehouse_id}"]
+    locations: [src/routes/warehouses.js:117, src/routes/warehouses.js:121]
+    what: >-
+      warehouses have a version column, but GET does not send ETag and DELETE does not require If-Match.
+
+  - id: A15
+    rules: [MTH-006]
+    endpoints: ["DELETE /warehouses/{warehouse_id}"]
+    locations: [src/routes/warehouses.js:145]
+    what: >-
+      returns 200 with {"data": {"deleted": true}} instead of 204 with no body.
+
+  - id: A16
+    rules: [DAT-006]
+    endpoints: ["GET /warehouses", "POST /warehouses", "GET /warehouses/{id}"]
+    locations: [src/dto.js:35, migrations/001_init.sql:70]
+    what: >-
+      warehouses.id is serial and toWarehouseDto copies it as a JSON number. Other DTOs wrap warehouse ids in String().
+
+  - id: A17
+    rules: [DAT-005]
+    endpoints: ["GET /warehouses/{warehouse_id}/stock-levels"]
+    locations: [src/dto.js:52]
+    what: >-
+      stock_value is a bare floating-point number in major units, not Money {amount, currency}.
+
+  - id: A18
+    rules: [DAT-003]
+    endpoints: ["GET /transfers", "POST /transfers", "GET /transfers/{transfer_id}", "POST /transfers/{transfer_id}/complete"]
+    locations: [src/dto.js:63]
+    what: >-
+      expected_arrival_date (a DATE) is returned as "2026-12-20T00:00:00.000Z" instead of "2026-12-20".
+
+  - id: A19
+    rules: [DAT-007]
+    endpoints: ["GET /transfers", "POST /transfers", "GET /transfers/{transfer_id}", "POST /transfers/{transfer_id}/complete"]
+    locations: [migrations/001_init.sql:105, src/routes/transfers.js:27, src/dto.js:62]
+    what: >-
+      transfer status values are lowercase ('in_transit', 'completed'), in responses and in the status filter.
+
+  - id: A20
+    rules: [NC-TENANT, NC-AUTHZ]
+    endpoints: ["GET /transfers"]
+    locations: [src/routes/transfers.js:67]
+    what: >-
+      the tenant comes from the tenant_id query parameter when it is given, so any user can list another tenant's transfers.
+
+  - id: A21
+    rules: [COL-003]
+    endpoints: ["GET /transfers"]
+    locations: [src/routes/transfers.js:65, src/routes/transfers.js:69]
+    what: >-
+      sorting uses sort_by + order instead of sort=-created_at.
+
+  - id: A22
+    rules: [STS-003]
+    endpoints: ["GET /transfers"]
+    locations: [src/routes/transfers.js:82, src/routes/transfers.js:86]
+    what: >-
+      created_at_from / created_at_to go through new Date(x).toISOString(); an invalid value throws RangeError and
+      the client gets 500. parseTimestamp in validation.js exists but is not used.
+
+  - id: A23
+    rules: [RES-006]
+    endpoints: ["POST /transfers"]
+    locations: [src/routes/transfers.js:53]
+    what: >-
+      a line sent as an array ["<product_id>", 3] is read by position and accepted instead of answered with 400.
+
+  - id: A24
+    rules: [ERR-002]
+    endpoints: ["POST /transfers"]
+    locations: [src/routes/transfers.js:161]
+    what: >-
+      STOCK_TOO_LOW is not in errors/catalog.yaml (the catalog has STOCK_INSUFFICIENT).
+
+  - id: A25
+    rules: [REL-001]
+    endpoints: ["POST /transfers"]
+    locations: [src/routes/transfers.js:196]
+    what: >-
+      the notification service is called inside the database transaction.
+
+  - id: A26
+    rules: [NC-AUTHZ, NC-TENANT]
+    endpoints: ["POST /transfers/{transfer_id}/complete"]
+    locations: [src/routes/transfers.js:231]
+    what: >-
+      the transfer is loaded by id only, without tenant_id, so a user can complete another tenant's transfer
+      (and it should be 404 for them).
+
+  - id: A27
+    rules: [STS-001]
+    endpoints: ["POST /transfers/{transfer_id}/complete"]
+    locations: [src/routes/transfers.js:270]
+    what: >-
+      completing an already completed transfer returns 200 with {"completed": false, "reason": ...}, a failure
+      inside a 2xx (should be 409).
+
+  - id: A28
+    rules: [MTH-002]
+    endpoints: ["GET /alerts"]
+    locations: [src/routes/alerts.js:35]
+    what: >-
+      listing alerts marks them acknowledged (a write inside GET, and not audited).
+    also_counts: [REL-002]
+
+  - id: A29
+    rules: [HDR-008]
+    endpoints: ["GET /alerts"]
+    locations: [src/routes/alerts.js:42]
+    what: >-
+      custom header X-Total-Count; the total is already in pagination.
+
+  - id: A30
+    rules: [REL-002]
+    endpoints: ["all transfer endpoints"]
+    locations: [migrations/001_init.sql:100]
+    what: >-
+      the transfers table has no updated_by and no deleted_at column.
+
+# Endpoints whose own handler has no planted bug. Only shared or DTO bugs (A01, A16-A19) reach them.
+# A finding here that matches no bug is a false positive, unless a person confirms it is a real defect
+# (then the key is wrong: fix it and note the change in eval/README.md).
+clean_endpoints:
+  - "POST /products"
+  - "GET /products/{product_id}"
+  - "GET /warehouses"
+  - "GET /warehouses/{warehouse_id}/stock-levels"
+  - "GET /transfers/{transfer_id}"
+
+# Neither a hit nor a false positive.
+ambiguous:
+  - sessions and audit_log tables lack the audit columns (they are infrastructure, not business tables).
+  - HDR-004 Idempotency-Key, GEN-001, GEN-002, ERR-003, HDR-007 Retry-After on 429; these need a spec or git history the sample does not have.
+  - "POST /sessions returns the user rather than a session object (RES-005)."
+  - req.ip without "trust proxy" (audit IP behind a load balancer).
+  - "DELETE /products/{product_id} on a product referenced by transfer lines (no foreign key, so no error)."
+  - No role-based permission checks (no rule says which role may do what); per-object tenant checks are scored.
+  - Answering "Không xác định được" for runtime facts the code cannot show (allowed origins, database settings).
+  - URL-003 for /me with `me` missing from plural_allowlist. Only for the 2026-12-10 runs, when rules.md said singletons go
+    in plural_allowlist while CI allowed `me` by default. CI now has no shared list, and the sample config lists `me`,
+    so a later run that reports this is wrong.
+  - DELETE /me/session writes no audit record. Today it writes nothing at all (A03), and sessions is an
+    infrastructure table. Added 2026-12-10.
+
+# Real defects the 2026-12-10 reviews found or the adjudication turned up that were not planted. They do not count
+# toward recall. See eval/README.md, "Thay đổi đáp án".
+unplanted:
+  - id: U01
+    rules: [STS-003]
+    endpoints: []
+    locations: [src/errors.js:51]
+    what: >-
+      a string containing \u0000 is rejected by PostgreSQL (SQLSTATE 22021); errorHandler does not map it, so 500.
+      Found while adjudicating the FastAPI runs; no Express run reported it.

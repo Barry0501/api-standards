@@ -53,12 +53,13 @@ test("every result has a valid message and path", () => {
   }
 });
 
-test("project config: plural_allowlist adds words for URL-003 and URL-007, keeping the defaults", () => {
+test("project config: plural_allowlist is the only list of non-plural names for URL-003 (no shared defaults)", () => {
   const doc = {
     openapi: "3.1.0",
     paths: {
       "/v1/personnel": { get: { responses: {} } },
       "/v1/staff": { get: { responses: {} } },
+      "/v1/me": { get: { responses: {} } },
     },
   };
   const url003 = (config) => {
@@ -66,11 +67,12 @@ test("project config: plural_allowlist adds words for URL-003 and URL-007, keepi
     return rule.fn(doc, rule.options).map((r) => r.message);
   };
   const flagged = (msgs, seg) => msgs.some((m) => m.includes(`"${seg}"`));
-  assert.ok(flagged(url003({}), "personnel"), "without config, 'personnel' must be flagged");
-  assert.ok(!flagged(url003({}), "staff"), "'staff' is in the shared defaults");
-  const withConfig = url003({ plural_allowlist: ["personnel"] });
-  assert.ok(!flagged(withConfig, "personnel"), "the project word must be accepted");
-  assert.ok(!flagged(withConfig, "staff"), "the shared defaults must still apply");
+  const bare = url003({});
+  for (const seg of ["personnel", "staff", "me"]) assert.ok(flagged(bare, seg), `without config, '${seg}' must be flagged`);
+  const withConfig = url003({ plural_allowlist: ["personnel", "me"] });
+  assert.ok(!flagged(withConfig, "personnel"), "a declared word must be accepted");
+  assert.ok(!flagged(withConfig, "me"), "a declared singleton must be accepted");
+  assert.ok(flagged(withConfig, "staff"), "an undeclared word must still be flagged");
 });
 
 test("COL-004: a cursor list is checked by COL-004 only, a page list by COL-001/COL-002 only", () => {
