@@ -15,7 +15,7 @@ on:
       standards_ref:
         description: Version of the conventions (tag); must equal standards_version in the config
         type: string
-        default: v1.3.0
+        default: v1.4.0
       config_path:
         description: Project configuration (specs, paths, tenancy, plural_allowlist, session_cookie_name, base_branch); defaults apply without the file
         type: string
@@ -33,7 +33,7 @@ on:
 
 jobs:
   contract:
-    name: "contract (check.py: GEN-001, GEN-002, Spectral, managed copies, error codes, runtime probes when configured, Group 2 exceptions)"
+    name: "contract (check.py: GEN-001, GEN-002, Spectral, managed copies, error codes, runtime probes when configured, Group 2 waivers)"
     runs-on: ubuntu-latest
     steps:
       # Full history: ERR-003 compares the error catalog with the one on the base branch.

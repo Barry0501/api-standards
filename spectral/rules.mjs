@@ -2,7 +2,7 @@
 // Kept apart from ruleset.mjs because Spectral cannot load an entry ruleset that has named exports
 // next to its default export ("exports is not defined").
 // Rule name = rule code in the standard; rule text: api-standards/docs/rules.md#<code>. Severity by group:
-//   Group 1 → error (CI fail), Group 2 → warn (needs an approved exception), Group 3 → info.
+//   Group 1 → error (CI fail), Group 2 → warn (needs an approved waiver), Group 3 → info.
 import * as f from "./functions/index.mjs";
 
 const G1 = "error";

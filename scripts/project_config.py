@@ -5,7 +5,7 @@ Version 2 holds every input of scripts/check.py: standards_version, specs, paths
 base_branch, required_stages, service commands. Version 1 (tenancy, plural_allowlist) is still read.
 
 The config describes the project (its vocabulary, whether it is multi-tenant). It cannot turn rules
-off or relax them: exceptions still go through api/exceptions.yaml. A missing file means the defaults,
+off or relax them: a Group 2 deviation still needs a waiver in standards/waivers.yaml. A missing file means the defaults,
 so services that have no config keep working unchanged.
 
     # Validate and print the effective config
@@ -47,8 +47,9 @@ V2_DEFAULT_SPECS = [{"name": "api", "path": "api/openapi.yaml"}]
 V2_PATHS = {
     "common_schema": "api/common.yaml",
     "catalog": "errors/catalog.yaml",
-    "exceptions": "api/exceptions.yaml",
     "waivers": "standards/waivers.yaml",
+    # The tier 1 register before v1.4.0: read only so that an entry left in it fails the gate (exit 2).
+    "exceptions": "api/exceptions.yaml",
 }
 V2_SERVICE = {"routes_command": None, "error_codes_command": None, "infra_routes": []}
 # Stage base.runtime (scripts/runtime_check.py): a running, disposable instance of the service.

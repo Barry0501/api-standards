@@ -113,62 +113,64 @@ def f(rule, target="api:paths./v1/orders.get"):
     return engine.finding(rule, "t", rule.lower(), "api", target, "api/openapi.yaml:1:1", "m")
 
 
-def book(tmp_path, kind, entries):
-    p = tmp_path / f"{kind}.yaml"
-    p.write_text(yaml.safe_dump({kind: entries}))
-    return gate.load_book(p, kind, REG, TODAY)
+def book(tmp_path, entries, registry=None):
+    p = tmp_path / "waivers.yaml"
+    p.write_text(yaml.safe_dump({"waivers": entries}))
+    return gate.load_waivers(p, registry or REG, TODAY)
 
 
-EXC = {"id": "EXC-1", "rule": "url-007", "target": "api:paths./v1/orders", "reason": "r", "risk": "r", "plan": "p",
-       "approved_by": "lead", "review_date": "2027-01-01"}
+WVR = {"id": "WVR-1", "rule": "url-007", "target": "api:paths./v1/orders", "reason": "r",
+       "compensating": "manual review of each call", "approved_by": "lead", "created": "2026-12-01",
+       "expires": "2026-12-10"}
 
 
 def test_group1_fails_group3_is_info():
-    v = gate.judge([f("DAT-005"), f("URL-008")], REG, {}, TODAY)
+    v = gate.judge([f("DAT-005"), f("URL-008")], REG, [], TODAY)
     assert [x["status"] for x in v] == ["fail", "info"]
 
 
-def test_group2_needs_matching_exception(tmp_path):
-    entries, problems = book(tmp_path, "exceptions", [EXC])
+def test_group2_needs_matching_waiver(tmp_path):
+    entries, problems = book(tmp_path, [WVR])
     assert problems == []
-    v = gate.judge([f("URL-007"), f("URL-007", "admin:paths./v1/orders.get"), f("HDR-008")], REG,
-                   {"conventions": entries}, TODAY)
+    v = gate.judge([f("URL-007"), f("URL-007", "admin:paths./v1/orders.get"), f("HDR-008")], REG, entries, TODAY)
     assert [x["status"] for x in v] == ["exempted", "fail", "fail"]
 
 
-def test_expired_exception_fails(tmp_path):
-    entries, _ = book(tmp_path, "exceptions", [{**EXC, "review_date": "2026-01-01"}])
-    v = gate.judge([f("URL-007")], REG, {"conventions": entries}, TODAY)
+def test_expired_waiver_fails(tmp_path):
+    entries, _ = book(tmp_path, [{**WVR, "created": "2026-11-01", "expires": "2026-11-10"}])
+    v = gate.judge([f("URL-007")], REG, entries, TODAY)
     assert v[0]["status"] == "fail" and "expired" in v[0]["note"]
 
 
 @pytest.mark.parametrize("entry,msg", [
-    ({**EXC, "rule": "DAT-005"}, "only Group 2"),
-    ({**EXC, "target": "paths./v1/orders"}, "prefix"),
-    ({**EXC, "rule": "ENG-001"}, "policy engine"),
-    ({k: v for k, v in EXC.items() if k != "risk"}, "missing field"),
+    ({**WVR, "rule": "DAT-005"}, "only Group 2"),
+    ({**WVR, "target": "paths./v1/orders"}, "prefix"),
+    ({**WVR, "rule": "ENG-001"}, "never be waived"),
+    ({k: v for k, v in WVR.items() if k != "compensating"}, "missing field"),
+    ({**WVR, "expires": "2026-12-20"}, "at most 14 days"),
+    ({**WVR, "expires": "2026-11-25"}, "before created"),
 ])
-def test_bad_exception_entries_are_config_errors(tmp_path, entry, msg):
-    entries, problems = book(tmp_path, "exceptions", [entry])
+def test_bad_waivers_are_config_errors(tmp_path, entry, msg):
+    entries, problems = book(tmp_path, [entry])
     assert entries == [] and msg in problems[0]
 
 
-def test_framework_group2_uses_waivers_of_at_most_14_days(tmp_path):
-    reg = engine.Registry({**REG.rules, "API-05": engine.Rule("API-05", 2, "framework", "x")}, REG.tool_ids)
-    w = {"id": "W-1", "rule": "API-05", "target": "src:services/orders/", "reason": "r", "compensating": "manual check",
-         "approved_by": "lead", "created": "2026-12-01", "expires": "2026-12-10"}
-    p = tmp_path / "waivers.yaml"
-    p.write_text(yaml.safe_dump({"waivers": [w]}))
-    entries, problems = gate.load_book(p, "waivers", reg, TODAY)
+def test_one_waiver_book_serves_both_tiers(tmp_path):
+    reg = engine.Registry({**REG.rules, "API-16": engine.Rule("API-16", 2, "framework", "x")}, REG.tool_ids)
+    w = {**WVR, "id": "WVR-2", "rule": "API-16", "target": "src:services/orders/"}
+    entries, problems = book(tmp_path, [WVR, w], reg)
     assert problems == []
-    v = gate.judge([f("API-05", "src:services/orders/handler.ts")], reg, {"framework": entries}, TODAY)
-    assert v[0]["status"] == "exempted"
-    # an exception book entry cannot exempt a framework rule
-    v = gate.judge([f("API-05", "src:services/orders/handler.ts")], reg, {"conventions": entries}, TODAY)
-    assert v[0]["status"] == "fail"
-    p.write_text(yaml.safe_dump({"waivers": [{**w, "expires": "2026-12-31"}]}))
-    entries, problems = gate.load_book(p, "waivers", reg, TODAY)
-    assert entries == [] and "at most 14 days" in problems[0]
+    v = gate.judge([f("API-16", "src:services/orders/client.ts"), f("URL-007")], reg, entries, TODAY)
+    assert [x["status"] for x in v] == ["exempted", "exempted"]
+
+
+def test_old_exception_register_is_refused(tmp_path):
+    p = tmp_path / "exceptions.yaml"
+    assert gate.legacy_exceptions(p) == []
+    p.write_text(yaml.safe_dump({"exceptions": []}))
+    assert gate.legacy_exceptions(p) == []
+    p.write_text(yaml.safe_dump({"exceptions": [{"id": "EXC-1"}]}))
+    assert "no longer read" in gate.legacy_exceptions(p)[0]
 
 
 def test_engine_and_unknown_codes_are_engine_errors():
@@ -327,12 +329,19 @@ def test_check_bad_spec_fails_with_codes_and_groups(service):
     assert code == 1, (res, err)
     by_rule = {(x["rule"], x["group"]) for x in res["findings"]}
     assert {("HDR-004", 1), ("HDR-005", 2), ("ERR-002", 1)} <= by_rule
-    # an approved exception lets the Group 2 finding through; Group 1 still fails
-    (service / "api" / "exceptions.yaml").write_text(yaml.safe_dump({"exceptions": [{
-        "id": "EXC-1", "rule": "HDR-005", "target": "api:paths.", "reason": "retries are safe here", "risk": "r", "plan": "p",
-        "approved_by": "lead", "review_date": "2099-01-01"}]}))
+    # an approved waiver lets the Group 2 finding through; Group 1 still fails
+    today = dt.date.today()
+    (service / "standards").mkdir()
+    (service / "standards" / "waivers.yaml").write_text(yaml.safe_dump({"waivers": [{
+        "id": "WVR-1", "rule": "HDR-005", "target": "api:paths.", "reason": "single editor per settings page",
+        "compensating": "audit log records the values before and after", "approved_by": "lead",
+        "created": today.isoformat(), "expires": (today + dt.timedelta(days=14)).isoformat()}]}))
     code, res, _ = check(service)
     assert code == 1 and res["counts"]["2"]["fail"] == 0 and res["counts"]["2"]["exempted"] > 0
+    # an entry left in the old exception register is a configuration error
+    (service / "api" / "exceptions.yaml").write_text(yaml.safe_dump({"exceptions": [{"id": "EXC-1"}]}))
+    code, res, _ = check(service)
+    assert code == 2 and any("no longer read" in p for p in res["problems"])
 
 
 def fake_service(faults=()):
@@ -465,3 +474,17 @@ def test_version_matches_release_tag():
         pytest.skip("not a release: no RELEASE_TAG and no v* tag on HEAD")
     version = (ROOT / "VERSION").read_text().strip()
     assert tags == [version], f"releasing as {tags}, but VERSION says {version}: bump VERSION in the same commit"
+
+
+def test_waiver_template_is_a_valid_book():
+    entries, problems = gate.load_waivers(ROOT / "docs" / "waivers.example.yaml", REG, TODAY)
+    assert problems == [] and len(entries) == 1
+
+
+def test_framework_codes_are_only_the_criteria_tier_1_does_not_own():
+    framework = {c for c, r in REG.rules.items() if r.policy == "framework"}
+    assert all(re.fullmatch(r"API-\d{2}", c) for c in framework)
+    # owned by a tier 1 rule (docs/purpose.md, section 5): one violation must not give two findings with two groups
+    owned_by_tier_1 = {"API-10", "API-13", "API-19", "API-24", "API-25", "API-27", "API-28", "API-29", "API-30", "API-31"}
+    assert framework.isdisjoint(owned_by_tier_1)
+    assert len(framework | owned_by_tier_1) == 32

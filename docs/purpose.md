@@ -47,10 +47,10 @@ Writing the spec by hand first is not a goal. In the ontology approach, the spec
 | Part | Contents |
 |---|---|
 | Conventions | [rules.md](rules.md): 57 rules. [AGENTS.md](../AGENTS.md) is the summary for AI, [CLAUDE.md](../CLAUDE.md) the required workflow when Claude Code writes an API |
-| Rule groups | `rules/registry.yaml`: 40 Group 1 rules (always block, each with a machine check), 12 Group 2 (block unless an approved exception exists), 5 Group 3 (recommendations). The decisions in section 5 are applied |
+| Rule groups | `rules/registry.yaml`: 40 Group 1 rules (always block, each with a machine check), 12 Group 2 (block unless an approved waiver exists), 5 Group 3 (recommendations); plus the framework's 22 criteria that tier 1 does not own (`API-xx`, `policy: framework`). The decisions in section 5 are applied |
 | Who scans a rule | The `Scan:` line in `rules.md`: 27 `CI`, 22 `CI + AI`, 8 `AI` (none of the 8 is Group 1) |
-| Machine check | `scripts/check.py` (the gate) and `scripts/local_check.py` (one command on a developer machine). Checks the **OpenAPI spec**: 44 rules with Spectral rules, plus error codes, migrations, exceptions, managed copies, and an HTML/JSON report with fix hints (`rules/fixes.yaml`). With a running, disposable instance, stage `base.runtime` (`scripts/runtime_check.py`) also gates `RES-006`, `STS-003`, `ERR-004`, `ERR-005` with requests generated from the spec, guarded by a canary (`scripts/runtime_canary.py`) |
-| Gate | `scripts/gate.py`: reads every `findings/<tier>.<stage>.jsonl`, takes the group from `registry.yaml`, applies exceptions (tier 1) and waivers (tier 2). `check.py --emit-only` + `gate.py` are tier 1's part of `make verify` |
+| Machine check | `scripts/check.py` (the gate) and `scripts/local_check.py` (one command on a developer machine). Checks the **OpenAPI spec**: 44 rules with Spectral rules, plus error codes, migrations, waivers, managed copies, and an HTML/JSON report with fix hints (`rules/fixes.yaml`). With a running, disposable instance, stage `base.runtime` (`scripts/runtime_check.py`) also gates `RES-006`, `STS-003`, `ERR-004`, `ERR-005` with requests generated from the spec, guarded by a canary (`scripts/runtime_canary.py`) |
+| Gate | `scripts/gate.py`: reads every `findings/<tier>.<stage>.jsonl`, takes the group from `registry.yaml`, applies one waiver book (`standards/waivers.yaml`) to Group 2 of both tiers. `check.py --emit-only` + `gate.py` are tier 1's part of `make verify` |
 | Use in a service repo | Claude Code plugin with 5 skills (`setup`, `api-workflow`, `check`, `review`, `runtime-report`), a reusable CI workflow (`api-checks.yml`: job `contract` runs `check.py`, job `migrations` runs `check_migrations.py`; every input comes from the config file), templates in `docs/` |
 | Probe and runtime report | `scripts/probe_lib.py` (records requests and responses, checks what every response must have), `examples/probe_example.py` (an example for one service, to be adapted for another), `scripts/runtime_report.py` (builds an HTML page: an overview, then one page per module; English by default, `--lang vi` for Vietnamese), skill `runtime-report`. A view for people, with scenarios written per service; the gate for runtime behaviour is stage `base.runtime` |
 | Samples | `examples/orders.openapi.yaml` (correct), `examples/bad.openapi.yaml` (deliberately wrong, used as the self-test fixture), `schemas/v1/common.yaml`, `errors/catalog.yaml` |
@@ -66,7 +66,7 @@ The repo's own tests: 9 Node tests for the Spectral rules, 167 Python tests pass
 | Check error codes in the spec against the catalog | Call the running API without a configured instance (the runtime stage then says `NOT RUN`) |
 | Check audit columns in migrations | Run the project's tests |
 | Probe a running instance for `RES-006`, `STS-003`, `ERR-004`, `ERR-005` (stage `base.runtime`, 2026-12-11) | Reach code paths its generated requests do not trigger |
-| Check exceptions and managed copies | Compare the code with the spec |
+| Check waivers and managed copies | Compare the code with the spec |
 
 **Evidence (2026-12-08):** a server that accepts an array instead of an object (`[[...],"a1",null]` instead of `{...}`, at the top level and in nested objects) was checked against the correct sample spec. Result `PASS`, exit 0. The same server returning `200` as text where the spec requires `201` JSON still got `PASS`. Since 2026-12-11 the runtime stage catches the first fault (its canary plants it); the second is outside its four rules.
 
@@ -113,7 +113,7 @@ After the split, the framework keeps about 20 criteria on the ontology, security
 
 Not confirmed: API-18 (idempotency for ordinary creates) stays in Group 2.
 
-**Applied on 2026-12-11** (not yet released under a version tag): decision 2 is the new Group 1 rule `URL-001` (the major version is set once, at the end of every server URL or at the start of every path), with a Spectral rule, the correct sample (`servers` ends in `/v1`) and the wrong sample (a path without it). Decision 5 moved `HDR-004` to Group 1 (`SHOULD` → `MUST`). Decisions 1, 3, 4 and 6 needed no change: the repo already said so.
+**Applied on 2026-12-11**, released in `v1.4.0`: decision 2 is the new Group 1 rule `URL-001` (the major version is set once, at the end of every server URL or at the start of every path), with a Spectral rule, the correct sample (`servers` ends in `/v1`) and the wrong sample (a path without it). Decision 5 moved `HDR-004` to Group 1 (`SHOULD` → `MUST`). Decisions 1, 3, 4 and 6 needed no change: the repo already said so.
 
 **Group 1 = machine-checked (2026-12-11).** To meet condition 3 (section 6), the four Group 1 rules a running instance can show (`RES-006`, `STS-003`, `ERR-004`, `ERR-005`) got the runtime stage, and the three that only a reader of the code can judge (`GEN-003`, `REL-001`, `REL-007`) moved to Group 2 (`MUST` → `SHOULD`): a violation now needs an approved exception instead of blocking without a machine to find it.
 
@@ -121,8 +121,8 @@ Not confirmed: API-18 (idempotency for ordinary creates) stays in Group 2.
 
 | # | Condition | State |
 |---|---|---|
-| 1 | Each rule belongs to one tier only (owner table in section 5) | Tier 1 side applied (`URL-001`, group of `HDR-004`); `registry.yaml` has no API-xx codes yet |
-| 2 | One exemption book for Group 2. Tier 1 exceptions now have only a `review_date` (the template says 2027-06-01), while tier 2 waivers last at most 14 days and need a compensating control. Proposal: Group 2 in both tiers uses waivers | Not decided |
+| 1 | Each rule belongs to one tier only (owner table in section 5) | Done 2026-12-11. `registry.yaml` holds the 22 framework criteria tier 1 does not own, as `policy: framework`. API-10, 13, 19, 24, 25, 27, 28, 29, 30 and 31 are left out: a tier 1 rule owns each, and a tier 2 tool that finds one writes the tier 1 code (Schemathesis: a 500 is `STS-003`, a leak is `ERR-004`). API-06, 11, 14 and 15 are narrowed to the part tier 1 does not cover (allowlist and response validation; oasdiff; `maxLength`, `maxItems` and body size; rate limiting). `test_engine.py` keeps the two sets apart |
+| 2 | One exemption book for Group 2 | Decided and done 2026-12-11: Group 2 of both tiers uses one waiver book, `standards/waivers.yaml` (`paths.waivers`), each waiver at most 14 days with a compensating control (`gate.py`, template `docs/waivers.example.yaml`). The old tier 1 register `api/exceptions.yaml` is no longer read: an entry left in it fails the gate (exit 2) with a message to move it. Not yet machine-checked from the framework's waiver rules: one renewal at most, owner ≠ approver, a ticket, the list of accepted compensating controls per criterion, 2 open waivers per module, Group 2 treated as Group 1 for `critical` or sensitive actions |
 | 3 | Group 1 must have a machine check (framework principle 3) | Done 2026-12-11: `RES-006`, `STS-003`, `ERR-004`, `ERR-005` are gated by stage `base.runtime`; `GEN-003`, `REL-001`, `REL-007` moved to Group 2. The runtime stage runs only where a service has `runtime` in its config (or `--runtime-url`); add `base.runtime` to `required_stages` to make the condition hold in CI |
 
 ## 7. AI review in three steps
@@ -150,7 +150,7 @@ Four verdicts per cell:
 | Not applicable | The rule has nothing to do with this endpoint |
 | Cannot be determined | The code is not enough to decide (missing information never counts as a pass) |
 
-Overall verdict: **Fail** if any violation remains; **Unclear** if no violation remains but some cell cannot be determined; **Pass** when neither remains. Every group counts (Group 3 included), unless an approved exception exists.
+Overall verdict: **Fail** if any violation remains; **Unclear** if no violation remains but some cell cannot be determined; **Pass** when neither remains. Every group counts (Group 3 included), unless an approved waiver exists.
 
 ### Example
 
@@ -185,7 +185,7 @@ Report: `FAIL`; each violation with its fix (for example change it to `DELETE /o
 
 - **The grader is not the writer:** use a new agent that has not seen the code being written.
 - **No evidence, no verdict**, neither pass nor violation.
-- **No lowering of the bar:** an AI does not change the conventions or add exceptions to get through.
+- **No lowering of the bar:** an AI does not change the conventions or add waivers to get through.
 
 After a fix: run all three steps again on what changed. When a shared part changes, grade every endpoint that uses it again.
 
@@ -193,10 +193,10 @@ After a fix: run all three steps again on what changed. When a shared part chang
 
 | # | Problem | Certainty |
 |---|---|---|
-| 1 | **Fixed (2026-12-11): the decisions in section 5 were not in the repo.** `URL-001` added; `HDR-004` is Group 1 (`REL-007` went back to Group 2, section 5). Not yet released under a version tag, so services pinned to `v1.3.0` still get the old rules | Tests and the self-check pass |
+| 1 | **Fixed (2026-12-11): the decisions in section 5 were not in the repo.** `URL-001` added; `HDR-004` is Group 1 (`REL-007` went back to Group 2, section 5). Released in `v1.4.0`; services pinned to `v1.3.0` get the new rules when they move to it | Tests and the self-check pass |
 | 2 | **Partly fixed (2026-12-11): the workflow was "write the spec by hand first".** `CLAUDE.md`, `AGENTS.md`, the `api-workflow` skill, the plugin description and `scripts/init.py` now give two paths (edit the ontology → generator → check → independent review; or, for an API not generated from it, spec first → code → check → independent review). Still written around a hand-made spec: `scripts/check.py` and 12 rules (`GEN-001`, `GEN-002`, `MTH-001`, `STS-002`, `DAT-003`, `DAT-008`, `COL-001`, `COL-003`, `HDR-002`, `HDR-003`, `HDR-004`, `HDR-006`); they still hold for a generated spec, so they were left as they are. The generated path has not been tried: there is no generator yet | Cross-checked |
 | 3 | **Fixed (2026-12-11): the body-shape rule (`RES-006`) was checked only by AI review.** Stage `base.runtime` sends an array of an object's values (and the other container swaps) for every JSON body and requires `400 INVALID_REQUEST`. Not tried on a real service yet: tested against the fake service of `scripts/runtime_canary.py` | Tests pass |
-| 4 | **Fixed (2026-12-09): CI graded differently from a developer machine.** The workflow runs `check.py` itself with the config file; `check_exceptions.py` was removed; `test_plugin.py` keeps the workflow and the templates in step. The workflow has not run on GitHub yet | Checked on a machine |
+| 4 | **Fixed (2026-12-09): CI graded differently from a developer machine.** The workflow runs `check.py` itself with the config file; `check_exceptions.py` was removed; `test_plugin.py` keeps the workflow and the templates in step. `self-test.yml` runs on GitHub on every PR; the reusable `api-checks.yml` has not run on GitHub yet, as no service calls it | Checked on a machine |
 
 ## 9. Unknowns and next steps
 
@@ -206,9 +206,9 @@ After a fix: run all three steps again on what changed. When a shared part chang
 
 Proposed order:
 
-1. ~~**Put the decisions of section 5 into the repo.**~~ Done 2026-12-11 (section 5). Release it as a new version so services can move to it.
-2. **Decide the exemption book** (condition 2, section 6).
-3. **Add tier 2's API-xx codes to `registry.yaml`** with `policy: framework`, only the criteria that do not overlap tier 1.
+1. ~~**Put the decisions of section 5 into the repo.**~~ Done 2026-12-11 (section 5), released as `v1.4.0`.
+2. ~~**Decide the exemption book**~~ Done 2026-12-11: one waiver book for both tiers (condition 2, section 6). Next, with the framework's owner: machine checks for the waiver rules the gate does not check yet.
+3. ~~**Add tier 2's API-xx codes to `registry.yaml`**~~ Done 2026-12-11: 22 criteria (condition 1, section 6). The framework document must be updated by its owner to match: API-10 and API-24 report as `ERR-004` and `STS-003`, and the waiver format is the one in `docs/waivers.example.yaml`.
 4. ~~**Replace the "write the spec by hand first" workflow.**~~ Done 2026-12-11 for the guidance and the skills (problem 2, section 8); to try on the first generated module.
 5. ~~**Machine checks for the Group 1 rules that only AI checked.**~~ Done 2026-12-11 (condition 3, section 6). Next: run the runtime stage on a real service, with `runtime.start_command` in its CI, and compare with the 2026-12-09 probe of the same backend.
 6. **Run tier 1 on the specs the generator produces** for the golden path module; each violation is a generator bug.

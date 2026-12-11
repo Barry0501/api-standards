@@ -2,7 +2,7 @@
 
 REST API conventions, and the tools that check them, so that **every API follows the conventions**, whether an ontology generator, an AI or a person wrote it.
 
-Version: see [VERSION](VERSION) (currently `v1.3.0`). Design notes, the current state and the next steps are in [docs/purpose.md](docs/purpose.md); this README is the user guide.
+Version: see [VERSION](VERSION) (currently `v1.4.0`). Design notes, the current state and the next steps are in [docs/purpose.md](docs/purpose.md); this README is the user guide.
 
 ![Runtime report, overview: totals, a summary, and a table of modules](docs/images/runtime-report-overview.png)
 
@@ -15,7 +15,7 @@ Version: see [VERSION](VERSION) (currently `v1.3.0`). Design notes, the current 
 | **What it is** | 57 rules in [docs/rules.md](docs/rules.md), a machine check that is the same locally and in CI (the spec, and optionally a running instance), a runtime probe for people, and a Claude Code plugin that makes an AI follow all of it |
 | **What a pass means** | The **OpenAPI spec** follows the 44 rules the machine can check and, when the runtime stage ran, a running instance passed `RES-006`, `STS-003`, `ERR-004` and `ERR-005`. It does **not** mean the API is compliant: the check does not read handler code. See [What is checked, and what is not](#what-is-checked-and-what-is-not) |
 | **Where it fits** | Tier 1 of the ontology framework: what an API looks like on the wire. Tier 2 (the framework) covers what the API does. See [Place in the ontology framework](#place-in-the-ontology-framework) |
-| **Status** | Direction changed on 2026-12-11; the rule decisions, the two-path workflow and the runtime gate are applied; every Group 1 rule now has a machine check. The generator and the tier 2 checks do not exist yet. See [Status and next steps](#status-and-next-steps) |
+| **Status** | Direction changed on 2026-12-11; the rule decisions, the two-path workflow, the runtime gate, one waiver book for both tiers and the framework's criteria in the registry are applied (`v1.4.0`); every Group 1 rule now has a machine check. The generator and the tier 2 checks do not exist yet. See [Status and next steps](#status-and-next-steps) |
 
 Contents: [Quick start](#quick-start) · [What is checked, and what is not](#what-is-checked-and-what-is-not) · [Reports](#reports) · [Place in the ontology framework](#place-in-the-ontology-framework) · [Status and next steps](#status-and-next-steps) · [Reference](#reference)
 
@@ -63,7 +63,7 @@ Without the plugin, run everything from a clone of this repo, as in the steps be
 | Part | What it is | What it is good for |
 |---|---|---|
 | **Rules** | [docs/rules.md](docs/rules.md): 57 rules in 10 chapters, each with `Scan: CI`, `AI` or `CI + AI`. [AGENTS.md](AGENTS.md) is the short summary for agents, [CLAUDE.md](CLAUDE.md) the required workflow for Claude Code | Telling an AI how to write the API correctly from the start |
-| **Machine check** | `scripts/check.py` (the gate) and `scripts/local_check.py` (one command on a developer machine): 44 rules checked on the OpenAPI spec with Spectral, plus error codes, migrations, exceptions and managed copies; and, with a running instance, the [runtime stage](#runtime-stage) | A repeatable pass/fail, the same locally and in CI |
+| **Machine check** | `scripts/check.py` (the gate) and `scripts/local_check.py` (one command on a developer machine): 44 rules checked on the OpenAPI spec with Spectral, plus error codes, migrations, waivers and managed copies; and, with a running instance, the [runtime stage](#runtime-stage) | A repeatable pass/fail, the same locally and in CI |
 | **Runtime probe** | `scripts/probe_lib.py` with scenarios written for one service, and the runtime report | Seeing what the running API really returns, module by module. A view for people; the gate is the runtime stage |
 | **Independent review** | Skill `review`: an agent that did not write the code reads it and grades it against `rules.md` in three steps: the 30 rules marked `AI` or `CI + AI`, plus "Rules without a code" | What no machine here can see: handlers, transactions, audit, authorization. Under the framework it is the independent review step, and the way to grade code not generated from the ontology |
 
@@ -73,8 +73,8 @@ Set in [rules/registry.yaml](rules/registry.yaml), the only place a group is def
 
 | Group | Meaning | Rules |
 |---|---|---|
-| 1 | Invariants: always blocking, no exception. Each has a machine check | 40 |
-| 2 | Blocking unless an approved exception is recorded ([Exceptions](#exceptions-group-2)) | 12 |
+| 1 | Invariants: always blocking, never waived. Each has a machine check | 40 |
+| 2 | Blocking unless an approved waiver is recorded ([Waivers](#waivers-group-2)) | 12 |
 | 3 | Recommendations: printed, never blocking | 5 |
 
 Chapters: `GEN` general, `URL` URLs, `MTH` methods, `STS` status codes, `RES` request and response structure, `DAT` data formats, `ERR` errors, `COL` pagination, filtering and sorting, `HDR` headers and session, `REL` reliability (transactions, audit, soft delete, jobs, timeouts). The registry also holds two engine codes: `ENG-001` (a check tool failed, fail-closed) and `ENG-003` (a managed copy drifted).
@@ -159,7 +159,9 @@ Every Group 1 rule now has a machine check: `RES-006`, `STS-003`, `ERR-004` and 
 
 The workflow (`CLAUDE.md`, `AGENTS.md`, the `api-workflow` skill, `init.py`) now has two paths: change the ontology and run the generator, or, for an API not generated from it, write the spec first. Both end with the check and the independent review (skill `review`).
 
-Open items: one exemption book for Group 2 in both tiers, running the runtime stage on a real service in CI, and running tier 1 on specs from the real generator, which does not exist yet. Details and order: [docs/purpose.md](docs/purpose.md), sections 5 to 9.
+Also on 2026-12-11, released as `v1.4.0`: Group 2 of both tiers uses one waiver book (`standards/waivers.yaml`, at most 14 days, with a compensating control), and `rules/registry.yaml` holds the framework's 22 criteria that no tier 1 rule owns (`policy: framework`).
+
+Open items: running the runtime stage on a real service in CI, and running tier 1 on specs from the real generator, which does not exist yet. Details and order: [docs/purpose.md](docs/purpose.md), sections 5 to 9.
 
 ## Reference
 
@@ -172,7 +174,7 @@ All scripts need python3. The checks also need node, npm and git. Tools are pinn
 | `scripts/check.py` | The gate. Runs stages, writes `findings/<stage>.jsonl`, prints the verdict. `--spec [NAME=]PATH` (repeatable) and `--stage spec\|copies\|catalog\|runtime` for a quick, partial check; `--runtime-url` to probe a running instance; `--format json` for agents and CI; `--emit-only` to write findings without a verdict |
 | `scripts/local_check.py` | What a developer runs: `check.py` + error codes + migrations, then writes the report. `--spec` for one file, `--runtime-url` for the runtime stage, `--report-dir`, `--no-report` |
 | `scripts/runtime_check.py`, `scripts/runtime_canary.py` | The [runtime stage](#runtime-stage), and its fake service (canary, tests, demo) |
-| `scripts/gate.py` | The verdict over every `findings/*.jsonl`: Group 1 fails, Group 2 fails unless an approved, unexpired exception matches, Group 3 is printed. Run by `check.py`; can be run alone after `check.py --emit-only` |
+| `scripts/gate.py` | The verdict over every `findings/*.jsonl`: Group 1 fails, Group 2 fails unless an approved, unexpired waiver matches, Group 3 is printed. Run by `check.py`; can be run alone after `check.py --emit-only` |
 | `scripts/init.py` | One-command setup of a service repo (see [Quick start](#quick-start)) |
 | `scripts/sync_copies.py` | `--write` creates or updates the [managed copies](#managed-copies), `--check` fails if one drifted from the version in use |
 | `scripts/check_error_codes.py`, `scripts/check_migrations.py` | ERR-002 / ERR-003 (error codes against the catalog) and REL-002 (audit columns in SQL migrations) |
@@ -203,8 +205,8 @@ A tool failure becomes a finding `ENG-001` and fails the run: there is no `|| tr
 |---|---|
 | `version` | `2` (version 1, with only `tenancy`, `plural_allowlist` and `session_cookie_name`, is still read) |
 | `standards_version`, `standards_repo` | The api-standards tag the service uses (must equal this checkout's `VERSION`, else exit 2) and its `owner/name` |
-| `specs` | One or more `{name, path}`; the name prefixes targets in the exception register. Default `api` = `api/openapi.yaml` |
-| `paths` | `common_schema` (`api/common.yaml`), `catalog` (`errors/catalog.yaml`), `exceptions` (`api/exceptions.yaml`), `waivers` (framework tier only) |
+| `specs` | One or more `{name, path}`; the name prefixes targets in the waiver book. Default `api` = `api/openapi.yaml` |
+| `paths` | `common_schema` (`api/common.yaml`), `catalog` (`errors/catalog.yaml`), `waivers` (`standards/waivers.yaml`, the Group 2 waiver book of both tiers), `exceptions` (`api/exceptions.yaml`, the register before `v1.4.0`: an entry left there fails the gate) |
 | `base_branch` | Branch for the released-error-codes comparison (default `main`) |
 | `required_stages` | Extra stages the gate must see findings for |
 | `tenancy` | `multi` (default: `tenant_id` required on every business table) or `single` |
@@ -213,9 +215,11 @@ A tool failure becomes a finding `ENG-001` and fails the run: there is no `|| tr
 | `service` | Optional `error_codes_command` (prints `[{"code", "location"}]`), `routes_command`, `infra_routes` |
 | `runtime` | Optional, for the [runtime stage](#runtime-stage): `base_url`, `start_command`, `start_timeout_seconds`, `cookie_env`, `path_params`, `origin`, `allow_non_local`, `timeout_seconds` |
 
-### Exceptions (Group 2)
+### Waivers (Group 2)
 
-A Group 2 finding passes only with an entry in `api/exceptions.yaml` (template: [docs/exceptions.example.yaml](docs/exceptions.example.yaml)) with `id`, `rule`, `target`, `reason`, `risk`, `plan`, `approved_by` and `review_date`. The `target` is `<spec name>:<path in the spec>` (for example `api:paths./tenant-settings.put`), matched as a prefix on whole segments. An entry past its `review_date` fails again. Group 1 has no exceptions. CODEOWNERS makes a backend lead approve every change to the register. **An AI does not add exceptions: it asks the user.**
+A Group 2 finding passes only with a waiver in `standards/waivers.yaml` (template: [docs/waivers.example.yaml](docs/waivers.example.yaml)) with `id`, `rule`, `target`, `reason`, `compensating`, `approved_by`, `created` and `expires`. One book serves both tiers: the conventions rules here and the framework's Group 2 criteria (`API-xx`). A waiver lasts at most 14 days and names a compensating control; past `expires` the finding fails again. The `target` is `<spec name>:<path in the spec>` (for example `api:paths./v1/tenant-settings.put`), `src:<file>` or an action id, matched as a prefix on whole segments. Group 1 and `ENG-*` codes are never waived. CODEOWNERS makes a backend lead approve every change to the book. **An AI does not add waivers: it asks the user.**
+
+Up to `v1.3.0`, tier 1 used a separate register, `api/exceptions.yaml`, with a `review_date` and no time limit. It is no longer read: an entry left there fails the gate (exit 2) until it is moved to the waiver book.
 
 ### Managed copies
 
@@ -241,7 +245,7 @@ The workflow has two jobs and runs the same commands as a developer machine, so 
 
 | Job | Runs | Covers |
 |---|---|---|
-| `contract` | `scripts/check.py --config <config_path>` | GEN-001, GEN-002, Spectral rules, managed copies, error codes (ERR-002, ERR-003 against the base branch), Group 2 exceptions; with `runtime` in the config, the runtime stage (the optional secret `runtime_session_cookie` becomes `API_STANDARDS_SESSION_COOKIE`) |
+| `contract` | `scripts/check.py --config <config_path>` | GEN-001, GEN-002, Spectral rules, managed copies, error codes (ERR-002, ERR-003 against the base branch), Group 2 waivers; with `runtime` in the config, the runtime stage (the optional secret `runtime_session_cookie` becomes `API_STANDARDS_SESSION_COOKIE`) |
 | `migrations` | `scripts/check_migrations.py` | REL-002 |
 
 Its inputs are `standards_repo`, `standards_ref` (must equal `standards_version` in the config), `config_path` and `migrations_dir`. The specs, paths and base branch come from `api-standards.config.yaml`, not from the workflow. Exit 1 (violations) and exit 2 (the check could not run) both fail the job.
@@ -262,7 +266,7 @@ CI blocks merges only when the jobs are set as **required checks** in branch pro
 | `CLAUDE.md`, `AGENTS.md` | Required workflow for Claude Code, and the summary of the conventions for AI agents and developers |
 | `docs/rules.md` | Rule text, the authoritative version. When `AGENTS.md` and `rules.md` differ, `rules.md` is right |
 | `docs/purpose.md` | The one design document: purpose, role, decisions, known problems, next steps |
-| `docs/*.example*`, `docs/pull_request_template.md`, `docs/CODEOWNERS.example` | Templates for a service repo: config, exception register, error catalog, CI file, PR checklist, CODEOWNERS |
+| `docs/*.example*`, `docs/pull_request_template.md`, `docs/CODEOWNERS.example` | Templates for a service repo: config, waiver book, error catalog, CI file, PR checklist, CODEOWNERS |
 | `docs/images/` | Screenshots used in this README |
 | `rules/registry.yaml` | Group, policy and Spectral result ids of each rule |
 | `rules/fixes.yaml` | How to fix each rule, shown next to a violation in the report |

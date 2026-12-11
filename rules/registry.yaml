@@ -1,9 +1,10 @@
 # Rule registry: rule code → group + exemption policy. The gate decides only from this file (design P2, P8).
 # - group: 1 fails always; 2 fails unless exempted; 3 is printed (conventions) or ratcheted (framework).
 # - policy: which rule book the code belongs to, and so which exemption book applies:
-#     conventions → docs/rules.md, Group 2 exemptions in api/exceptions.yaml
-#     framework   → the framework repo's rules (API-xx codes), Group 2 waivers in standards/waivers.yaml
-#     engine      → failures of the checking kit itself; never exempted
+#     conventions → tier 1, docs/rules.md
+#     framework   → tier 2, the framework document's criteria (API-xx codes)
+#     engine      → failures of the checking kit itself; never waived
+#   Group 2 of conventions and framework share one waiver book, standards/waivers.yaml (at most 14 days each).
 # - Every conventions code must have a heading in docs/rules.md, and every heading a code here (scripts/test_engine.py).
 # - docs/rules.md carries no groups: this file is the only place a group is set.
 version: 1
@@ -66,6 +67,33 @@ rules:
   REL-006: { group: 2, policy: conventions, title: "Long-running tasks use 202 + job" }
   REL-007: { group: 2, policy: conventions, title: "Timeouts on every outbound call" }
 
+  # Tier 2: the framework document's criteria (API-01 to API-32), only what tier 1 does not own (docs/purpose.md,
+  # section 5). Group as the framework sets it; a narrowed title says which part is tier 2's. Left out, because a
+  # tier 1 rule owns them: API-10 (ERR-004), API-13 (HDR-004), API-19 (HDR-005), API-24 (STS-003), API-25 (STS-002,
+  # HDR-007), API-27 (ERR-001), API-28 (URL-001), API-29 (REL-006), API-30 (COL-001, COL-004), API-31 (HDR-006).
+  # A tier 2 tool that finds one of those writes the tier 1 code (e.g. Schemathesis: a 500 is STS-003).
+  API-01: { group: 1, policy: framework, title: "Every operation has x-ontology-id; no route outside the ontology's exposure" }
+  API-02: { group: 1, policy: framework, title: "Every operation has security and x-permission" }
+  API-03: { group: 1, policy: framework, title: "Tenant and subject come only from the session; RequestContext is built once and immutable" }
+  API-04: { group: 1, policy: framework, title: "Authorization through the policy engine in the use case; MCP calls the same use case" }
+  API-05: { group: 1, policy: framework, title: "Object-level authorization (BOLA) and tenant isolation" }
+  API-06: { group: 1, policy: framework, title: "DTOs in and out follow a field allowlist; responses are validated before sending (entities: GEN-003)" }
+  API-07: { group: 1, policy: framework, title: "A response holds only the personal data its purpose allows" }
+  API-08: { group: 1, policy: framework, title: "No personal data in the URL or query; no personal data or secrets in logs" }
+  API-09: { group: 1, policy: framework, title: "Reading or writing sensitive data emits an audit event" }
+  API-11: { group: 1, policy: framework, title: "No unapproved breaking change in the spec (oasdiff; error codes: ERR-003)" }
+  API-12: { group: 1, policy: framework, title: "Authorization, tenant and G3 tests exist and pass" }
+  API-14: { group: 1, policy: framework, title: "maxLength, maxItems and a request body size limit (pagination: COL-001)" }
+  API-15: { group: 1, policy: framework, title: "Rate limit per tenant and subject (timeouts: REL-007)" }
+  API-16: { group: 2, policy: framework, title: "Third-party responses are validated; outbound hosts are allowlisted" }
+  API-17: { group: 2, policy: framework, title: "Controllers hold no business logic" }
+  API-18: { group: 2, policy: framework, title: "Idempotency-Key for ordinary creates (critical writes: HDR-004)" }
+  API-20: { group: 2, policy: framework, title: "Events are published through an outbox" }
+  API-21: { group: 2, policy: framework, title: "Export and erasure endpoints for the data subject" }
+  API-22: { group: 2, policy: framework, title: "No N+1 queries; main-path queries use an index" }
+  API-23: { group: 2, policy: framework, title: "k6 thresholds from each action's NFR are met" }
+  API-26: { group: 3, policy: framework, title: "SDKs for web and mobile are generated" }
+  API-32: { group: 3, policy: framework, title: "OTel spans carry ontology.action_id" }
   # Engine codes: the checking kit itself. Group 1, never exempted.
   ENG-001: { group: 1, policy: engine, title: "A check tool failed, or its output was missing, unreadable or unknown" }
   # ENG-002 is reserved (not used yet).

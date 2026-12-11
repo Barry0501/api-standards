@@ -105,7 +105,7 @@ fixes:
       Request bodies must be `application/json` (uploads: `multipart/form-data`), and the checker also flags
       `application/merge-patch+json`, even though MTH-004 recommends JSON Merge Patch semantics for PATCH. Declare
       `application/json` and keep the Merge Patch behaviour, or ask for the conventions to change. This is Group 1:
-      an exception cannot let it through.
+      a waiver cannot let it through.
   HDR-003:
     how: >-
       Declare the session as a cookie scheme named `__Host-<session_cookie_name>` (`type: apiKey`, `in: cookie`;
@@ -124,11 +124,11 @@ fixes:
     how: >-
       Declare the shared `Idempotency-Key` header parameter on every operation marked `x-critical-write: true`
       (`$ref: "./common.yaml#/components/parameters/IdempotencyKey"`), and handle it in the shared middleware. This is
-      Group 1: no exception can waive it.
+      Group 1: no waiver can let it through.
   HDR-005:
     how: >-
       For a resource with a `version` field: return `ETag` on `GET` and after writes, and require `If-Match` on `PATCH`,
-      `PUT` and `DELETE`. This is Group 2: otherwise an approved exception is needed.
+      `PUT` and `DELETE`. This is Group 2: otherwise an approved waiver is needed.
   HDR-007:
     how: Add a `Location` header to `201` responses and `Retry-After` (seconds) to `429` and `503`.
   HDR-008:
@@ -188,7 +188,7 @@ fixes:
     how: >-
       A segment that names a collection must be a plural noun (`/orders`). For an uncountable or singleton name that
       really is the resource (`me`, `settings`) add it to `plural_allowlist` in `api-standards.config.yaml`. Endpoints
-      that are not resources (`/health`, `/auth/login`) are a decision for the team: this is Group 1, so no exception is
+      that are not resources (`/health`, `/auth/login`) are a decision for the team: this is Group 1, so no waiver is
       possible; either reshape the path (for example `/sessions`) or add the word to the allowlist on purpose.
   URL-004:
     how: Remove the CRUD verb from the path. The method is the verb (`POST /orders`, not `/create-order`).

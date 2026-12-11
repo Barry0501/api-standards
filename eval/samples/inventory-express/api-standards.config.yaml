@@ -1,5 +1,5 @@
 version: 2
-standards_version: v1.3.0
+standards_version: v1.4.0
 standards_repo: my-org/api-standards
 base_branch: main
 tenancy: multi

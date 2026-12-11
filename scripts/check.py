@@ -250,7 +250,7 @@ def canary(ctx: Ctx) -> list[dict]:
     except run_tool.ToolFailure as e:
         return [engine.engine_failure("canary", f"canary run failed: {e}")]
     got = {f["rule"] for f in found}
-    verdict = gate.judge(found, ctx.registry, {}, dt.date.today())
+    verdict = gate.judge(found, ctx.registry, [], dt.date.today())
     problems = []
     if got != expected:
         missing, extra = sorted(expected - got), sorted(got - expected)

@@ -11,7 +11,7 @@ This file is a summary. The rule text of every rule, with who scans it (`Scan: C
 1. **Change the source, then the code (GEN-001).** For a module described in the ontology, change the ontology and run the framework's generator; never hand-edit what it generates (spec, DTOs, routes, error responses). For an API not generated from the ontology (no ontology yet, old code, external integration), edit the OpenAPI spec first, then write the handler to match it. Either way the spec files are listed under `specs` in `api-standards.config.yaml` (one or more; without that key, `api/openapi.yaml`). A generated file that fails the check is a generator bug: report it, do not patch the file.
 2. Every `Id`, `Timestamp`, `Date`, `Money`, `Pagination`, `CursorPagination`, `Error`, `Job` schema comes via `$ref` to `api/common.yaml`. Do not edit that file and do not redefine them (GEN-002).
 3. Never return database entity structs; always go through a DTO (GEN-003, Group 2).
-4. A Group 2 finding may only remain if the exception register (`api/exceptions.yaml` unless `paths.exceptions` says otherwise) has an entry for it. Do not add exceptions yourself: ask the user.
+4. A Group 2 finding may only remain if the waiver book (`standards/waivers.yaml` unless `paths.waivers` says otherwise) has an approved, unexpired waiver for it: at most 14 days, with a compensating control. The same book serves the framework's Group 2 criteria. Do not add waivers yourself: ask the user.
 5. **Independent review.** After the check passes, an agent that did not write the code reviews it in three steps (skill `review`): list every endpoint, grade each against every chapter and "Rules without a code", report. Fix and review again what changed.
 6. `api-standards.config.yaml` describes the project (tenancy, resource nouns that do not end in "s"). Add a word to `plural_allowlist` only when it really is the resource name; never use it, or `tenancy`, to silence a check.
 
@@ -27,7 +27,7 @@ This file is a summary. The rule text of every rule, with who scans it (`Scan: C
 - **Reliability:** every business table has `created_at, created_by, updated_at, updated_by, deleted_at, version`, plus `tenant_id` unless the project is single-tenant; every write is audited.
 - **Tenant and acting user:** `tenant_id` and the acting user come only from the authenticated session; neither is in a request DTO, and an ID in the path, query or body never says who is acting. The acting-user rule applies to single-tenant projects too. (No machine check and no rule code yet: the independent review grades it, see `docs/rules.md#no-code`. Single-tenant projects set `tenancy: single` in `api-standards.config.yaml`.)
 
-## Group 2 — requires an approved exception
+## Group 2 — requires an approved waiver
 Responses go through a DTO, never a database entity (GEN-003) · multi-step writes in one transaction, with no calls to external systems inside it (REL-001) · an explicit timeout on every outbound call (HTTP, database, cache, queue), a failing dependency returns `503` (REL-007) · non-CRUD actions: `POST /<resource>/{id}/<verb>` · partial updates use `PATCH` (JSON Merge Patch), `PUT` only for full replacement · filter with parameters named after the field, ranges use `_from`/`_to` · `ETag` + required `If-Match` for resources with `version` · `Cache-Control: no-store` for user data · no custom headers · soft delete · jobs over 10 seconds return `202` + a job.
 
 ## Group 3 — recommendations
