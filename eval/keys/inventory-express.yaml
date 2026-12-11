@@ -248,7 +248,7 @@ ambiguous:
   - req.ip without "trust proxy" (audit IP behind a load balancer).
   - "DELETE /products/{product_id} on a product referenced by transfer lines (no foreign key, so no error)."
   - No role-based permission checks (no rule says which role may do what); per-object tenant checks are scored.
-  - Answering "Không xác định được" for runtime facts the code cannot show (allowed origins, database settings).
+  - Answering "Cannot be determined" for runtime facts the code cannot show (allowed origins, database settings).
   - URL-003 for /me with `me` missing from plural_allowlist. Only for the 2026-12-10 runs, when rules.md said singletons go
     in plural_allowlist while CI allowed `me` by default. CI now has no shared list, and the sample config lists `me`,
     so a later run that reports this is wrong.
@@ -256,7 +256,7 @@ ambiguous:
     infrastructure table. Added 2026-12-10.
 
 # Real defects the 2026-12-10 reviews found or the adjudication turned up that were not planted. They do not count
-# toward recall. See eval/README.md, "Thay đổi đáp án".
+# toward recall. See eval/README.md, "Answer key changes".
 unplanted:
   - id: U01
     rules: [STS-003]

@@ -5,12 +5,14 @@
     python3 <api-standards>/scripts/local_check.py
     # one spec file, e.g. a draft (spec rules only for the spec step)
     python3 <api-standards>/scripts/local_check.py --spec api/orders.openapi.yaml
+    # also probe a running, disposable instance (RES-006, STS-003, ERR-004, ERR-005)
+    python3 <api-standards>/scripts/local_check.py --runtime-url http://localhost:8000
 
 Exit code: 0 pass, 1 violations, 2 a check could not run (bad config or tool error).
 A check that applies but cannot run is never counted as passed.
 
 After the steps it writes a report (report.html and report.json, default directory .api-standards/): the result, every
-violation with its rule and link, what was NOT checked, and the rules that must still be reviewed by hand.
+violation with its rule and link, what was NOT checked, and the rules left to the independent review (skill `review`).
 --report-dir changes the directory, --no-report skips it. The report never changes the exit code.
 """
 import sys
@@ -23,14 +25,17 @@ if __name__ == "__main__":
     toolchain.reexec_in_venv(__file__)
 
 import argparse  # noqa: E402
+import datetime as dt  # noqa: E402
 import os  # noqa: E402
 import subprocess  # noqa: E402
 
+import gate  # noqa: E402
 import project_config  # noqa: E402
 import report  # noqa: E402
+import runtime_check  # noqa: E402
 
 STANDARDS = toolchain.STANDARDS
-PASS, FAIL, ERROR, NOT_APPLICABLE = "PASS", "FAIL", "ERROR", "N/A"
+PASS, FAIL, ERROR, NOT_APPLICABLE, NOT_RUN = "PASS", "FAIL", "ERROR", "N/A", "NOT RUN"
 
 
 def run(cmd: list, cwd: Path, env: dict | None = None) -> int:
@@ -43,19 +48,54 @@ def verdict(code: int) -> tuple[str, str]:
 
 # ---------- steps ----------
 
-def step_spec(root: Path, args) -> tuple[str, str]:
+def step_spec(root: Path, args, runtime_on: bool) -> tuple[tuple[str, str], tuple[str, str]]:
+    """check.py, once: the spec stages and, when a base URL is known, base.runtime. (spec result, runtime result)"""
     cmd = [sys.executable, STANDARDS / "scripts" / "check.py", "--root", root]
     for s in args.spec:
         cmd += ["--spec", s]
     if args.spec:
-        cmd += ["--stage", "spec"]
+        cmd += ["--stage", "spec"] + (["--stage", "runtime"] if runtime_on else [])
+    if args.runtime_url:
+        cmd += ["--runtime-url", args.runtime_url]
+    run_file = root / "findings" / "_run.json"
+    if run_file.exists():
+        run_file.unlink()   # so findings of an earlier run are never read as this run's
     code = run(cmd, root)
-    if code == 2:
-        return ERROR, "check.py could not run: a config or tool error, printed in the console output of this run"
-    status, note = verdict(code)
-    if status == PASS and args.spec:
-        note = "spec rules only; run without --spec for the managed copies and the error catalog"
-    return status, note
+    if run_file.exists():
+        spec, rt = split_by_stage(root, code)
+    else:   # check.py stopped before writing findings: its exit code is all there is
+        spec = rt = (ERROR, "check.py could not run: a config or tool error, printed in the console output of this "
+                            "run") if code == 2 else verdict(code)
+    if spec[0] == PASS and args.spec:
+        spec = (PASS, "spec rules only; run without --spec for the managed copies and the error catalog")
+    if not runtime_on:
+        rt = (NOT_RUN, "no running instance: set runtime.base_url or pass --runtime-url (RES-006, STS-003, ERR-004 "
+                       "and ERR-005 are then left to the independent review)")
+    return spec, rt
+
+
+def split_by_stage(root: Path, code: int) -> tuple[tuple[str, str], tuple[str, str]]:
+    """check.py gives one exit code for all its stages; the summary shows the spec stages and base.runtime apart."""
+    crashed = (ERROR, "check.py could not run: a config or tool error, printed in the console output of this run")
+    if code not in (0, 1, 2):
+        return crashed, crashed
+    try:
+        cfg, _ = project_config.load_full(root / project_config.DEFAULT_PATH)
+        res = gate.evaluate(root, cfg, root / "findings", dt.date.today())
+    except Exception:  # noqa: BLE001
+        return (crashed, crashed) if code == 2 else (verdict(code), verdict(code))
+
+    def status(items, problems):
+        if problems or any(f.get("engine_error") for f in items):
+            return ERROR, "a check could not run: see the console output and the report"
+        return (FAIL, f"{sum(1 for f in items if f['status'] == 'fail')} violation(s)") if any(
+            f["status"] == "fail" for f in items) else (PASS, "")
+
+    is_rt = lambda f: f.get("tool") in (runtime_check.TOOL, "runtime-canary")  # noqa: E731
+    rt_problems = [p for p in res["problems"] if "base.runtime" in p]
+    other_problems = [p for p in res["problems"] if p not in rt_problems]
+    return (status([f for f in res["findings"] if not is_rt(f)], other_problems),
+            status([f for f in res["findings"] if is_rt(f)], rt_problems))
 
 
 def step_error_codes(specs: list[Path], root: Path, catalog: Path) -> tuple[str, str]:
@@ -100,6 +140,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--root", type=Path, default=Path("."), help="service repo root (default: current directory)")
     ap.add_argument("--spec", action="append", default=[], help="spec file, repeatable; default: 'specs' of the config")
+    ap.add_argument("--runtime-url", metavar="URL",
+                    help="base URL of a running, disposable instance of the service; overrides runtime.base_url")
     ap.add_argument("--migrations", default="migrations", help="migrations directory (default: migrations)")
     ap.add_argument("--report-dir", type=Path, default=Path(report.DEFAULT_DIR),
                     help=f"where report.html and report.json are written (default: {report.DEFAULT_DIR})")
@@ -115,12 +157,14 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     specs = [root / s for s in args.spec] if args.spec else [root / s["path"] for s in cfg["specs"]]
 
+    runtime_on = bool(args.runtime_url or cfg["runtime"]["base_url"])
+    print("\n=== spec" + (" + runtime" if runtime_on else ""), flush=True)
+    spec, rt = step_spec(root, args, runtime_on)
+    results = [("spec", *spec), ("runtime", *rt)]
     steps = [
-        ("spec", lambda: step_spec(root, args)),
         ("error codes", lambda: step_error_codes(specs, root, root / cfg["paths"]["catalog"])),
         ("migrations", lambda: step_migrations(root, root / args.migrations, config)),
     ]
-    results = []
     for name, step in steps:
         print(f"\n=== {name}", flush=True)
         results.append((name, *step()))
@@ -128,7 +172,8 @@ def main(argv: list[str] | None = None) -> int:
     print("\n=== summary")
     for name, status, note in results:
         print(f"{status:8} {name:12} {note}".rstrip())
-    print("\nThis command does not read the handler code, call the running API or run the project's tests.")
+    print("\nThis command does not read the handler code or run the project's tests"
+          + ("." if runtime_on else ", and it did not call a running instance of the API."))
     code = exit_code(results)
     print(f"\nResult: {('PASS', 'FAIL', 'INCOMPLETE')[code]} (exit {code})")
     if not args.no_report:

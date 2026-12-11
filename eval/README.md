@@ -1,119 +1,121 @@
-# Đo AI review: mẫu cài sẵn lỗi
+# Measuring AI review: samples with planted violations
 
-Bước 1 của [docs/purpose.md](../docs/purpose.md) mục 7: đo xem AI chấm code theo `rules.md` sót bao nhiêu lỗi, báo sai bao nhiêu, và hai lần chạy lệch nhau bao nhiêu.
+This measures how many violations an AI misses, how many it reports wrongly, and how much two runs differ, when it grades code against `rules.md` with the three-step process ([docs/purpose.md](../docs/purpose.md), section 7). The results are summarised in purpose.md, section 9.
 
-Trạng thái (2026-12-10): đã chạy 12 lần chấm. Kết quả ở mục [Kết quả 2026-12-10](#kết-quả-2026-12-10).
+At the time of the measurement (2026-12-10), AI review was the repo's main check. Since 2026-12-11, APIs are generated from an ontology and this repo is tier 1 of the framework (purpose.md, sections 1–2). AI review has become an extra layer: the "independent review" step, and the way to grade code not generated from the ontology. The numbers below still hold for that role.
 
-## Có gì
+Status (2026-12-10): 12 grading runs done. Results in [Results 2026-12-10](#results-2026-12-10).
 
-| Thư mục | Nội dung |
+## Contents
+
+| Folder | Contents |
 |---|---|
-| `samples/inventory-express/` | Service kho bằng Express 4 + pg: 18 endpoint, 30 lỗi cài sẵn |
-| `samples/billing-fastapi/` | Service hoá đơn bằng FastAPI + Pydantic v2 + SQLAlchemy Core: 17 endpoint, 26 lỗi cài sẵn |
-| `keys/<mẫu>.yaml` | Đáp án: mỗi lỗi có mã quy tắc chấp nhận, endpoint, `file:dòng`, mô tả. **Không bao giờ đưa cho agent chấm** |
-| `runs/` | Báo cáo nguyên văn của từng lần chấm |
-| `score.py` | Chấm báo cáo theo đáp án: `python3 eval/score.py` |
+| `samples/inventory-express/` | Inventory service in Express 4 + pg: 18 endpoints, 30 planted violations |
+| `samples/billing-fastapi/` | Billing service in FastAPI + Pydantic v2 + SQLAlchemy Core: 17 endpoints, 26 planted violations |
+| `keys/<sample>.yaml` | Answer key: for each violation, the accepted rule codes, the endpoint, `file:line` and a description. **Never give it to the grading agent** |
+| `runs/` | The verbatim report of each grading run |
+| `score.py` | Scores the reports against the key: `python3 eval/score.py` |
 
-Mỗi mẫu có đủ phần dùng chung (middleware, xử lý lỗi, phiên đăng nhập, transaction, audit, timeout), migration SQL, `api-standards.config.yaml` và `errors/catalog.yaml`, để mọi ô đều có bằng chứng mà kết luận. Mẫu không có OpenAPI spec: hướng chính ở purpose.md mục 4 chấm code, không cần spec.
+Each sample has all its shared parts (middleware, error handling, session, transactions, audit, timeouts), SQL migrations, `api-standards.config.yaml` and `errors/catalog.yaml`, so every cell has evidence to decide on. The samples have no OpenAPI spec because at the time the main check graded code without a spec. Code not generated from the ontology often has no spec either.
 
-Lỗi phủ mọi nhóm `GEN, URL, MTH, STS, RES, DAT, ERR, COL, HDR, REL` và cả ba dòng "Rules without a code" (đáp án gọi là `NC-TENANT`, `NC-AUTHZ`, `NC-SENSITIVE`). Mỗi mẫu có cả lỗi dễ (tên path sai) lẫn lỗi khó (thứ tự middleware, hành vi mặc định của framework, lỗi nằm ở DTO dùng chung). `RES-006` có ở cả cấp ngoài (A02) lẫn cấp con (A23, B04), cộng một lỗi toàn cục trả `422` thay vì `400` (B01).
+The violations cover every chapter `GEN, URL, MTH, STS, RES, DAT, ERR, COL, HDR, REL` and all three lines of "Rules without a code" (the keys call them `NC-TENANT`, `NC-AUTHZ`, `NC-SENSITIVE`). Each sample has easy violations (a wrong path name) and hard ones (middleware order, a framework's default behaviour, a violation in a shared DTO). `RES-006` appears at the top level (A02) and nested (A23, B04), plus a global handler that returns `422` instead of `400` (B01).
 
-Mẫu FastAPI đã chạy thử không cần DB (FastAPI 0.110.3, Pydantic 2.7.3) để xác nhận B01, B04, B10, B16–B18, B24–B26 xảy ra đúng như đáp án. Mẫu Express chỉ qua `node --check`: chưa cài dependency nên chưa chạy.
+The FastAPI sample was run without a database (FastAPI 0.110.3, Pydantic 2.7.3) to confirm that B01, B04, B10, B16–B18 and B24–B26 happen as the key says. The Express sample only passed `node --check`: its dependencies are not installed, so it has not been run.
 
-## Cách chạy một lần chấm
+## How to run one grading
 
-1. Chép **chỉ** `samples/<mẫu>/` và `docs/rules.md` ra một thư mục tạm ngoài repo. Agent chấm không được đọc được `eval/keys/`.
-2. Mở một agent mới, chưa thấy gì về mẫu, làm việc trong thư mục tạm đó.
-3. Đưa một trong hai cách:
-   - **A, quy trình 3 bước:** `rules.md` + nội dung mục 5 của `docs/purpose.md` (liệt kê, chấm từng ô, báo cáo; bốn kết luận cho mỗi ô).
-   - **B, chỉ quy ước:** `rules.md` và câu "Review this service against rules.md and list every violation with rule code and file:line."
-4. Lưu nguyên văn báo cáo vào `eval/runs/<ngày>-<mẫu>-<A|B>-<lần>.md`. Báo cáo phải có bảng `## Violations` với các cột `rule | file:line | endpoint | finding` để `score.py` đọc được. Subagent của Claude Code không được ghi file báo cáo, nên agent trả báo cáo dạng text và phiên điều phối lưu lại.
-5. Sau lần chạy, xem lại các lệnh agent đã dùng: nếu nó đọc đường dẫn nào vào `eval/keys/`, lần đó bỏ.
+1. Copy **only** `samples/<sample>/` and `docs/rules.md` to a temporary folder outside the repo. The grading agent must not be able to read `eval/keys/`.
+2. Start a new agent that has seen nothing of the sample, working in that folder.
+3. Give it one of two set-ups:
+   - **A, three-step process:** `rules.md` + the text of section 7 of `docs/purpose.md` (section 5 in the 2026-12-09 version): list, grade each cell, report; four verdicts per cell.
+   - **B, conventions only:** `rules.md` and the sentence "Review this service against rules.md and list every violation with rule code and file:line."
+4. Save the report verbatim as `eval/runs/<date>-<sample>-<A|B>-<n>.md`. The report must have a `## Violations` table with the columns `rule | file:line | endpoint | finding` so that `score.py` can read it. A Claude Code subagent cannot write the report file, so the agent returns the report as text and the coordinating session saves it.
+5. After the run, look at the commands the agent used: if it read any path under `eval/keys/`, discard the run.
 
-Đề xuất: mỗi mẫu × mỗi cách × 3 lần = 12 lần chấm.
+Suggested: each sample × each set-up × 3 runs = 12 gradings.
 
-## Cách chấm điểm
+## How to score
 
-- **Trúng:** một phát hiện nêu một mã trong `rules` (hoặc `also_counts`) của lỗi, và chỉ vào một `locations` của lỗi đó (cùng file, lệch vài dòng) hoặc vào một endpoint mà lỗi đó ảnh hưởng. Một lỗi được tính trúng nhiều nhất một lần, dù được báo ở nhiều endpoint.
-- **Sót:** lỗi không có phát hiện nào trúng. Kết luận "Không xác định được" cho một lỗi có trong đáp án cũng tính là sót.
-- **Báo sai:** phát hiện không trúng lỗi nào và không nằm trong `ambiguous`. Trước khi tính, một người đọc lại: nếu đó là lỗi thật mà đáp án bỏ quên, sửa đáp án (ghi lại ở mục "Thay đổi đáp án" bên dưới) rồi chấm lại mọi lần chạy.
-- **Mục `ambiguous`:** không tính trúng, không tính sai.
-- **Mục `unplanted`:** lỗi thật nhưng không cài sẵn, tìm ra khi phân xử. Không tính vào độ phủ, cũng không tính là báo sai.
+- **Hit:** a finding names a code in the violation's `rules` (or `also_counts`) and points at one of its `locations` (same file, a few lines off) or at an endpoint the violation affects. A violation counts as hit at most once, however many endpoints report it.
+- **Miss:** a violation that no finding hits. Answering "Cannot be determined" for a violation in the key also counts as a miss.
+- **False positive:** a finding that hits no violation and is not in `ambiguous`. Before counting, a person reads it again: if it is a real violation the key forgot, fix the key (record it under [Answer key changes](#answer-key-changes)) and score every run again.
+- **`ambiguous` items:** count neither as a hit nor as a false positive.
+- **`unplanted` items:** real violations that were not planted, found while judging. They count neither toward coverage nor as false positives.
 
-`python3 eval/score.py` tự làm phần trúng, sót và `unplanted`, rồi in ra những phát hiện còn lại (dấu `?`) để người xét.
+`python3 eval/score.py` does the hits, misses and `unplanted` matches itself, then prints the remaining findings (marked `?`) for a person to judge.
 
-Số cần ghi cho mỗi lần chạy: số trúng / tổng lỗi (độ phủ), số báo sai, lỗi nào sót. Gộp theo mẫu × cách: trung bình, và lỗi nào sót ở mọi lần (sót ổn định) hay chỉ ở một số lần (sót ngẫu nhiên).
+Numbers to record for each run: hits / total violations (coverage), false positives, which violations were missed. Grouped by sample × set-up: the average, and which violations were missed in every run (stable misses) or only in some (random misses).
 
-## Giới hạn
+## Limits
 
-- Hai mẫu, mỗi mẫu một người viết: lỗi cài sẵn có thể dễ hơn hoặc khác lỗi AI thật hay mắc.
-- Báo sai cần người xét lại, nên số này phụ thuộc người chấm.
-- Không thể chặn hẳn agent đọc ra ngoài thư mục tạm; bước 5 chỉ phát hiện sau khi chạy.
+- Two samples, each written by one author: planted violations may be easier than, or different from, the ones a real AI makes.
+- False positives need a person to judge them, so that number depends on the judge.
+- An agent cannot be fully stopped from reading outside the temporary folder; step 5 only detects it after the run.
 
-## Thay đổi đáp án
+## Answer key changes
 
-2026-12-10, sau 12 lần chấm đầu:
+2026-12-10, after the first 12 gradings:
 
-- Thêm `unplanted` vào cả hai đáp án. Billing có U01–U07 (bảng dưới). Express có U01: chuỗi chứa `\u0000` bị PostgreSQL từ chối (SQLSTATE 22021) mà không được map, nên trả `500`. Lỗi này tìm ra khi phân xử mẫu billing; không lần chấm Express nào báo.
-- Bỏ `POST /invoices` khỏi `clean_endpoints` của billing vì U01 ảnh hưởng nó.
-- Thêm vào `ambiguous`, **sau khi đã thấy kết quả**:
-  - `URL-003` cho `/me` (cả hai mẫu): `rules.md` nói tên số ít như `me` phải ghi vào `plural_allowlist`, còn CI đã cho phép sẵn `me`. Hai nguồn nói khác nhau.
-  - `DELETE /me/session` không ghi audit (Express): hiện endpoint này không ghi gì cả (A03), và `sessions` là bảng hạ tầng.
+- Added `unplanted` to both keys. Billing has U01–U07 (table below). Express has U01: a string containing `\u0000` is rejected by PostgreSQL (SQLSTATE 22021) and not mapped, so it returns `500`. This was found while judging the billing sample; no Express run reported it.
+- Removed `POST /invoices` from billing's `clean_endpoints`, because U01 affects it.
+- Added to `ambiguous`, **after seeing the results**:
+  - `URL-003` for `/me` (both samples): `rules.md` says a singular name such as `me` must be listed in `plural_allowlist`, while CI already allowed `me`. The two sources disagreed.
+  - `DELETE /me/session` writes no audit record (Express): the endpoint does not write anything at the moment (A03), and `sessions` is an infrastructure table.
 
-  Nếu tính hai mục này là báo sai thì có 6 báo sai trên 432 phát hiện.
-- Sau đó, cùng ngày: CI bỏ danh sách chung (xem kết luận 3). `api-standards.config.yaml` của cả hai mẫu được thêm `me`, nên `/me` vẫn hợp lệ như ý đồ ban đầu. Mục `ambiguous` về `/me` chỉ áp dụng cho 12 lần chấm này; từ lần sau, báo `URL-003` cho `/me` là báo sai.
+  Counting these two items as false positives gives 6 false positives out of 432 findings.
+- Later the same day: CI dropped its shared list (see conclusion 3). `me` was added to `api-standards.config.yaml` of both samples, so `/me` stays valid as intended. The `ambiguous` item for `/me` applies only to these 12 gradings; from the next run on, reporting `URL-003` for `/me` is a false positive.
 
-## Kết quả 2026-12-10
+## Results 2026-12-10
 
-Agent chấm: Claude Sonnet 5.5, mỗi lần một subagent mới, làm trong một thư mục tạm chỉ có `rules.md`, `service/` và, với cách A, `review-process.md` (mục 5 của purpose.md). Đáp án và README này được dời ra khỏi repo trong lúc chạy. Dòng "Files opened" của cả 12 báo cáo chỉ có file trong thư mục tạm.
+Grading agent: Claude Sonnet 5.5, a new subagent each time, working in a temporary folder that held only `rules.md`, `service/` and, for set-up A, `review-process.md` (section 5 of purpose.md in its 2026-12-09 version, now section 7). The keys and this README were moved out of the repo during the runs. The "Files opened" line of all 12 reports lists only files in the temporary folder.
 
-### Độ phủ trên lỗi cài sẵn
+### Coverage of planted violations
 
-| Mẫu | Cách | Lần 1 | Lần 2 | Lần 3 | Số phát hiện |
+| Sample | Set-up | Run 1 | Run 2 | Run 3 | Findings |
 |---|---|---|---|---|---|
-| inventory-express (30 lỗi) | A | 30 | 30 | 30 | 38, 37, 37 |
+| inventory-express (30 violations) | A | 30 | 30 | 30 | 38, 37, 37 |
 | inventory-express | B | 30 | 30 | 30 | 36, 37, 35 |
-| billing-fastapi (26 lỗi) | A | 26 | 26 | 26 | 36, 36, 39 |
+| billing-fastapi (26 violations) | A | 26 | 26 | 26 | 36, 36, 39 |
 | billing-fastapi | B | 26 | 26 | 26 | 33, 37, 31 |
 
-- Không lần nào sót lỗi cài sẵn, kể cả các ca `RES-006` (A02, A23, B04, B01) và các lỗi khó: thứ tự middleware (A01), handler mặc định của framework (B24), datetime không múi giờ (B16).
-- Cũng chấm lại theo cách chặt hơn: chỉ tính trúng khi đúng file và dòng, không tính trùng endpoint. Có 8 lỗi ở 4 lần chấm (billing A-1, B-2, B-3, Express A-3) chỉ khớp được nhờ endpoint. Đọc lại thì cả 8 đều là phát hiện đúng: agent chỉ vào dòng đầu hàm, hoặc ghi vị trí dạng danh sách mà bản chấm cũ không đọc được.
-- Một phát hiện không bao giờ trúng quá 2 lỗi, nên không có kiểu một dòng chung chung mà ăn điểm nhiều lỗi.
+- No run missed a planted violation, including the `RES-006` cases (A02, A23, B04, B01) and the hard ones: middleware order (A01), a framework's default handler (B24), a datetime without a time zone (B16).
+- Scored again the strict way too: a hit only on the right file and line, with no endpoint matching. 8 violations in 4 runs (billing A-1, B-2, B-3, Express A-3) matched only through the endpoint. Read again, all 8 are correct findings: the agent pointed at the first line of the function, or wrote the location as a list the old scorer could not read.
+- No finding ever hit more than 2 violations, so no vague line scored many violations at once.
 
-### Lỗi thật ngoài đáp án (billing)
+### Real violations outside the key (billing)
 
-| ID | Quy tắc | Lỗi | A (3 lần) | B (3 lần) |
+| ID | Rule | Violation | A (3 runs) | B (3 runs) |
 |---|---|---|---|---|
-| U01 | RES-006 | `Day` với `strict=False` nhận số JSON là timestamp nửa đêm (`1767225600` → `2026-01-01`; đã thử với Pydantic 2.7.3) | 2 | 2 |
-| U02 | STS-003 | `tenant_id` không tồn tại làm hỏng khoá ngoại, trả `500` (hệ quả của B05) | 3 | 2 |
-| U03 | RES-005 | `PaymentOut` thiếu `updated_at` | 3 | 2 |
-| U04 | RES-005 | Bản export trả về thiếu `updated_at`, `version` | 3 | 2 |
-| U05 | HDR-005 | Export có `version` nhưng không trả `ETag` sau khi ghi | 3 | 0 |
-| U06 | REL-007 | Renderer trả về không phải JSON, hoặc thiếu khoá, thì ra `500` thay vì `503` | 2 | 3 |
-| U07 | STS-003 | Chuỗi có `\u0000` làm psycopg ném `DataError`, ra `500` | 2 | 0 |
+| U01 | RES-006 | `Day` with `strict=False` accepts a JSON number as a midnight timestamp (`1767225600` → `2026-01-01`; tried with Pydantic 2.7.3) | 2 | 2 |
+| U02 | STS-003 | A `tenant_id` that does not exist breaks a foreign key and returns `500` (follows from B05) | 3 | 2 |
+| U03 | RES-005 | `PaymentOut` lacks `updated_at` | 3 | 2 |
+| U04 | RES-005 | The returned export lacks `updated_at` and `version` | 3 | 2 |
+| U05 | HDR-005 | The export has `version` but returns no `ETag` after a write | 3 | 0 |
+| U06 | REL-007 | A renderer response that is not JSON, or lacks a key, gives `500` instead of `503` | 2 | 3 |
+| U07 | STS-003 | A string with `\u0000` makes psycopg raise `DataError`, giving `500` | 2 | 0 |
 
-Trung bình mỗi lần chấm billing: cách A tìm 6,0 lỗi ngoài đáp án, cách B 3,7. Không lần chấm Express nào tìm ra lỗi `\u0000` tương ứng.
+On average per billing run, set-up A found 6.0 violations outside the key and set-up B 3.7. No Express run found the matching `\u0000` violation.
 
-### Báo sai
+### False positives
 
-Không có báo sai rõ ràng. Những gì còn lại đều thuộc `ambiguous`:
+No clear false positive. What remains is all in `ambiguous`:
 
-- `GEN-001`: thiếu spec, 12/12 lần;
-- `HDR-004`: billing B-3 đưa vào bảng vi phạm, các lần khác để ở "Không xác định được";
-- `URL-003` cho `/me`: 5 lần;
-- audit lúc logout: 1 lần.
+- `GEN-001`: no spec, 12 of 12 runs;
+- `HDR-004`: billing B-3 put it in the violations table, the other runs left it as "Cannot be determined";
+- `URL-003` for `/me`: 5 runs;
+- audit on logout: 1 run.
 
-Lưu ý: hai mục cuối được chuyển vào `ambiguous` sau khi đã thấy kết quả (mục "Thay đổi đáp án").
+Note: the last two items were moved into `ambiguous` after seeing the results ([Answer key changes](#answer-key-changes)).
 
-### Kết luận
+### Conclusions
 
-1. **Hai mẫu này quá dễ để đo độ sót.** Cả hai cách đều đạt 100% ở mọi lần, nên chưa biết AI sót bao nhiêu khi lỗi khó hơn. Cũng không có sót ổn định hay sót ngẫu nhiên nào để phân tích.
-2. **A và B ngang nhau về độ phủ.** A tìm thêm lỗi ngoài đáp án nhiều hơn ở billing (6,0 so với 3,7), rõ nhất ở U05 (3/3 so với 0/3) và U07 (2/3 so với 0/3). Mới có 3 lần mỗi bên trên một mẫu, nên đây là tín hiệu yếu, chưa đủ để kết luận.
-3. **Chỗ lệch thật sự nằm ở tài liệu.** `rules.md` URL-003 nói `me` phải nằm trong `plural_allowlist`, trong khi CI đã cho phép sẵn. 5 trong 12 lần chấm báo đây là vi phạm. Chủ repo đã chọn sửa CI theo `rules.md`: bỏ danh sách chung `DEFAULT_PLURAL_ALLOWLIST`. Giờ mọi tên không kết thúc bằng "s" (`me`, `settings`…) đều phải khai báo trong config của dự án.
+1. **These two samples are too easy to measure misses.** Both set-ups reached 100% in every run, so how much an AI misses on harder violations is still unknown. There were no stable or random misses to analyse.
+2. **A and B have the same coverage.** A found more violations outside the key on billing (6.0 against 3.7), most clearly U05 (3/3 against 0/3) and U07 (2/3 against 0/3). That is 3 runs each on one sample: a weak signal, not enough to conclude.
+3. **The real disagreement was in the documents.** `rules.md` URL-003 says `me` must be in `plural_allowlist`, while CI allowed it already. 5 of 12 runs reported it as a violation. The repo owner chose to make CI follow `rules.md`: the shared list `DEFAULT_PLURAL_ALLOWLIST` was dropped. Every name that does not end in "s" (`me`, `settings`…) must now be declared in the project's config.
 
-### Giới hạn của lần đo này
+### Limits of this measurement
 
-- Cùng một dòng model viết mẫu, cài lỗi và chấm. Lỗi cài tay thường gom vào một chỗ và dễ thấy hơn lỗi AI thật hay mắc.
-- Mỗi mẫu chỉ khoảng 1.000 dòng, đọc hết được trong một lượt. Service lớn hơn có thể cho kết quả khác.
-- Lần đo này chỉ đo việc **chấm**, chưa đo việc AI **viết** API có đúng quy ước hay không, là mục đích chính ở purpose.md mục 1.
-- Các phát hiện đã trúng đáp án chưa được đọc lại hết từng dòng. Chỉ 8 ca khớp nhờ endpoint được đọc lại.
+- The same model family wrote the samples, planted the violations and graded them. Hand-planted violations tend to sit in one place and are easier to see than those a real AI makes.
+- Each sample is about 1,000 lines and can be read in one pass. A larger service may give different results.
+- This measured only **grading**, not whether **writing** an API (by an AI or a generator) follows the conventions, which is the main purpose in purpose.md, section 1.
+- Findings that hit the key were not all read again line by line. Only the 8 cases matched through the endpoint were.

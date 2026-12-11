@@ -6,7 +6,7 @@ info:
 security:
   - BearerAuth: []
 paths:
-  /orders:
+  /orders:                                   # URL-001 (no /v1 prefix; the other paths have it)
     get:                                     # GEN-001 (no operationId: structurally invalid for the conventions)
       responses:
         "200":                               # RES-001, HDR-001

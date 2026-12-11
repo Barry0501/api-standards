@@ -1,4 +1,4 @@
-Overall verdict: KHÔNG ĐẠT (FAIL).
+Overall verdict: FAIL.
 
 ## Violations
 

@@ -1,4 +1,4 @@
-Overall verdict: FAIL (KHÔNG ĐẠT), with 36 distinct violations.
+Overall verdict: FAIL, with 36 distinct violations.
 
 ## Violations
 

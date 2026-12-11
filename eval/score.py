@@ -9,7 +9,7 @@ rule | file:line | endpoint | finding.
 A finding hits a bug when it shares a rule with the bug (rules + also_counts) and either points at a bug location
 (same file, within WINDOW lines) or names an endpoint the bug lists. A finding that hits no planted bug but matches
 an `unplanted` entry of the key is a true finding outside recall. Everything left is printed for a person to judge:
-false positive, `ambiguous` item, or a real defect to add to `unplanted` (README, "Thay đổi đáp án").
+false positive, `ambiguous` item, or a real defect to add to `unplanted` (README, "Answer key changes").
 """
 import json
 import re

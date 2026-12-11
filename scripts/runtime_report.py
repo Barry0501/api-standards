@@ -170,6 +170,7 @@ T = {
 # Rule titles in Vietnamese (the English titles come from rules/registry.yaml).
 VI_RULES = {
     "GEN-001": "Có spec OpenAPI và code khớp spec", "GEN-002": "Dùng schema chung qua $ref", "GEN-003": "Response đi qua DTO, không trả thẳng entity",
+    "URL-001": "URL bắt đầu bằng phiên bản chính (/v1)",
     "URL-002": "URL chữ thường, nối bằng gạch ngang", "URL-003": "Tài nguyên là danh từ số nhiều", "URL-004": "Không có động từ CRUD trong URL",
     "URL-005": "Tham số path/query dạng snake_case", "URL-006": "Không có / cuối và không có đuôi .json",
     "URL-007": "Hành động ngoài CRUD là POST /<tài nguyên>/{id}/<động từ>", "URL-008": "Lồng tối đa 2 cấp",
@@ -195,7 +196,7 @@ VI_RULES = {
 
 # Rules a probe cannot test, with the key of the reason in T[lang]["np"]. Computed ones are added in build().
 NOT_PROBEABLE = {
-    "GEN-001": "gen001", "GEN-002": "spec", "GEN-003": "code", "URL-002": "spec", "URL-003": "spec", "URL-004": "spec", "URL-005": "spec",
+    "GEN-001": "gen001", "GEN-002": "spec", "GEN-003": "code", "URL-001": "spec", "URL-002": "spec", "URL-003": "spec", "URL-004": "spec", "URL-005": "spec",
     "URL-006": "spec", "URL-007": "spec", "URL-008": "spec", "MTH-001": "spec", "MTH-004": "case", "DAT-004": "spec", "DAT-007": "enum",
     "DAT-008": "null", "ERR-003": "diff", "ERR-006": "partial", "HDR-007": "partial", "HDR-004": "partial", "HDR-008": "spec",
     "REL-001": "txn", "REL-002": "db", "REL-003": "db", "REL-007": "code",

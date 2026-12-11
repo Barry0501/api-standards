@@ -174,6 +174,24 @@ export function gen002SharedSchemas(doc, opts) {
 
 // ---------- URL ----------
 
+// URL-001: the major version is the first segment of the URL, either at the end of every top-level server URL
+// (`https://api.example.internal/v1`) or at the start of every path (`/v1/orders`), never in both places.
+const MAJOR_VERSION = /^v[1-9][0-9]*$/;
+export function url001VersionPrefix(doc) {
+  const servers = (doc?.servers ?? []).map((s) => String(s?.url ?? ""));
+  const serverVersion = servers.length > 0 && servers.every((u) => MAJOR_VERSION.test(u.replace(/\/+$/, "").split("/").pop()));
+  const out = [];
+  for (const key of Object.keys(doc?.paths ?? {})) {
+    const pathVersion = MAJOR_VERSION.test(segmentsOf(key)[0] ?? "");
+    if (serverVersion && pathVersion) {
+      out.push(res(`Path "${key}" repeats the version that the server URL already ends in; keep it in one place`, ["paths", key]));
+    } else if (!serverVersion && !pathVersion) {
+      out.push(res(`Path "${key}" has no major version prefix: start it with /v1, or end every server URL in /v1`, ["paths", key]));
+    }
+  }
+  return out;
+}
+
 const URL_002 = /^(\/([a-z0-9]+(-[a-z0-9]+)*|\{[a-z][a-z0-9_]*\}))+$/;
 export function url002KebabCase(doc) {
   return Object.keys(doc?.paths ?? {})
@@ -789,7 +807,7 @@ export function hdr004IdempotencyKey(doc) {
   for (const o of operations(doc)) {
     if (o.op["x-critical-write"] !== true) continue;
     const has = paramsOf(o).some(({ p }) => p.in === "header" && String(p.name).toLowerCase() === "idempotency-key");
-    if (!has) out.push(res("Critical writes (x-critical-write) should accept the Idempotency-Key header", o.path));
+    if (!has) out.push(res("Critical writes (x-critical-write) must accept the Idempotency-Key header", o.path));
   }
   return out;
 }

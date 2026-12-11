@@ -1,0 +1,59 @@
+---
+name: review
+description: Independent review of a REST API's code against the api-standards conventions, in three steps (list the endpoints, grade every endpoint against every chapter, report). Use after an API is written or generated, before opening a PR, and to grade code that was not generated from the ontology. The grader must not be the agent that wrote the code.
+argument-hint: "[paths or endpoints to review; default: every endpoint changed on this branch]"
+---
+
+# Independent review (api-standards)
+
+This is the framework's independent review step. It does not replace the machine check (`check` skill): it grades what no command here can see, in the code itself. It is also the way to grade code that was not generated from the ontology (old code, external integration APIs, modules not moved to the framework yet).
+
+**The grader is not the writer.** If you wrote or changed the code under review in this conversation, do not grade it yourself: start a new agent (the Agent tool) that has not seen the writing, give it this file's steps, the scope and the paths below, and relay its report. When you are that new agent, do the steps yourself.
+
+Inputs:
+- the rules: all of `${CLAUDE_PLUGIN_ROOT}/docs/rules.md` (read it; the repo's `AGENTS.md` is only a summary);
+- the code: `$ARGUMENTS`, or by default every endpoint added or changed against the base branch (`git diff <base_branch>...HEAD`, base branch from `api-standards.config.yaml`);
+- the machine check report `.api-standards/report.json` if it exists (run the `check` skill first if it does not); its `review` section lists the rules no command checks.
+
+## 1. List
+
+Find every route in scope, including indirect declarations (routers mounted under a prefix, decorators, generated route tables), and the shared parts every route goes through: middleware, error handling, authentication and session, transactions, audit, outbound clients.
+
+Output: a table of endpoints (`METHOD /path`, handler `file:line`) and of shared parts (`file:line`). An endpoint that is not listed is never graded, so list before grading.
+
+## 2. Grade
+
+For each endpoint, give a verdict for each chapter `GEN, URL, MTH, STS, RES, DAT, ERR, COL, HDR, REL` and for the "Rules without a code" section (tenant, acting user, per-object authorization, sensitive data). Every cell gets one of four verdicts:
+
+| Verdict | When |
+|---|---|
+| Pass | You read the relevant code and it is correct |
+| Violation | Name the rule code and `file:line` |
+| Not applicable | The rule has nothing to do with this endpoint |
+| Cannot be determined | The code is not enough to decide; say what is missing. Missing information never counts as a pass |
+
+Rules:
+- **No evidence, no verdict**, neither pass nor violation. Evidence is `file:line`, or a finding in `report.json`.
+- A rule marked `Scan: CI` that the machine check passed on the spec may cite the check as evidence for the spec; still check that the code does what the spec says.
+- When the check ran its runtime stage (`base.runtime` in `report.json`), a pass there is evidence for `RES-006`, `ERR-005` and the requests it sent for `STS-003` and `ERR-004`; still grade the parts it does not reach (body IDs of another tenant, error paths it did not trigger). When it did not run, grade those four rules from the code.
+- Every group counts, Group 3 included, unless the exception register has an approved entry for that finding.
+- A shared part is graded once and cited from every endpoint that uses it.
+
+## 3. Report
+
+Write `.api-standards/review.md` and summarise it to the user in a few lines:
+
+1. **Overall verdict:** `FAIL` if any violation remains; `UNCLEAR` if none remains but some cell cannot be determined; `PASS` when neither remains.
+2. **Violations**, grouped by rule: code, `file:line`, what is wrong, and how to fix it (the fix hints in `${CLAUDE_PLUGIN_ROOT}/rules/fixes.yaml` where one exists). Say when a fix is a design decision for the team.
+3. **Cannot be determined:** each cell, with what would settle it (a table schema, a config file, running the service).
+4. **Scope:** the endpoint list from step 1 and the commit it graded.
+
+On the generated path (the API comes from the ontology through the framework's generator), a violation in generated code is a generator bug: report it as such, do not suggest hand-editing the generated file.
+
+## Principles
+
+- Do not lower the bar: never change the conventions, the shared schema or the checking tools, and never add an exception, to reach `PASS`. Exceptions are the user's decision.
+- After a fix, run the three steps again on what changed. When a shared part changes, grade again every endpoint that uses it.
+- Do not edit the code under review: the review reports, the writer fixes.
+
+A worked example (an Express handler graded cell by cell) is in `${CLAUDE_PLUGIN_ROOT}/docs/purpose.md`, section 7.

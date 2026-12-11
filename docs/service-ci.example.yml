@@ -16,3 +16,5 @@ jobs:
       config_path: api-standards.config.yaml   # optional; see docs/api-standards.config.example.yaml
     secrets:
       standards_token: ${{ secrets.API_STANDARDS_TOKEN }}
+      # optional, for the runtime stage (runtime: in the config): a test session of the instance start_command starts
+      # runtime_session_cookie: ${{ secrets.API_STANDARDS_SESSION_COOKIE }}

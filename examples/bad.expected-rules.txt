@@ -3,6 +3,7 @@
 # Update this list in the same pull request that changes the ruleset or the bad spec.
 GEN-001
 GEN-002
+URL-001
 URL-002
 URL-003
 URL-004

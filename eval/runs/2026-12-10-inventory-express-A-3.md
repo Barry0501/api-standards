@@ -1,4 +1,4 @@
-Overall verdict: FAIL (KHÔNG ĐẠT). 18 endpoints, all mounted in `src/app.js:22-26`.
+Overall verdict: FAIL. 18 endpoints, all mounted in `src/app.js:22-26`.
 
 ## Violations
 

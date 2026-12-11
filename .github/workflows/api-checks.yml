@@ -27,10 +27,13 @@ on:
       standards_token:
         description: Token that can read the conventions repository (if it is private)
         required: false
+      runtime_session_cookie:
+        description: '"name=value" of a test session for the base.runtime stage (runtime in the config); exported as API_STANDARDS_SESSION_COOKIE'
+        required: false
 
 jobs:
   contract:
-    name: "contract (check.py: GEN-001, GEN-002, Spectral, managed copies, error codes, Group 2 exceptions)"
+    name: "contract (check.py: GEN-001, GEN-002, Spectral, managed copies, error codes, runtime probes when configured, Group 2 exceptions)"
     runs-on: ubuntu-latest
     steps:
       # Full history: ERR-003 compares the error catalog with the one on the base branch.
@@ -50,6 +53,9 @@ jobs:
       # Exit 0 pass, 1 violations, 2 the check could not run (wrong version, tool error, base branch not found).
       # Exits 1 and 2 both fail the job; 2 is never a pass.
       - name: check.py
+        # With runtime.base_url (and runtime.start_command) in the config, this also starts the service and probes it.
+        env:
+          API_STANDARDS_SESSION_COOKIE: ${{ secrets.runtime_session_cookie }}
         run: python3 .standards/scripts/check.py --config "${{ inputs.config_path }}"
 
   migrations:

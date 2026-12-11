@@ -1,7 +1,8 @@
 # API Conventions — rule text
 
 > Rule text only (the version of the conventions is in the `VERSION` file); the reasons live in the source document "Conventions v1.0".
-> `Scan:` **CI** = `scripts/check.py` or the framework's tests · **AI** = an agent reviewing the service's spec and code.
+> `Scan:` **CI** = `scripts/check.py` or the framework's tests; for `STS-003`, `RES-006`, `ERR-004`, `ERR-005` that is
+> the stage `base.runtime`, which probes a running, disposable instance · **AI** = an agent reviewing the service's spec and code.
 > Groups and exemptions are set in `rules/registry.yaml`, not here.
 
 [GEN](#chapter-1) · [URL](#chapter-2) · [MTH](#chapter-3) · [STS](#chapter-4) · [RES](#chapter-5) ·
@@ -32,12 +33,21 @@ of each kind of value is checked by its own rule (DAT-002, DAT-005, DAT-006, COL
 ### GEN-003 Responses go through a DTO, never a database entity
 Scan: AI
 
-A struct that maps a database table MUST NOT be serialized into a response. Every response uses its own DTO.
+A struct that maps a database table SHOULD NOT be serialized into a response. Every response uses its own DTO.
 
 ---
 
 <a id="chapter-2"></a>
 ## URL — URLs and resource naming
+
+<a id="url-001"></a>
+### URL-001 URLs start with the major version
+Scan: CI
+
+Every URL MUST start with the API's major version as its first segment: `/v1/orders`. A spec declares it in one
+place: at the end of every top-level `servers` URL (`https://api.example.internal/v1`, paths then start with the
+resource), or at the start of every path (`/v1/orders`), never both. The version is `v` + the major version from 1;
+it changes only for a breaking change, and the old version keeps working until its clients have moved.
 
 <a id="url-002"></a>
 ### URL-002 Lowercase, words joined by hyphens
@@ -168,7 +178,7 @@ there: `400` syntax vs `422` data constraint; `409` business conflict vs `412` v
 
 <a id="sts-003"></a>
 ### STS-003 Bad input never causes `500`
-Scan: AI
+Scan: CI + AI
 
 Every invalid client input MUST be answered with 4xx.
 
@@ -177,6 +187,9 @@ MUST be answered `422` `VALIDATION_FAILED`, with a `details` entry for that fiel
 three cases get the same answer, so the response does not reveal another tenant's objects. The server checks the
 reference before writing; it does not rely on a database foreign-key error, which would surface as `500`. An unknown
 ID in a query filter is not an error: the list is empty.
+
+CI (`base.runtime`) sends malformed bodies, wrong types, out-of-range values, bad query parameters and garbage path
+IDs, and fails on any `5xx` or missing answer. AI checks the body-ID case, which needs test data of two tenants.
 
 ---
 
@@ -212,7 +225,7 @@ Scan: CI
 
 <a id="res-006"></a>
 ### RES-006 A request body is accepted only in its documented JSON shape
-Scan: AI
+Scan: CI + AI
 
 The server MUST answer `400` `INVALID_REQUEST` when the JSON type of a request body, or of any part of it, differs
 from the documented type. This holds at every level: the whole body, a nested object and an array item.
@@ -224,7 +237,9 @@ from the documented type. This holds at every level: the whole body, a nested ob
   an object or array is documented, unless the field is documented as nullable.
 
 Review: for every object in the documented body, send an array of its values (in the order the server declares its
-fields); every such request must get `400`.
+fields); every such request must get `400`. CI (`base.runtime`) does this for every operation with a JSON body, plus
+the other container swaps; an operation whose probes all stop before the body is read (`401`, `404`, ...) is
+reported as not checked (`ENG-001`), never as a pass.
 
 ---
 
@@ -312,16 +327,20 @@ A released code MUST NOT be renamed, removed, change meaning or change HTTP stat
 
 <a id="err-004"></a>
 ### ERR-004 `message` contains no technical details
-Scan: AI
+Scan: CI + AI
 
 `message` and `details` MUST NOT contain stack traces, SQL, table names, server names, file paths or raw library
 errors. A `500` returns `INTERNAL_ERROR` with a generic message.
 
+CI (`base.runtime`) scans every error response of its run for stack traces, SQL, file paths and library error names;
+AI checks the error paths those requests do not reach.
+
 <a id="err-005"></a>
 ### ERR-005 `trace_id` equals `X-Request-Id`
-Scan: AI
+Scan: CI + AI
 
-`trace_id` MUST equal the `X-Request-Id` header of the same response.
+`trace_id` MUST equal the `X-Request-Id` header of the same response. CI (`base.runtime`) compares them on every error
+response of its run.
 
 <a id="err-006"></a>
 ### ERR-006 `details` pinpoints the invalid field
@@ -417,7 +436,7 @@ The session MUST be sent as a cookie (`securitySchemes`: `type: apiKey`, `in: co
 ### HDR-004 `Idempotency-Key` for critical writes
 Scan: CI + AI
 
-An operation marked `x-critical-write: true` SHOULD declare the `Idempotency-Key` header (a client UUID) and handle it
+An operation marked `x-critical-write: true` MUST declare the `Idempotency-Key` header (a client UUID) and handle it
 through the shared middleware. Keys are kept 24 hours, scoped by tenant and user.
 
 | Situation | Server returns |
@@ -470,8 +489,8 @@ These standard HTTP headers are also allowed: `Content-Length`, `Content-Range`,
 ### REL-001 Transactions for multi-step writes
 Scan: AI
 
-A request that writes several tables or records MUST run in one transaction through the shared unit of work. Calls
-to external systems MUST NOT happen inside the transaction.
+A request that writes several tables or records SHOULD run in one transaction through the shared unit of work. Calls
+to external systems SHOULD NOT happen inside the transaction.
 
 <a id="rel-002"></a>
 ### REL-002 Audit trail for writes
@@ -537,5 +556,6 @@ only its business codes in its own `errors/catalog.yaml` (template: `docs/catalo
 | Requirement | Scan |
 |---|---|
 | `tenant_id` comes only from the authenticated session, never from the path, query or body | AI |
+| The acting user comes only from the authenticated session, never from the path, query or body. An ID in the request may name the object to act on; it never says who is acting or what they may do. This applies to single-tenant projects too | AI |
 | Permissions are checked per object; another tenant's object returns `404` | AI |
 | Sensitive data is neither returned nor logged | AI |

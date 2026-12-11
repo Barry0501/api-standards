@@ -1,55 +1,27 @@
 # api-standards
 
-REST API conventions, and the tools that check them, so that **every API written by AI follows the conventions**.
+REST API conventions, and the tools that check them, so that **every API follows the conventions**, whether an ontology generator, an AI or a person wrote it.
 
-The thing that matters is the API a client really calls, not the documents or the steps that led to it. A feature of this repo is worth having if it lowers the number of convention violations in AI-written APIs. The design notes, the current state and the next steps are in [docs/purpose.md](docs/purpose.md) (in Vietnamese); this README is the user guide.
+Version: see [VERSION](VERSION) (currently `v1.3.0`). Design notes, the current state and the next steps are in [docs/purpose.md](docs/purpose.md); this README is the user guide.
 
-Version: see [VERSION](VERSION) (currently `v1.3.0`).
+![Runtime report, overview: totals, a summary, and a table of modules](docs/images/runtime-report-overview.png)
 
-## How it works
+*The runtime report (English), built from a probe of a running backend: 40 APIs, 1421 checks. Each module has its own page; see [Reports](#reports).*
 
-Three layers, each with a different strength:
+## At a glance
 
-| Layer | What it is | What it is good for |
-|---|---|---|
-| **Rules** | [docs/rules.md](docs/rules.md): 56 rules in 10 chapters, each with `Scan: CI`, `AI` or `CI + AI`. [AGENTS.md](AGENTS.md) is the short summary for agents and [CLAUDE.md](CLAUDE.md) the required workflow for Claude Code | Telling an AI how to write the API correctly from the start |
-| **Machine check** | `scripts/check.py` (the gate) and `scripts/local_check.py` (one command on a developer machine): 43 rules checked on the **OpenAPI spec** with Spectral, plus error codes, migrations, exceptions and managed copies | A repeatable pass/fail that is the same locally and in CI |
-| **AI review** | An agent reads the code and grades it against `rules.md` (the 30 rules marked `AI` or `CI + AI`, plus "Rules without a code": tenant, authorization, sensitive data) | Everything the machine cannot see: handlers, transactions, audit, authorization |
-
-A passing machine check is **not** a claim that the API is compliant. It reads the spec only. It does not read the handler code, call the running API, run the project's tests or compare the code with the spec. A server that accepts an array where the spec documents an object still passes. See [Not checked automatically](#not-checked-automatically).
-
-### Rule groups
-
-Set in [rules/registry.yaml](rules/registry.yaml), the only place a group is defined.
-
-| Group | Meaning | Rules |
-|---|---|---|
-| 1 | Invariants: always blocking, no exception | 40 |
-| 2 | Blocking unless an approved exception is recorded | 11 |
-| 3 | Recommendations: printed, never blocking | 5 |
-
-Chapters: `GEN` general, `URL` URLs, `MTH` methods, `STS` status codes, `RES` request and response structure, `DAT` data formats, `ERR` errors, `COL` pagination, filtering and sorting, `HDR` headers and session, `REL` reliability (transactions, audit, soft delete, jobs, timeouts). The registry also holds two engine codes: `ENG-001` (a check tool failed, fail-closed) and `ENG-003` (a managed copy drifted).
-
-## Contents
-
-| Path | What it holds |
+| | |
 |---|---|
-| `CLAUDE.md`, `AGENTS.md` | Required workflow for Claude Code, and the summary of the conventions for AI agents and developers |
-| `docs/rules.md` | Rule text, the authoritative version. When `AGENTS.md` and `rules.md` differ, `rules.md` is right |
-| `docs/purpose.md` | The one design document: purpose, current state, known problems, next steps |
-| `docs/*.example*`, `docs/pull_request_template.md`, `docs/CODEOWNERS.example` | Templates for a service repo: config, exception register, error catalog, CI file, PR checklist, CODEOWNERS |
-| `rules/registry.yaml` | Group, policy and Spectral result ids of each rule |
-| `rules/fixes.yaml` | How to fix each rule, shown next to a violation in the report |
-| `schemas/v1/common.yaml` | Shared schemas (`Id`, `Timestamp`, `Date`, `Money`, `Pagination`, `CursorPagination`, `Error`, `Job`, ...) |
-| `errors/catalog.yaml` | Shared error codes (`INVALID_REQUEST`, `NOT_FOUND`, `FORBIDDEN`, ...) |
-| `examples/` | `orders.openapi.yaml` (compliant), `bad.openapi.yaml` (deliberately broken, used as the canary), `bad.expected-rules.txt`, `probe_example.py` |
-| `spectral/` | The Spectral ruleset (`rules.mjs`, `functions/`), the OpenAPI structure ruleset, and `test/rules.test.mjs` |
-| `scripts/` | The checking tools and their tests (see [Commands](#commands)) |
-| `skills/`, `.claude-plugin/` | The four Claude Code skills, plugin and marketplace manifests |
-| `.github/workflows/` | `api-checks.yml` (reusable CI for a service) and `self-test.yml` (tests of this repo) |
-| `VERSION`, `tools.lock` | The release version, and the pinned tool versions with checksums |
+| **What it is** | 57 rules in [docs/rules.md](docs/rules.md), a machine check that is the same locally and in CI (the spec, and optionally a running instance), a runtime probe for people, and a Claude Code plugin that makes an AI follow all of it |
+| **What a pass means** | The **OpenAPI spec** follows the 44 rules the machine can check and, when the runtime stage ran, a running instance passed `RES-006`, `STS-003`, `ERR-004` and `ERR-005`. It does **not** mean the API is compliant: the check does not read handler code. See [What is checked, and what is not](#what-is-checked-and-what-is-not) |
+| **Where it fits** | Tier 1 of the ontology framework: what an API looks like on the wire. Tier 2 (the framework) covers what the API does. See [Place in the ontology framework](#place-in-the-ontology-framework) |
+| **Status** | Direction changed on 2026-12-11; the rule decisions, the two-path workflow and the runtime gate are applied; every Group 1 rule now has a machine check. The generator and the tier 2 checks do not exist yet. See [Status and next steps](#status-and-next-steps) |
 
-## Install as a Claude Code plugin (recommended)
+Contents: [Quick start](#quick-start) · [What is checked, and what is not](#what-is-checked-and-what-is-not) · [Reports](#reports) · [Place in the ontology framework](#place-in-the-ontology-framework) · [Status and next steps](#status-and-next-steps) · [Reference](#reference)
+
+## Quick start
+
+### 1. Install the Claude Code plugin
 
 The repo is also a Claude Code plugin and marketplace. Install it once; it works in every repo and needs no clone:
 
@@ -61,39 +33,150 @@ claude plugin marketplace add Barry0501/api-standards
 claude plugin install api-standards@api-standards
 ```
 
-The repo is private, so Claude Code uses the git login already on the machine (for example `gh auth login` and `gh auth setup-git`). Then, in a service repo:
+The repo is private, so Claude Code uses the git login already on the machine (for example `gh auth login` and `gh auth setup-git`).
 
 | Skill | What it does |
 |---|---|
-| `/api-standards:setup` | One-time setup of the repo (runs `scripts/init.py`): config, error catalog, shared schema, `AGENTS.md`, PR template, CODEOWNERS, and a block in `CLAUDE.md` |
-| `api-standards:api-workflow` | Starts by itself whenever Claude writes or changes an API: read the rules, spec first, run the checks, hand review, report |
+| `/api-standards:setup` | One-time setup of a service repo (runs `scripts/init.py`) |
+| `api-standards:api-workflow` | Starts by itself whenever Claude writes or changes an API: read the rules, change the ontology (or write the spec first for an API not generated from it), run the checks, independent review, report |
+| `/api-standards:review` | The independent review: an agent that did not write the code lists every endpoint, grades each against every chapter of `rules.md`, and writes `.api-standards/review.md` |
 | `/api-standards:check` | Runs `scripts/local_check.py` and reports the result without calling an incomplete run a pass |
-| `/api-standards:runtime-report` | Runs a probe against a running local copy of the API and builds an HTML report: an overview, then one page per module. English unless you ask for `--lang vi` |
+| `/api-standards:runtime-report` | Probes a running local copy of the API and builds the HTML report shown above. English unless you ask for `--lang vi` |
 
-Update with `claude plugin marketplace update api-standards`, then `claude plugin update api-standards@api-standards`. Keep `version` in `.claude-plugin/plugin.json` equal to `VERSION` (a test enforces it); Claude Code offers updates only when that number changes.
+Without the plugin, run everything from a clone of this repo, as in the steps below.
 
-Without the plugin, run the setup yourself from a clone: `python3 <clone>/scripts/init.py --tenancy multi|single [--ci]`.
+### 2. Use it in a service repo
 
-## Quick start in a service repo
-
-1. **Set up once.** `/api-standards:setup`, or `python3 <clone>/scripts/init.py --tenancy multi|single [--ci]`. It creates `api-standards.config.yaml`, `errors/catalog.yaml`, the managed copies (`api/common.yaml`, `AGENTS.md`, PR template, CODEOWNERS), a `@AGENTS.md` block in `CLAUDE.md`, and adds `findings/` and `.api-standards/` to `.gitignore`. It never overwrites a file it did not create. Replace the placeholder owners in `.github/CODEOWNERS`.
-2. **Write or change the API.** Read all of `docs/rules.md`. Take shared schemas by `$ref` from `api/common.yaml`; do not redefine them. Business error codes go in `errors/catalog.yaml`, each starting with the resource name.
-3. **Run the check** until it exits 0: `python3 <clone>/scripts/local_check.py`. Exit 2 (`INCOMPLETE`) means a step could not run; it is never a pass.
-4. **Review by hand** what the machine does not check: every rule marked `AI` or `CI + AI`, the `CI` rules the command does not cover, and "Rules without a code". The report lists them.
+1. **Set up once.** `/api-standards:setup`, or `python3 <clone>/scripts/init.py --tenancy multi|single [--ci]`. It creates `api-standards.config.yaml`, `errors/catalog.yaml`, the [managed copies](#managed-copies), a `@AGENTS.md` block in `CLAUDE.md`, and adds `findings/` and `.api-standards/` to `.gitignore`. It never overwrites a file it did not create. Replace the placeholder owners in `.github/CODEOWNERS`.
+2. **Write or change the API.** Read all of `docs/rules.md`. For a module in the ontology, change the ontology and run the framework's generator; do not hand-edit what it generates. For an API not generated from it, write the OpenAPI spec first. Take shared schemas by `$ref` from `api/common.yaml`; do not redefine them. Business error codes go in `errors/catalog.yaml`, each starting with the resource name.
+3. **Run the check** until it exits 0:
+   ```bash
+   python3 <clone>/scripts/local_check.py
+   python3 <clone>/scripts/local_check.py --runtime-url http://localhost:8000   # also probe a running, disposable instance
+   ```
+   Exit **0** pass, **1** violations, **2** (`INCOMPLETE`) the check could not run. Exit 2 is never a pass. Without a running instance the `runtime` line says `NOT RUN`, and `RES-006`, `STS-003`, `ERR-004`, `ERR-005` are left to the review.
+4. **Independent review** (`/api-standards:review`) of what the machine does not check: every rule marked `AI` or `CI + AI`, the `CI` rules the command does not cover, and "Rules without a code". An agent that did not write the code does it in three steps: list the endpoints, grade each against every chapter, report. The check report lists the rules it must cover.
 5. **Commit on the base branch first.** The full check compares error codes with `base_branch` (ERR-003), so the repo needs at least one commit there.
 
-## Commands
+## What is checked, and what is not
+
+| Part | What it is | What it is good for |
+|---|---|---|
+| **Rules** | [docs/rules.md](docs/rules.md): 57 rules in 10 chapters, each with `Scan: CI`, `AI` or `CI + AI`. [AGENTS.md](AGENTS.md) is the short summary for agents, [CLAUDE.md](CLAUDE.md) the required workflow for Claude Code | Telling an AI how to write the API correctly from the start |
+| **Machine check** | `scripts/check.py` (the gate) and `scripts/local_check.py` (one command on a developer machine): 44 rules checked on the OpenAPI spec with Spectral, plus error codes, migrations, exceptions and managed copies; and, with a running instance, the [runtime stage](#runtime-stage) | A repeatable pass/fail, the same locally and in CI |
+| **Runtime probe** | `scripts/probe_lib.py` with scenarios written for one service, and the runtime report | Seeing what the running API really returns, module by module. A view for people; the gate is the runtime stage |
+| **Independent review** | Skill `review`: an agent that did not write the code reads it and grades it against `rules.md` in three steps: the 30 rules marked `AI` or `CI + AI`, plus "Rules without a code" | What no machine here can see: handlers, transactions, audit, authorization. Under the framework it is the independent review step, and the way to grade code not generated from the ontology |
+
+### Rule groups
+
+Set in [rules/registry.yaml](rules/registry.yaml), the only place a group is defined.
+
+| Group | Meaning | Rules |
+|---|---|---|
+| 1 | Invariants: always blocking, no exception. Each has a machine check | 40 |
+| 2 | Blocking unless an approved exception is recorded ([Exceptions](#exceptions-group-2)) | 12 |
+| 3 | Recommendations: printed, never blocking | 5 |
+
+Chapters: `GEN` general, `URL` URLs, `MTH` methods, `STS` status codes, `RES` request and response structure, `DAT` data formats, `ERR` errors, `COL` pagination, filtering and sorting, `HDR` headers and session, `REL` reliability (transactions, audit, soft delete, jobs, timeouts). The registry also holds two engine codes: `ENG-001` (a check tool failed, fail-closed) and `ENG-003` (a managed copy drifted).
+
+### Not checked automatically
+
+A passing machine check is **not** a claim that the API is compliant. These are left to the probe, to AI review and to people:
+
+- Rules marked `Scan: AI`: all are Group 2 or 3 now (`GEN-003`, `REL-001`, `REL-007` moved to Group 2 on 2026-12-11 because no machine can check them).
+- Handler code: nothing in the gate reads it. The runtime stage sees what the running instance answers to the requests it generates, not every code path.
+- The service's own tests: run them in the service's CI.
+- Runtime behaviour: cookie attributes, the `Origin` check, transactions, auditing, per-object authorization, tenant isolation, the acting user, sensitive data.
+- Without a running instance (`runtime` line `NOT RUN`): `RES-006`, `STS-003`, `ERR-004`, `ERR-005`. With one, `STS-003` for a body ID of another tenant or a deleted object (needs test data of two tenants), and leaks on error paths the probes do not reach.
+
+Under the framework, tier 2 is meant to cover most of the rest: comparing routes with the ontology at startup, validating responses, tenant and authorization tests. None of that is in this repo, and none of it exists yet.
+
+### Runtime stage
+
+`check.py` stage `base.runtime` probes a **running, disposable instance** with requests generated from the spec, so nothing is written per service. It runs when `runtime.base_url` is set in the config (with `runtime.start_command`, `check.py` starts the service, waits for it and stops it afterwards) or `--runtime-url` is given; add `base.runtime` to `required_stages` to make it mandatory.
+
+| Rule | What it sends | Fails when |
+|---|---|---|
+| `RES-006` | For every JSON body: an array of an object's values (the field-by-position trap), an object for an array, `null` or a string for an object, at every level | The answer is not `400 INVALID_REQUEST` |
+| `STS-003` | Broken JSON, empty and `text/plain` bodies, wrong scalar types, huge and negative numbers, values outside an enum or format, 100 000-character strings, bad query parameters, garbage path IDs | Any `5xx`, or no answer |
+| `ERR-005` | (every error response of the run) | `error.trace_id` differs from `X-Request-Id` |
+| `ERR-004` | (every error response of the run) | The body shows a stack trace, SQL, a file path or a library error name |
+
+A probe answered `401`, `403`, `404`, `412` or `400 IF_MATCH_REQUIRED` stops before the body is read. When every `RES-006` probe of an operation stops there, the stage reports `ENG-001` (exit 2): the check could not run, which is never a pass. Give the run a session (`runtime.cookie_env`, the name of an environment variable holding `name=value`) and IDs that exist (`runtime.path_params`).
+
+The requests are hostile on purpose. A host that is not local is refused unless `runtime.allow_non_local: true`. Like the Spectral stage, it has a **canary**: the same checks run against a fake service with planted faults (`scripts/runtime_canary.py`) and must find exactly those four rules, otherwise `ENG-001`. The fake service also serves as a demo: `python3 scripts/runtime_canary.py examples/orders.openapi.yaml 8000 [positional crash leak trace-id]`.
+
+## Reports
+
+### Check report
+
+`local_check.py` writes `.api-standards/report.html` (one self-contained page, opens in any browser) and `.api-standards/report.json` (the same content for tools and AI agents). It holds the result, a short **To do** list, every violation grouped by rule with **how to fix it** (hints in `rules/fixes.yaml`; a fix that is a team's decision is flagged), paths relative to the repo so the file can be shared, what was **not** checked, and the checklist the independent review must cover. The report never changes the exit code.
+
+### Runtime report
+
+The runtime stage gates four rules on a running instance; the runtime report shows a person everything a running API answers, module by module, from scenarios written for one service:
+
+1. Copy `examples/probe_example.py`, a worked example for one service, and change the scenarios for yours. It uses `scripts/probe_lib.py`, which records requests and responses and applies the checks that hold for any response (status, headers, envelope, error shape, formats).
+2. Run the probe against a **local, disposable** instance with test data: it sends invalid and hostile requests on purpose.
+3. Build the page:
+   ```bash
+   python3 scripts/runtime_report.py --probe probe-result.json --spec <spec>
+   ```
+   English by default, `--lang vi` for Vietnamese.
+
+The page joins two sources, the probe (runtime) and the spec check (spec): an overview (screenshot at the top), then one page per module with what to fix and each API's checks.
+
+![Runtime report, one module: totals, what to fix with hints, and each API's checks](docs/images/runtime-report-module.png)
+
+It is not a gate, and it has been tried on one backend so far.
+
+## Place in the ontology framework
+
+APIs are built from an ontology, as set out in the "API criteria control framework" document (criteria `API-01` to `API-32`). This repo is **tier 1** of that model; the framework is **tier 2**.
+
+| | Tier 1: this repo | Tier 2: the framework |
+|---|---|---|
+| Answers | What the API looks like on the wire: URLs, data formats, envelope, errors, pagination, headers | What the API does: who may call it, which data it may expose, audit, limits, performance |
+| Needs the ontology | No | Yes |
+| Depends on the backend language | No (checks the spec and HTTP) | Yes (Semgrep, router guard, `RequestContext`) |
+| Shared | `rules/registry.yaml` and `scripts/gate.py` give one verdict for both tiers; tier 2 writes `findings/framework.*.jsonl` | |
+
+Dependencies go one way: the tier 2 generator produces specs that follow tier 1 (`$ref` to `common.yaml`, errors from the catalog). Tier 1 knows nothing of the ontology, so it also checks code that is not generated yet. A spec from the generator that fails tier 1 means the generator is wrong. Each rule belongs to one tier only; which framework criterion maps to which rule here is in [docs/purpose.md](docs/purpose.md), section 5.
+
+## Status and next steps
+
+On 2026-12-11 the direction changed: APIs are built from an ontology, and this repo is tier 1 of the framework. The three-step AI review (list the endpoints, grade each group, report) is no longer the main check; it is the independent review step and the way to grade code not generated from the ontology.
+
+Decisions taken when comparing the two rule books, applied on 2026-12-11 (not yet released under a version tag):
+
+- errors keep the `ERR-001` format, not RFC 9457 (no change needed);
+- URLs start with the major version, `/v1`: new Group 1 rule `URL-001`, checked by Spectral;
+- pagination stays `page`/`page_size`, with cursors only as in `COL-004` (no change needed);
+- user data is sent with `Cache-Control: no-store` (`HDR-006`, no change needed);
+- `Idempotency-Key` for critical writes (`HDR-004`) is now Group 1. Timeouts (`REL-007`) went to Group 1 too, then back to Group 2 the same day, because no machine check here can see them (see below).
+
+Every Group 1 rule now has a machine check: `RES-006`, `STS-003`, `ERR-004` and `ERR-005` are gated by the [runtime stage](#runtime-stage); `GEN-003`, `REL-001` and `REL-007`, which only a reader of the code can judge, moved to Group 2.
+
+The workflow (`CLAUDE.md`, `AGENTS.md`, the `api-workflow` skill, `init.py`) now has two paths: change the ontology and run the generator, or, for an API not generated from it, write the spec first. Both end with the check and the independent review (skill `review`).
+
+Open items: one exemption book for Group 2 in both tiers, running the runtime stage on a real service in CI, and running tier 1 on specs from the real generator, which does not exist yet. Details and order: [docs/purpose.md](docs/purpose.md), sections 5 to 9.
+
+## Reference
+
+### Commands
 
 All scripts need python3. The checks also need node, npm and git. Tools are pinned in `tools.lock` and installed on first use into `~/.cache/api-standards/<VERSION>-<hash>/` (a Python venv with PyYAML via `pip --require-hashes`, and Spectral via `npm ci`); `API_STANDARDS_CACHE` changes the folder. Nothing is taken from the machine's own packages.
 
 | Command | Purpose |
 |---|---|
-| `scripts/check.py` | The gate. Runs stages, writes `findings/<stage>.jsonl`, prints the verdict. `--spec [NAME=]PATH` (repeatable) and `--stage spec\|copies\|catalog` for a quick, partial check; `--format json` for agents and CI; `--emit-only` to write findings without a verdict |
-| `scripts/local_check.py` | What a developer runs: `check.py` + error codes + migrations, then writes the report. `--spec` for one file, `--report-dir`, `--no-report` |
+| `scripts/check.py` | The gate. Runs stages, writes `findings/<stage>.jsonl`, prints the verdict. `--spec [NAME=]PATH` (repeatable) and `--stage spec\|copies\|catalog\|runtime` for a quick, partial check; `--runtime-url` to probe a running instance; `--format json` for agents and CI; `--emit-only` to write findings without a verdict |
+| `scripts/local_check.py` | What a developer runs: `check.py` + error codes + migrations, then writes the report. `--spec` for one file, `--runtime-url` for the runtime stage, `--report-dir`, `--no-report` |
+| `scripts/runtime_check.py`, `scripts/runtime_canary.py` | The [runtime stage](#runtime-stage), and its fake service (canary, tests, demo) |
 | `scripts/gate.py` | The verdict over every `findings/*.jsonl`: Group 1 fails, Group 2 fails unless an approved, unexpired exception matches, Group 3 is printed. Run by `check.py`; can be run alone after `check.py --emit-only` |
-| `scripts/init.py` | One-command setup of a service repo (see Quick start) |
-| `scripts/sync_copies.py` | `--write` creates or updates the managed copies, `--check` fails if one drifted from the version in use |
+| `scripts/init.py` | One-command setup of a service repo (see [Quick start](#quick-start)) |
+| `scripts/sync_copies.py` | `--write` creates or updates the [managed copies](#managed-copies), `--check` fails if one drifted from the version in use |
 | `scripts/check_error_codes.py`, `scripts/check_migrations.py` | ERR-002 / ERR-003 (error codes against the catalog) and REL-002 (audit columns in SQL migrations) |
+| `scripts/runtime_report.py` | Builds the [runtime report](#runtime-report) from a probe result and a spec |
 | `scripts/project_config.py` | Validates the config and can emit the Spectral ruleset for it |
 | `scripts/resolve_spec.py` | Resolves `$ref` in a spec and prints JSON |
 | `scripts/toolchain.py` | `install` or `paths` for the pinned tools |
@@ -108,10 +191,11 @@ Stages of `check.py`, each writing its own findings file:
 | `base.spec` | Spectral: OpenAPI structure and the conventions ruleset, per spec; then the **canary**: `examples/bad.openapi.yaml` must fail with exactly the rule codes in `examples/bad.expected-rules.txt`, otherwise the chain is broken (`ENG-001`) |
 | `base.copies` | Managed copies are in step with the version in use: shared schema, `AGENTS.md`, PR template, CODEOWNERS (GEN-002, ENG-003) |
 | `base.catalog` | Error codes from the specs (and from `service.error_codes_command`, if set) against the shared and the service catalog, and against the catalog at the merge base with `base_branch` (ERR-002, ERR-003) |
+| `base.runtime` | Only with a running instance: the [runtime stage](#runtime-stage) (RES-006, STS-003, ERR-004, ERR-005), then its canary |
 
 A tool failure becomes a finding `ENG-001` and fails the run: there is no `|| true` and no "empty output means pass".
 
-## Configuration
+### Configuration
 
 `api-standards.config.yaml` at the service root holds every input of the checks, so a local run and CI use the same settings (template: [docs/api-standards.config.example.yaml](docs/api-standards.config.example.yaml)). It describes the project; it cannot turn rules off or relax them. Unknown keys fail the check.
 
@@ -127,26 +211,26 @@ A tool failure becomes a finding `ENG-001` and fails the run: there is no `|| tr
 | `session_cookie_name` | HDR-003: the cookie is `__Host-<name>`; default `session` |
 | `plural_allowlist` | Resource nouns that do not end in "s", `me` and `settings` included: there is no shared list. Add a word only when it really is the resource name |
 | `service` | Optional `error_codes_command` (prints `[{"code", "location"}]`), `routes_command`, `infra_routes` |
+| `runtime` | Optional, for the [runtime stage](#runtime-stage): `base_url`, `start_command`, `start_timeout_seconds`, `cookie_env`, `path_params`, `origin`, `allow_non_local`, `timeout_seconds` |
 
 ### Exceptions (Group 2)
 
 A Group 2 finding passes only with an entry in `api/exceptions.yaml` (template: [docs/exceptions.example.yaml](docs/exceptions.example.yaml)) with `id`, `rule`, `target`, `reason`, `risk`, `plan`, `approved_by` and `review_date`. The `target` is `<spec name>:<path in the spec>` (for example `api:paths./tenant-settings.put`), matched as a prefix on whole segments. An entry past its `review_date` fails again. Group 1 has no exceptions. CODEOWNERS makes a backend lead approve every change to the register. **An AI does not add exceptions: it asks the user.**
 
-## The report
+### Managed copies
 
-`local_check.py` writes `.api-standards/report.html` (one self-contained page, opens in any browser) and `.api-standards/report.json` (the same content for tools and AI agents). It holds the result, a short **To do** list, every violation grouped by rule with **how to fix it** (hints in `rules/fixes.yaml`; a fix that is a team's decision is flagged), paths relative to the repo so the file can be shared, what was **not** checked, and a checklist of what must still be reviewed by hand. The report never changes the exit code.
+A service keeps copies of a few files from this repo. `scripts/sync_copies.py --write` creates and updates them; `--check` (stage `base.copies`) fails when one drifted from the version the service uses.
 
-## Runtime probe and report
+| Copy in the service | Source here | How it is kept in step |
+|---|---|---|
+| `api/common.yaml` | `schemas/v1/common.yaml` | Identical (GEN-002) |
+| `AGENTS.md` (or `CLAUDE.md`) | `AGENTS.md` | Managed block: identical between the begin and end markers; anything outside is the project's own |
+| `.github/pull_request_template.md` | `docs/pull_request_template.md` | Managed block; links point to the service's `standards_repo` at its version |
+| `.github/CODEOWNERS` | `docs/CODEOWNERS.example` | Every protected path, and every spec in the config, is listed with an owner; the owners are the project's own |
 
-The spec check cannot see the running API. For that there is a separate, human-facing view:
+The shared error codes are not copied: `check_error_codes.py` reads them from this repo.
 
-- `scripts/probe_lib.py` records requests and responses and applies the checks that hold for any response (status, headers, envelope, error shape, formats).
-- `examples/probe_example.py` is a worked example for one service; copy it and change the scenarios for another.
-- `scripts/runtime_report.py --probe probe-result.json --spec <spec>` builds one HTML page: an overview, then one page per module. English by default, `--lang vi` for Vietnamese.
-
-Run a probe only against a **local, disposable** instance with test data: it sends invalid and hostile requests on purpose. The report is not a gate. It was tried on one backend so far.
-
-## CI (hard gate)
+### CI (hard gate)
 
 | File | Role |
 |---|---|
@@ -157,20 +241,42 @@ The workflow has two jobs and runs the same commands as a developer machine, so 
 
 | Job | Runs | Covers |
 |---|---|---|
-| `contract` | `scripts/check.py --config <config_path>` | GEN-001, GEN-002, Spectral rules, managed copies, error codes (ERR-002, ERR-003 against the base branch), Group 2 exceptions |
+| `contract` | `scripts/check.py --config <config_path>` | GEN-001, GEN-002, Spectral rules, managed copies, error codes (ERR-002, ERR-003 against the base branch), Group 2 exceptions; with `runtime` in the config, the runtime stage (the optional secret `runtime_session_cookie` becomes `API_STANDARDS_SESSION_COOKIE`) |
 | `migrations` | `scripts/check_migrations.py` | REL-002 |
 
 Its inputs are `standards_repo`, `standards_ref` (must equal `standards_version` in the config), `config_path` and `migrations_dir`. The specs, paths and base branch come from `api-standards.config.yaml`, not from the workflow. Exit 1 (violations) and exit 2 (the check could not run) both fail the job.
 
 CI blocks merges only when the jobs are set as **required checks** in branch protection (applied to admins too). The workflows have not run on GitHub with the current version yet.
 
-## Versioning and release
+### Versioning and release
 
 - `VERSION` is the release version. `.claude-plugin/plugin.json` `version` must equal it, and the release tag `vX.Y.Z` must equal it (tests enforce both).
 - A service pins the version in `standards_version`, and its CI checks out api-standards at the same tag. Bump it together with `sync_copies.py --write`.
+- Plugin users update with `claude plugin marketplace update api-standards`, then `claude plugin update api-standards@api-standards`. Claude Code offers updates only when `version` in `plugin.json` changes.
 - Released error codes are never removed and never change meaning (ERR-003).
 
-## Run the tool's own tests
+### Repository contents
+
+| Path | What it holds |
+|---|---|
+| `CLAUDE.md`, `AGENTS.md` | Required workflow for Claude Code, and the summary of the conventions for AI agents and developers |
+| `docs/rules.md` | Rule text, the authoritative version. When `AGENTS.md` and `rules.md` differ, `rules.md` is right |
+| `docs/purpose.md` | The one design document: purpose, role, decisions, known problems, next steps |
+| `docs/*.example*`, `docs/pull_request_template.md`, `docs/CODEOWNERS.example` | Templates for a service repo: config, exception register, error catalog, CI file, PR checklist, CODEOWNERS |
+| `docs/images/` | Screenshots used in this README |
+| `rules/registry.yaml` | Group, policy and Spectral result ids of each rule |
+| `rules/fixes.yaml` | How to fix each rule, shown next to a violation in the report |
+| `schemas/v1/common.yaml` | Shared schemas (`Id`, `Timestamp`, `Date`, `Money`, `Pagination`, `CursorPagination`, `Error`, `Job`, ...) |
+| `errors/catalog.yaml` | Shared error codes (`INVALID_REQUEST`, `NOT_FOUND`, `FORBIDDEN`, ...) |
+| `examples/` | `orders.openapi.yaml` (compliant), `bad.openapi.yaml` (deliberately broken, used as the canary), `bad.expected-rules.txt`, `probe_example.py` |
+| `eval/` | Samples with planted violations, answer keys and results of measuring AI review |
+| `spectral/` | The Spectral ruleset (`rules.mjs`, `functions/`), the OpenAPI structure ruleset, and `test/rules.test.mjs` |
+| `scripts/` | The checking tools and their tests (see [Commands](#commands)) |
+| `skills/`, `.claude-plugin/` | The five Claude Code skills, plugin and marketplace manifests |
+| `.github/workflows/` | `api-checks.yml` (reusable CI for a service) and `self-test.yml` (tests of this repo) |
+| `VERSION`, `tools.lock` | The release version, and the pinned tool versions with checksums |
+
+### Run the tool's own tests
 
 ```bash
 node --test spectral/test/rules.test.mjs
@@ -181,15 +287,3 @@ python3 -m pytest scripts/ -q
 ```
 
 The Python tests need `pytest` and `pyyaml`. One test checks the release tag and is skipped unless `HEAD` has a `v*` tag (or `RELEASE_TAG` is set).
-
-## Not checked automatically
-
-- Rules marked `Scan: AI`.
-- Handler code and the running API: nothing in the gate compares them with the spec. The runtime probe helps a person, but it is not a gate and does not read code.
-- The service's own tests: run them in the service's CI.
-- Runtime behaviour: cookie attributes, the `Origin` check, transactions, auditing, per-object authorization, tenant isolation, sensitive data.
-- Rule `RES-006` (a request body of the wrong JSON type returns `400`): only AI review checks it, and how reliably is not measured yet.
-
-## Status and next steps
-
-The chosen direction is that an AI reads the code and grades it against `rules.md` in three steps (list the endpoints, grade each group, report), with the spec checker kept as it is. How much this lowers violations has not been measured; that is the next step. Known open item: several documents and 12 rules still describe a "spec first" order of work, to be settled after the measurement. Details: [docs/purpose.md](docs/purpose.md).

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Write the report of a local_check.py run: what passed, what failed, what was NOT checked, and what a person
-(or an AI agent) still has to review by hand.
+"""Write the report of a local_check.py run: what passed, what failed, what was NOT checked, and what an
+independent reviewer (an agent that did not write the code, skill `review`) still has to grade.
 
 local_check.py calls this after the steps ran (unless --no-report). It writes two files, by default into
 <service repo>/.api-standards/:
@@ -50,6 +50,7 @@ RUNTIME = [
     "Every write is audited (REL-002)",
     "Permissions are checked per object; another tenant's object returns `404`",
     "`tenant_id` comes only from the authenticated session",
+    "The acting user comes only from the authenticated session, never from an ID in the request",
     "Sensitive data is neither returned nor logged",
 ]
 
@@ -268,7 +269,7 @@ footer{margin-top:3rem;padding-top:1rem;border-top:1px solid var(--line);color:v
 
 VERDICT_TEXT = {
     "PASS": "Every step that ran passed. That is not the same as compliant: read \"Not checked in this run\" and "
-            "\"Review by hand\" below.",
+            "\"Independent review\" below.",
     "FAIL": "At least one convention is broken. Fix the spec or the code (never the rules, the shared schema or the "
             "tools), then run the check again.",
     "INCOMPLETE": "A step could not run, so this is <strong>not</strong> a pass. See \"Not checked in this run\" for "
@@ -355,7 +356,7 @@ def render_html(m: dict) -> str:
     if failing is not None:
         cards = [(str(failing), "failing findings"), (str(len(todo)), "things to fix"),
                  (str(sum(1 for g in todo if g["decision"])), "need a decision")] + cards
-    cards.append((str(len(rv["rules"]) + len(rv["ci_only"])), "rules to review by hand"))
+    cards.append((str(len(rv["rules"]) + len(rv["ci_only"])), "rules for independent review"))
 
     h = [f'<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8">'
          f'<meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -395,8 +396,9 @@ def render_html(m: dict) -> str:
     h.append("<li>Rules marked <code>Scan: AI</code> and the behaviour that only shows while the service runs are never "
              "checked by a command: see the next section.</li></ul>")
 
-    h.append('<h2 id="review">Review by hand</h2><p class="note">No command checks these. Tick each one after reading the spec and '
-             "the code, and say which you could not review. (Ticks are not saved.)</p>"
+    h.append('<h2 id="review">Independent review</h2><p class="note">No command checks these. An agent that did not write the '
+             "code grades them (the <code>review</code> skill); tick each one after reading the spec and the code, and say "
+             "which you could not review. (Ticks are not saved.)</p>"
              "<h3>Rules marked <code>AI</code> or <code>CI + AI</code></h3>")
     h.append("".join(f'<label class="item"><input type="checkbox"><span><strong>{esc(r["code"])}</strong> {esc(r["title"])} '
                       f'<span class="note">Scan: {esc(r["scan"])}</span>{link(r.get("link"))}</span></label>' for r in rv["rules"]))
