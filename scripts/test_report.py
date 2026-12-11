@@ -65,6 +65,7 @@ def test_rules_without_a_code_lists_only_the_ai_rows():
     rows = report.review_no_code(RULES_MD)
     assert any("per object" in r for r in rows) and any("Sensitive data" in r for r in rows)
     assert any("tenant_id" in r for r in rows)
+    assert any("acting user" in r for r in rows)
 
 
 # ---------- the HTML ----------

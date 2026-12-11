@@ -51,6 +51,10 @@ V2_PATHS = {
     "waivers": "standards/waivers.yaml",
 }
 V2_SERVICE = {"routes_command": None, "error_codes_command": None, "infra_routes": []}
+# Stage base.runtime (scripts/runtime_check.py): a running, disposable instance of the service.
+V2_RUNTIME = {"base_url": None, "start_command": None, "start_timeout_seconds": 60, "origin": None,
+              "cookie_env": "API_STANDARDS_SESSION_COOKIE", "path_params": {}, "allow_non_local": False,
+              "timeout_seconds": 10}
 V2_DEFAULTS = {
     "version": 2,
     "standards_version": None,
@@ -63,6 +67,7 @@ V2_DEFAULTS = {
     "base_branch": "main",
     "required_stages": [],
     "service": V2_SERVICE,
+    "runtime": V2_RUNTIME,
 }
 SPEC_NAME = re.compile(r"^[a-z][a-z0-9_-]*$")
 STAGE_ID = re.compile(r"^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$")
@@ -141,6 +146,25 @@ def validate_v2(raw: dict) -> dict:
             raise ConfigError(f"service.{k} must be a shell command")
     svc["infra_routes"] = _str_list(svc["infra_routes"], "service.infra_routes")
     cfg["service"] = svc
+    rt = _mapping(cfg["runtime"], "runtime", V2_RUNTIME)
+    for k in ("base_url", "origin"):
+        if rt[k] is not None and (not isinstance(rt[k], str) or not re.match(r"^https?://[^/\s]+", rt[k])):
+            raise ConfigError(f"runtime.{k} must be an http(s) URL, got {rt[k]!r}")
+    if not isinstance(rt["cookie_env"], str) or not re.match(r"^[A-Z_][A-Z0-9_]*$", rt["cookie_env"]):
+        raise ConfigError("runtime.cookie_env must be the name of an environment variable, e.g. API_STANDARDS_SESSION_COOKIE")
+    if not isinstance(rt["path_params"], dict) or not all(isinstance(k, str) and isinstance(v, (str, int))
+                                                          for k, v in rt["path_params"].items()):
+        raise ConfigError("runtime.path_params must map a path parameter name to an ID that exists, e.g. order_id: ord_1")
+    if not isinstance(rt["allow_non_local"], bool):
+        raise ConfigError("runtime.allow_non_local must be true or false")
+    for k in ("timeout_seconds", "start_timeout_seconds"):
+        if not isinstance(rt[k], (int, float)) or isinstance(rt[k], bool) or rt[k] <= 0:
+            raise ConfigError(f"runtime.{k} must be a positive number")
+    if rt["start_command"] is not None and (not isinstance(rt["start_command"], str) or not rt["start_command"].strip()):
+        raise ConfigError("runtime.start_command must be a shell command")
+    if rt["start_command"] and not rt["base_url"]:
+        raise ConfigError("runtime.start_command needs runtime.base_url: the URL the started service listens on")
+    cfg["runtime"] = rt
     return cfg
 
 

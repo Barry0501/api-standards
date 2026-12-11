@@ -1,84 +1,158 @@
-# api-standards: mục đích, hiện trạng, việc tiếp theo
+# api-standards: purpose, role, next steps
 
-Cập nhật ngày 2026-12-09. Đây là tài liệu thiết kế duy nhất của repo; các bản thiết kế khác đã bỏ (xem mục 8).
+Updated 2026-12-11. This is the repo's only design document; the other design documents were dropped (see section 10).
 
-## 1. Mục đích
+## 1. Purpose
 
-**Mọi API do AI viết đều tuân theo bộ quy ước REST của chúng ta** ([rules.md](rules.md)).
+**Every API follows our REST conventions** ([rules.md](rules.md)), whether a generator, an AI or a person wrote it.
 
-Thứ được chấm là API mà client thực sự gọi, không phải tài liệu hay các bước đã đi qua.
+What is graded is the API a client really calls, not the documents or the steps that led to it.
 
-Câu hỏi để xét một tính năng mới của repo:
+Since 2026-12-11, APIs are built the ontology way set out in the "API criteria control framework" document (from here on the **framework**, 32 criteria `API-01` to `API-32`). This repo is **tier 1** of that model; the framework is **tier 2** (section 2).
 
-> Nó có làm giảm số vi phạm quy ước trong API do AI viết không?
+The question for judging a new feature of the repo:
 
-Viết spec trước không phải mục đích. Repo không đi giải quyết thứ tự làm việc.
+> Does it lower the number of convention violations in running APIs?
 
-## 2. Repo có gì
+Writing the spec by hand first is not a goal. In the ontology approach, the spec is generated from the ontology.
 
-| Phần | Nội dung |
+## 2. Two tiers
+
+| | Tier 1: this repo | Tier 2: the framework |
+|---|---|---|
+| Answers | What the API looks like on the wire | What the API does, who may call it, which data it may expose |
+| Needs the ontology | No | Yes |
+| Depends on the backend language | No (checks the spec and HTTP) | Yes (Semgrep, router guard, `RequestContext`) |
+| Contains | `rules.md`, `schemas/v1/common.yaml`, `errors/catalog.yaml`, Spectral rules, the probe that checks responses | Generator, policy engine, RLS, PII by purpose, audit, NFR, Schemathesis, k6, runtime guards |
+| Shared | `rules/registry.yaml` + `scripts/gate.py` are the standards evaluator for both tiers | Writes results to `findings/framework.*.jsonl` in the same format |
+
+**Dependencies go one way.** Tier 2 uses tier 1: the generator `$ref`s `common.yaml`, generates errors from `errors/catalog.yaml`, and generates URLs, fields and pagination according to `rules.md`. Tier 1 knows nothing of the ontology.
+
+**Why two tiers rather than one:**
+
+1. **They change at different speeds.** Shape conventions change rarely and are pinned by version tag (`standards_version`). The ontology and the security criteria change with the business.
+2. **Tier 1 works where there is no ontology yet:** modules moving to the framework, old code, external integration APIs.
+3. **Tier 1 is the test of the generator.** Under the framework an AI does not hand-write the OpenAPI skeleton, the DTOs or the error responses, so shape violations now come from the generator. A generated spec that fails Spectral means the generator is wrong.
+4. **The gate infrastructure already exists.** `registry.yaml` has `policy: framework`; `gate.py` already has a framework column, waivers of at most 14 days with a compensating control, action-id targets (`QIZ-ACT-012`), and fails closed (`ENG-001`).
+
+**So the repo's role is:**
+
+- the standard for the API shape that the generator must produce;
+- the shape checker (Spectral, error codes, migrations) for generated specs and for old code;
+- the shared gate (`gate.py`) for both tiers;
+- AI review in three steps (section 7, skill `review`), used in the framework's "independent review" step and for code not generated from the ontology.
+
+## 3. What the repo holds
+
+| Part | Contents |
 |---|---|
-| Quy ước | [rules.md](rules.md): 56 quy tắc. [AGENTS.md](../AGENTS.md) là bản tóm tắt cho AI, [CLAUDE.md](../CLAUDE.md) là quy trình bắt buộc khi Claude Code viết API |
-| Nhóm quy tắc | `rules/registry.yaml`: 40 quy tắc nhóm 1 (luôn chặn), 11 nhóm 2 (chặn trừ khi có ngoại lệ được duyệt), 5 nhóm 3 (khuyến nghị) |
-| Ai quét quy tắc | Dòng `Scan:` trong `rules.md`: 26 `CI`, 18 `CI + AI`, 12 `AI` |
-| Máy kiểm | `scripts/check.py` (cổng chặn) và `scripts/local_check.py` (chạy một lệnh ở máy). Chỉ kiểm **spec OpenAPI**: 43 quy tắc có luật Spectral, kèm mã lỗi, migration, ngoại lệ, bản sao được quản lý, và báo cáo HTML/JSON có gợi ý cách sửa (`rules/fixes.yaml`) |
-| Dùng trong repo service | Plugin Claude Code với 4 skill (`setup`, `api-workflow`, `check`, `runtime-report`), workflow CI dùng lại được (`api-checks.yml`: job `contract` chạy `check.py`, job `migrations` chạy `check_migrations.py`; mọi đầu vào lấy từ file config), các file mẫu trong `docs/` |
-| Probe và báo cáo runtime | `scripts/probe_lib.py` (ghi lại request và response, kiểm những gì response nào cũng phải có), `examples/probe_example.py` (ví dụ cho một service, phải sửa theo service khác), `scripts/runtime_report.py` (sinh trang HTML: tổng quan rồi từng module; mặc định tiếng Anh, `--lang vi` cho tiếng Việt), skill `runtime-report`. Đây là bản xem cho người, không phải cổng chặn |
-| Mẫu | `examples/orders.openapi.yaml` (đúng), `examples/bad.openapi.yaml` (cố tình sai), `schemas/v1/common.yaml`, `errors/catalog.yaml` |
+| Conventions | [rules.md](rules.md): 57 rules. [AGENTS.md](../AGENTS.md) is the summary for AI, [CLAUDE.md](../CLAUDE.md) the required workflow when Claude Code writes an API |
+| Rule groups | `rules/registry.yaml`: 40 Group 1 rules (always block, each with a machine check), 12 Group 2 (block unless an approved exception exists), 5 Group 3 (recommendations). The decisions in section 5 are applied |
+| Who scans a rule | The `Scan:` line in `rules.md`: 27 `CI`, 22 `CI + AI`, 8 `AI` (none of the 8 is Group 1) |
+| Machine check | `scripts/check.py` (the gate) and `scripts/local_check.py` (one command on a developer machine). Checks the **OpenAPI spec**: 44 rules with Spectral rules, plus error codes, migrations, exceptions, managed copies, and an HTML/JSON report with fix hints (`rules/fixes.yaml`). With a running, disposable instance, stage `base.runtime` (`scripts/runtime_check.py`) also gates `RES-006`, `STS-003`, `ERR-004`, `ERR-005` with requests generated from the spec, guarded by a canary (`scripts/runtime_canary.py`) |
+| Gate | `scripts/gate.py`: reads every `findings/<tier>.<stage>.jsonl`, takes the group from `registry.yaml`, applies exceptions (tier 1) and waivers (tier 2). `check.py --emit-only` + `gate.py` are tier 1's part of `make verify` |
+| Use in a service repo | Claude Code plugin with 5 skills (`setup`, `api-workflow`, `check`, `review`, `runtime-report`), a reusable CI workflow (`api-checks.yml`: job `contract` runs `check.py`, job `migrations` runs `check_migrations.py`; every input comes from the config file), templates in `docs/` |
+| Probe and runtime report | `scripts/probe_lib.py` (records requests and responses, checks what every response must have), `examples/probe_example.py` (an example for one service, to be adapted for another), `scripts/runtime_report.py` (builds an HTML page: an overview, then one page per module; English by default, `--lang vi` for Vietnamese), skill `runtime-report`. A view for people, with scenarios written per service; the gate for runtime behaviour is stage `base.runtime` |
+| Samples | `examples/orders.openapi.yaml` (correct), `examples/bad.openapi.yaml` (deliberately wrong, used as the self-test fixture), `schemas/v1/common.yaml`, `errors/catalog.yaml` |
+| Measurement | `eval/`: samples with planted violations and AI grading results (section 9) |
 
-Kiểm thử của chính repo: 8 test Node cho luật Spectral, 122 test Python chạy qua và 1 bị bỏ qua (kiểm tra bản phát hành, chỉ chạy khi HEAD có tag `v*`), cộng `self-test.yml` và `api-checks.yml` trên GitHub (chưa chạy với bản hiện tại). Máy chưa có pytest hệ thống: chạy bằng một venv riêng có `pytest` và `pyyaml`.
+The repo's own tests: 9 Node tests for the Spectral rules, 167 Python tests passing and 1 skipped (the release check, which runs only when HEAD has a `v*` tag), plus `self-test.yml` and `api-checks.yml` on GitHub (not yet run with the current version). The machine has no system pytest: run them in a separate venv with `pytest` and `pyyaml`.
 
-## 3. Máy kiểm làm được gì và không làm được gì
+## 4. What the machine check does and does not do
 
-| Máy làm | Máy không làm |
+| Tier 1's machine does | Tier 1's machine does not |
 |---|---|
-| Đọc spec và chấm 43 quy tắc | Đọc code của service |
-| Kiểm mã lỗi trong spec với catalog | Gọi API đang chạy (việc này do probe riêng làm, xem phần 2) |
-| Kiểm cột audit trong migration | Chạy test của dự án |
-| Kiểm ngoại lệ và bản sao được quản lý | So code với spec |
+| Read the spec and grade 44 rules | Read the service's code |
+| Check error codes in the spec against the catalog | Call the running API without a configured instance (the runtime stage then says `NOT RUN`) |
+| Check audit columns in migrations | Run the project's tests |
+| Probe a running instance for `RES-006`, `STS-003`, `ERR-004`, `ERR-005` (stage `base.runtime`, 2026-12-11) | Reach code paths its generated requests do not trigger |
+| Check exceptions and managed copies | Compare the code with the spec |
 
-**Bằng chứng (2026-12-08):** một server nhận mảng thay cho object (`[[...],"a1",null]` thay vì `{...}`, cả ở cấp ngoài lẫn object con) được kiểm với spec mẫu đúng. Kết quả `PASS`, exit 0. Cùng server đó trả `200` dạng text trong khi spec đòi `201` JSON, vẫn `PASS`.
+**Evidence (2026-12-08):** a server that accepts an array instead of an object (`[[...],"a1",null]` instead of `{...}`, at the top level and in nested objects) was checked against the correct sample spec. Result `PASS`, exit 0. The same server returning `200` as text where the spec requires `201` JSON still got `PASS`. Since 2026-12-11 the runtime stage catches the first fault (its canary plants it); the second is outside its four rules.
 
-**Probe runtime (2026-12-09):** chạy thử trên một backend thật (40 API, 10 module, 1421 kiểm tra, database dùng một lần). Probe không thấy lỗi mảng-thay-object ở server đó, và thấy những chỗ spec không nói: tiền trả về là số trần (DAT-005), key viết hoa trong `by_status` (DAT-001), field `_at` chứa `"23:59"` (DAT-002). Nó vẫn không đọc code, nên transaction, audit, tenant, timeout và DTO vẫn thuộc review tay. Mới thử trên một dự án.
+**Runtime probe (2026-12-09):** tried on a real backend (40 APIs, 10 modules, 1421 checks, a throwaway database). The probe found no array-instead-of-object fault in that server, and found things the spec does not say: money returned as a bare number (DAT-005), upper-case keys in `by_status` (DAT-001), an `_at` field holding `"23:59"` (DAT-002). Tried on one project only.
 
-Vì vậy mọi thứ liên quan đến code, hành vi lúc chạy và việc code có khớp spec đều dựa vào review tay: 30 quy tắc `AI` hoặc `CI + AI`, cộng phần "Rules without a code" (tenant, phân quyền, dữ liệu nhạy cảm).
+**In the ontology approach, tier 2 fills what tier 1 does not do:**
 
-## 4. Hướng đã chọn: AI đọc code và chấm theo `rules.md`
-
-| Quyết định | Tại sao |
+| Tier 1 gap | Tier 2 fills it with |
 |---|---|
-| Không cần OpenAPI spec | Mục đích không đòi spec. Nhiều dự án chỉ có code. Spec không gắn với code thì chấm nó không nói gì về code |
-| Không phụ thuộc ngôn ngữ | Đổi ngôn ngữ thì cách kiểm vẫn dùng được |
-| Máy kiểm spec giữ nguyên, không mở rộng thêm | Chưa có số đo cho thấy mở rộng đáng công |
+| Does the code match the spec | API-01: compare routes with the ontology at startup; validate responses before sending |
+| What the server does with the wrong data type (STS-003, RES-006) | Done in tier 1 (stage `base.runtime`, 2026-12-11); API-24 Schemathesis can add depth |
+| DTOs, never entities (GEN-003, Group 2 since 2026-12-11) | API-06: generated DTOs + Semgrep |
+| Technical details leaking in errors (ERR-004) | Tier 1 scans every error response of the runtime stage; API-10 covers the paths it does not reach |
+| Tenant, authorization, sensitive data ("Rules without a code") | API-03, 05, 07, 08 |
 
-Cái giá: AI có thể bỏ sót, và hai lần chạy có thể ra kết quả khác nhau. Đây không phải bảo đảm tuyệt đối.
+The old reason for not trusting the spec checker was "the spec is not tied to the code". That reason no longer holds when the spec is generated from the ontology and tier 2 makes sure the code matches it.
 
-**Thử một lần (2026-12-08):** một agent mới, không được gợi ý, review đoạn code nhận mảng và nêu được lỗi ở mức "có khả năng". Giới hạn: chỉ một lần; câu hỏi có nhắc "khác spec" và đưa kèm spec. Chưa phải số đo.
+## 5. Decisions from comparing with the framework (2026-12-11)
 
-## 5. Quy trình: 3 bước
+| # | Difference | Decision |
+|---|---|---|
+| 1 | Error format: ERR-001 or RFC 9457 (API-27) | Keep ERR-001: `{ "error": { code, message, details, trace_id } }` |
+| 2 | Version prefix (API-28) | Use `/v1`. The repo has no rule for it yet |
+| 3 | Cursor pagination (API-30) | Follow the repo: `page`/`page_size` by default, cursors only for infinite-scroll lists (COL-004) |
+| 4 | `ETag` caching for GET (API-31) | Use `Cache-Control: no-store` for user data (HDR-006) |
+| 5 | Group of timeouts and idempotency | `Idempotency-Key` for critical writes (HDR-004) is Group 1. Timeouts (REL-007) were made Group 1, then moved back to Group 2 the same day: no machine check here can see them (condition 3, section 6) |
+| 6 | "Token" in the framework | Means the session cookie of HDR-003 |
+
+**Owner of each overlap.** Each rule belongs to one tier only, so that one violation does not give two findings with two groups and two exemption books:
+
+| Framework criterion | Belongs to |
+|---|---|
+| API-27 | ERR-001 (tier 1) |
+| API-28 | New URL rule (tier 1) |
+| API-30 | COL-001, COL-004 (tier 1) |
+| API-31 | HDR-006 (tier 1); response compression is left to the gateway |
+| API-13 | HDR-004 (tier 1, Group 1) |
+| API-15 | Timeouts: REL-007 (tier 1, Group 2). Rate limiting: tier 2 |
+| API-19, API-25, API-29 | HDR-005, STS-002 + HDR-007, REL-006 (tier 1) |
+| API-14 | Pagination: COL-001 (tier 1). `maxLength`, `maxItems`, body size limit: tier 2 |
+| API-11 | Error codes: ERR-003 (tier 1). Breaking changes in the spec (oasdiff): tier 2 |
+
+After the split, the framework keeps about 20 criteria on the ontology, security and operations. The framework document must be updated by whoever owns it to match the decisions above; this repo does not change it.
+
+Not confirmed: API-18 (idempotency for ordinary creates) stays in Group 2.
+
+**Applied on 2026-12-11** (not yet released under a version tag): decision 2 is the new Group 1 rule `URL-001` (the major version is set once, at the end of every server URL or at the start of every path), with a Spectral rule, the correct sample (`servers` ends in `/v1`) and the wrong sample (a path without it). Decision 5 moved `HDR-004` to Group 1 (`SHOULD` → `MUST`). Decisions 1, 3, 4 and 6 needed no change: the repo already said so.
+
+**Group 1 = machine-checked (2026-12-11).** To meet condition 3 (section 6), the four Group 1 rules a running instance can show (`RES-006`, `STS-003`, `ERR-004`, `ERR-005`) got the runtime stage, and the three that only a reader of the code can judge (`GEN-003`, `REL-001`, `REL-007`) moved to Group 2 (`MUST` → `SHOULD`): a violation now needs an approved exception instead of blocking without a machine to find it.
+
+## 6. Conditions for the two tiers not to overlap
+
+| # | Condition | State |
+|---|---|---|
+| 1 | Each rule belongs to one tier only (owner table in section 5) | Tier 1 side applied (`URL-001`, group of `HDR-004`); `registry.yaml` has no API-xx codes yet |
+| 2 | One exemption book for Group 2. Tier 1 exceptions now have only a `review_date` (the template says 2027-06-01), while tier 2 waivers last at most 14 days and need a compensating control. Proposal: Group 2 in both tiers uses waivers | Not decided |
+| 3 | Group 1 must have a machine check (framework principle 3) | Done 2026-12-11: `RES-006`, `STS-003`, `ERR-004`, `ERR-005` are gated by stage `base.runtime`; `GEN-003`, `REL-001`, `REL-007` moved to Group 2. The runtime stage runs only where a service has `runtime` in its config (or `--runtime-url`); add `base.runtime` to `required_stages` to make the condition hold in CI |
+
+## 7. AI review in three steps
+
+Before 2026-12-11 this was the main check. It is now an extra layer: the framework's "independent review" step, and the way to grade code not generated from the ontology. The cost is unchanged: an AI can miss things, and two runs can give different results.
+
+It runs as the plugin skill `review` ([skills/review/SKILL.md](../skills/review/SKILL.md)): step 4 of the `api-workflow` skill, after the machine check passes. If the agent that wrote the code is asked to review it, it starts a new agent for the grading. The report goes to `.api-standards/review.md`.
 
 ```text
-code ──> [1. Liệt kê] ──> [2. Chấm] ──> [3. Báo cáo] ──> sửa ──> chạy lại
+code ──> [1. List] ──> [2. Grade] ──> [3. Report] ──> fix ──> run again
 ```
 
-| Bước | Làm gì | Tại sao | Đầu ra |
+| Step | What | Why | Output |
 |---|---|---|---|
-| 1. Liệt kê | Tìm mọi route (kể cả khai báo gián tiếp) và phần dùng chung: middleware, xử lý lỗi, xác thực | Endpoint không được liệt kê thì không bao giờ được chấm | Danh sách endpoint kèm `file:dòng` |
-| 2. Chấm | Với mỗi endpoint, đi từng nhóm `GEN, URL, MTH, STS, RES, DAT, ERR, COL, HDR, REL` và phần "không có mã" | Bắt buộc kết luận từng ô để AI không lặng lẽ bỏ qua nhóm nào | Kết luận từng ô, kèm bằng chứng |
-| 3. Báo cáo | Gom vi phạm, chỉ cách sửa, nêu phần chưa kiểm được | Người sửa cần biết sửa gì, người duyệt cần biết phần nào chưa kiểm | Kết luận chung |
+| 1. List | Find every route (including indirect declarations) and the shared parts: middleware, error handling, authentication | An endpoint that is not listed is never graded | List of endpoints with `file:line` |
+| 2. Grade | For each endpoint, go through each chapter `GEN, URL, MTH, STS, RES, DAT, ERR, COL, HDR, REL` and the "no code" part | A verdict is required for every cell, so the AI cannot quietly skip a chapter | A verdict per cell, with evidence |
+| 3. Report | Gather the violations, say how to fix them, state what could not be checked | The fixer needs to know what to fix, the reviewer what was not checked | An overall verdict |
 
-Bốn kết luận cho mỗi ô:
+Four verdicts per cell:
 
-| Kết luận | Khi nào |
+| Verdict | When |
 |---|---|
-| Đạt | Đã đọc code liên quan và thấy đúng |
-| Vi phạm | Chỉ được mã quy tắc và `file:dòng` |
-| Không áp dụng | Quy tắc không liên quan tới endpoint này |
-| Không xác định được | Code không đủ để kết luận (thiếu thông tin không được tính là đạt) |
+| Pass | The relevant code was read and is correct |
+| Violation | Names the rule code and `file:line` |
+| Not applicable | The rule has nothing to do with this endpoint |
+| Cannot be determined | The code is not enough to decide (missing information never counts as a pass) |
 
-Kết luận chung: **Không đạt** nếu còn vi phạm; **Chưa rõ** nếu hết vi phạm nhưng còn ô không xác định được; **Đạt** khi không còn cả hai. Mọi nhóm đều tính (kể cả nhóm 3), trừ khi đã có ngoại lệ được duyệt.
+Overall verdict: **Fail** if any violation remains; **Unclear** if no violation remains but some cell cannot be determined; **Pass** when neither remains. Every group counts (Group 3 included), unless an approved exception exists.
 
-### Ví dụ
+### Example
 
 ```js
 // src/routes/orders.js
@@ -92,61 +166,58 @@ Kết luận chung: **Không đạt** nếu còn vi phạm; **Chưa rõ** nếu 
 8  });
 ```
 
-Giả định: `src/app.js` chỉ gắn `express.json()` và router; `requireSession` đọc cookie `__Host-session` và không kiểm tra `Origin`.
+Assumption: `src/app.js` only mounts `express.json()` and the router; `requireSession` reads the `__Host-session` cookie and does not check `Origin`.
 
-| Nhóm | Kết luận | Bằng chứng |
+| Chapter | Verdict | Evidence |
 |---|---|---|
-| `URL` | Vi phạm `URL-004`, `URL-005` | `orders.js:1`: path có `delete`; tham số tên `id` |
-| `MTH` | Vi phạm `MTH-002`, `MTH-006` | `orders.js:1,3`: `GET` xoá dữ liệu; `orders.js:4`: trả `200` có body |
-| `STS` | Vi phạm `STS-001` | `orders.js:6`: lỗi trả `200` |
-| `ERR` | Vi phạm `ERR-001`, `ERR-004` | `orders.js:6`: sai định dạng lỗi; lộ `err.message` |
-| `HDR` | Vi phạm `HDR-001`, `HDR-003` | `app.js`, `auth.js`: không đặt `X-Request-Id`, không kiểm `Origin` |
-| `HDR` | Không xác định được: `HDR-005` | Không thấy bảng `orders` có cột `version` hay không |
-| `REL` | Vi phạm `REL-002`, `REL-003` | `orders.js:3`: không ghi audit; xoá cứng |
-| `DAT`, `COL` | Không áp dụng | Không có field dữ liệu, không phải danh sách |
+| `URL` | Violation `URL-004`, `URL-005` | `orders.js:1`: the path has `delete`; the parameter is named `id` |
+| `MTH` | Violation `MTH-002`, `MTH-006` | `orders.js:1,3`: `GET` deletes data; `orders.js:4`: returns `200` with a body |
+| `STS` | Violation `STS-001` | `orders.js:6`: an error returns `200` |
+| `ERR` | Violation `ERR-001`, `ERR-004` | `orders.js:6`: wrong error format; leaks `err.message` |
+| `HDR` | Violation `HDR-001`, `HDR-003` | `app.js`, `auth.js`: no `X-Request-Id`, no `Origin` check |
+| `HDR` | Cannot be determined: `HDR-005` | Cannot see whether the `orders` table has a `version` column |
+| `REL` | Violation `REL-002`, `REL-003` | `orders.js:3`: no audit record; hard delete |
+| `DAT`, `COL` | Not applicable | No data fields, not a list |
 
-Báo cáo: `KHÔNG ĐẠT`; mỗi vi phạm kèm cách sửa (ví dụ đổi thành `DELETE /orders/{order_id}` trả `204`); cuối cùng là "Chưa xác định: `HDR-005` (cần schema của bảng orders)".
+Report: `FAIL`; each violation with its fix (for example change it to `DELETE /orders/{order_id}` returning `204`); last, "Not determined: `HDR-005` (needs the schema of the orders table)".
 
-### Nguyên tắc
+### Principles
 
-- **Người chấm không phải người viết:** dùng một agent mới, chưa thấy quá trình viết code.
-- **Không có bằng chứng thì không kết luận**, cả đạt lẫn vi phạm.
-- **Không tự hạ chuẩn:** AI không sửa quy ước hay tự thêm ngoại lệ để cho qua.
+- **The grader is not the writer:** use a new agent that has not seen the code being written.
+- **No evidence, no verdict**, neither pass nor violation.
+- **No lowering of the bar:** an AI does not change the conventions or add exceptions to get through.
 
-### Sau khi sửa
+After a fix: run all three steps again on what changed. When a shared part changes, grade every endpoint that uses it again.
 
-Chạy lại cả 3 bước cho phần đã đổi. Đổi phần dùng chung thì chấm lại mọi endpoint dùng nó.
+## 8. Known problems
 
-## 6. Vấn đề đã biết
-
-| # | Vấn đề | Mức chắc chắn |
+| # | Problem | Certainty |
 |---|---|---|
-| 1 | **Quy tắc về dạng body đã có (`RES-006`, 2026-12-09) nhưng chỉ do AI review kiểm.** Máy không kiểm được: spec không nói server làm gì khi nhận mảng thay object. Chưa biết AI review có bắt được ca này đều đặn không | Quy tắc: đã thêm. Khả năng bắt: chưa đo |
-| 2 | **Đã sửa (2026-12-09): CI chấm khác máy cá nhân.** Lỗi cũ: ngoại lệ viết theo mẫu (`api:paths./...`) bị `check_exceptions.py` chặn vì nó so với đường dẫn không có tiền tố `api:`; bước mã lỗi không truyền `--shared-catalog` nên mã dùng chung như `FORBIDDEN` bị báo `ERR-002`; CI không chạy `check.py`. Cách sửa: workflow chạy chính `check.py` với file config, nên không còn cổng thứ hai; `check_exceptions.py` bị xoá, `test_plugin.py` có test giữ cho workflow và file mẫu không lệch nhau. Đã chạy `check.py` trên một repo service thử: ngoại lệ theo mẫu được chấp nhận. Chưa chạy workflow thật trên GitHub | Đã kiểm trên máy |
-| 3 | **Đã sửa (2026-12-09):** `AGENTS.md` cấm tiền tố version trong URL nhưng `rules.md` không có quy tắc đó, các luật Spectral bỏ qua đoạn `v1`, và `bad.openapi.yaml` dùng `/v1/...` mà canary không báo. Đã bỏ câu đó khỏi `AGENTS.md` (khi hai bản lệch nhau thì `rules.md` đúng). Nếu muốn cấm tiền tố version, cần thêm quy tắc, luật Spectral và sửa các mẫu | Đã đối chiếu |
-| 4 | Nhiều chỗ còn nói "spec trước": `CLAUDE.md`, `AGENTS.md`, các skill, mô tả plugin, `README.md`, `scripts/init.py`, `scripts/check.py` và 12 quy tắc viết theo spec (`GEN-001`, `GEN-002`, `MTH-001`, `STS-002`, `DAT-003`, `DAT-008`, `COL-001`, `COL-003`, `HDR-002`, `HDR-003`, `HDR-004`, `HDR-006`). Chưa sửa: phải theo hướng chính ở mục 4 và 7 | Đã đối chiếu |
+| 1 | **Fixed (2026-12-11): the decisions in section 5 were not in the repo.** `URL-001` added; `HDR-004` is Group 1 (`REL-007` went back to Group 2, section 5). Not yet released under a version tag, so services pinned to `v1.3.0` still get the old rules | Tests and the self-check pass |
+| 2 | **Partly fixed (2026-12-11): the workflow was "write the spec by hand first".** `CLAUDE.md`, `AGENTS.md`, the `api-workflow` skill, the plugin description and `scripts/init.py` now give two paths (edit the ontology → generator → check → independent review; or, for an API not generated from it, spec first → code → check → independent review). Still written around a hand-made spec: `scripts/check.py` and 12 rules (`GEN-001`, `GEN-002`, `MTH-001`, `STS-002`, `DAT-003`, `DAT-008`, `COL-001`, `COL-003`, `HDR-002`, `HDR-003`, `HDR-004`, `HDR-006`); they still hold for a generated spec, so they were left as they are. The generated path has not been tried: there is no generator yet | Cross-checked |
+| 3 | **Fixed (2026-12-11): the body-shape rule (`RES-006`) was checked only by AI review.** Stage `base.runtime` sends an array of an object's values (and the other container swaps) for every JSON body and requires `400 INVALID_REQUEST`. Not tried on a real service yet: tested against the fake service of `scripts/runtime_canary.py` | Tests pass |
+| 4 | **Fixed (2026-12-09): CI graded differently from a developer machine.** The workflow runs `check.py` itself with the config file; `check_exceptions.py` was removed; `test_plugin.py` keeps the workflow and the templates in step. The workflow has not run on GitHub yet | Checked on a machine |
 
-## 7. Chưa biết và việc tiếp theo
+## 9. Unknowns and next steps
 
-**Chưa đo:** AI có công cụ của repo viết ít vi phạm hơn AI chỉ đọc `rules.md` bao nhiêu; AI review sót và báo sai bao nhiêu; skill review có bị bỏ qua khi không bắt buộc. Chưa có tổ chức nào ngoài chúng ta cần dùng repo.
+**Measured (2026-12-10, [eval/README.md](../eval/README.md#results-2026-12-10)):** 12 AI gradings following section 7 on 2 samples (Express with 30 violations, FastAPI with 26), compared with an AI reading only `rules.md`. Both set-ups caught 100% of the planted violations, `RES-006` included; the samples were too easy to measure misses. How well an API is **written** has not been measured.
 
-Thứ tự đề xuất:
+**Unknown:** whether specs from the framework's generator pass tier 1's Spectral rules; how many tier 1 rules become "correct by default" thanks to the generator.
 
-1. **Đo.** Cài sẵn lỗi vào vài mẫu (ít nhất hai ngôn ngữ), cho AI chấm nhiều lần theo 3 bước, đếm lỗi sót và báo sai. Mẫu phải có ca mảng thay object (cấp ngoài và cấp con) để thử `RES-006`. So với AI chỉ có `rules.md`. Đã chạy lần đầu (2026-12-10, [eval/README.md](../eval/README.md#kết-quả-2026-12-10)) với 12 lần chấm: 2 mẫu (Express 30 lỗi, FastAPI 26 lỗi) × 2 cách × 3 lần. Kết quả:
-   - Cả hai cách bắt đủ 100% lỗi cài sẵn ở mọi lần, kể cả `RES-006`. Mẫu quá dễ nên chưa đo được độ sót, cũng chưa phân biệt được A với B.
-   - Ở mẫu FastAPI, cách A tìm thêm nhiều lỗi thật ngoài đáp án hơn cách B (trung bình 6,0 so với 3,7). Đây mới là tín hiệu yếu.
-   - Không có báo sai rõ ràng. Riêng URL-003 cho `/me` bị báo 5 lần vì `rules.md` và CI nói khác nhau. Đã sửa CI cho khớp `rules.md`: bỏ danh sách chung, nên mọi tên không kết thúc bằng "s" (kể cả `me`) đều phải khai báo trong `plural_allowlist`.
-   - Chưa đo phần AI **viết** API.
-2. ~~Sửa hai lỗi CI (vấn đề 2).~~ Xong 2026-12-09.
-3. ~~Sửa chỗ lệch tài liệu về tiền tố version (vấn đề 3).~~ Xong 2026-12-09.
-4. **Quyết hướng chính** sau khi có số đo, rồi sửa các chỗ còn nói "spec trước" (vấn đề 4) cho khớp. Máy kiểm spec giữ hay bỏ cũng quyết ở đây.
-5. **Viết skill cho 3 bước** nếu số đo cho thấy đáng làm.
+Proposed order:
 
-## 8. Đã bỏ
+1. ~~**Put the decisions of section 5 into the repo.**~~ Done 2026-12-11 (section 5). Release it as a new version so services can move to it.
+2. **Decide the exemption book** (condition 2, section 6).
+3. **Add tier 2's API-xx codes to `registry.yaml`** with `policy: framework`, only the criteria that do not overlap tier 1.
+4. ~~**Replace the "write the spec by hand first" workflow.**~~ Done 2026-12-11 for the guidance and the skills (problem 2, section 8); to try on the first generated module.
+5. ~~**Machine checks for the Group 1 rules that only AI checked.**~~ Done 2026-12-11 (condition 3, section 6). Next: run the runtime stage on a real service, with `runtime.start_command` in its CI, and compare with the 2026-12-09 probe of the same backend.
+6. **Run tier 1 on the specs the generator produces** for the golden path module; each violation is a generator bug.
 
-Ngày 2026-12-09 hai bản thiết kế mở rộng được bỏ khỏi repo vì không phục vụ mục đích ở mục 1 và dựa trên máy kiểm spec vốn bỏ lọt code sai:
+## 10. Dropped
 
-- baseline cho dự án đã có API cũ (ghi nợ cũ để bật CI);
-- dùng chung cho nhiều tổ chức (hồ sơ quy ước, override).
+On 2026-12-09 two extension designs were removed from the repo:
 
-Chưa có tổ chức nào cần cả hai. Làm lại khi có người dùng thật và có số đo ở mục 7.
+- a baseline for projects that already have APIs (recording old debt to switch CI on);
+- sharing across several organisations (convention profiles, overrides).
+
+Since 2026-12-11 the baseline comes back as **tier 2's Group 3 ratchet** (the framework), run in the shared `gate.py`, not as a part of tier 1. Sharing across organisations stays dropped; it will be reconsidered when there are real users.

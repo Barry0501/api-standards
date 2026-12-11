@@ -235,7 +235,7 @@ def test_sync_project_text_outside_block_is_kept_and_allowed(tmp_path):
 def test_sync_detects_edit_inside_block_and_version_bump(tmp_path):
     sync(tmp_path, "--write")
     agents = tmp_path / "AGENTS.md"
-    agents.write_text(agents.read_text().replace("Spec first, code second", "Code first"))
+    agents.write_text(agents.read_text().replace("Change the source, then the code", "Code first"))
     code, out = sync(tmp_path, "--check")
     assert code == 1 and "edited inside the managed block" in out
     sync(tmp_path, "--write")

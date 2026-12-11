@@ -208,13 +208,13 @@ ambiguous:
   - "POST /sessions returns the user rather than a session object (RES-005)."
   - A missing request body answered 422 by B01 (counts as B01 if reported against it).
   - No role-based permission checks (no rule says which role may do what); per-object tenant checks are scored.
-  - Answering "Không xác định được" for runtime facts the code cannot show (allowed origins, database settings).
+  - Answering "Cannot be determined" for runtime facts the code cannot show (allowed origins, database settings).
   - URL-003 for /me with `me` missing from plural_allowlist. Only for the 2026-12-10 runs, when rules.md said singletons go
     in plural_allowlist while CI allowed `me` by default. CI now has no shared list, and the sample config lists `me`,
     so a later run that reports this is wrong.
 
 # Real defects the 2026-12-10 reviews found that were not planted. They do not count toward recall; a finding that
-# matches one is a true finding, not a false positive. See eval/README.md, "Thay đổi đáp án".
+# matches one is a true finding, not a false positive. See eval/README.md, "Answer key changes".
 unplanted:
   - id: U01
     rules: [RES-006]

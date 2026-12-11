@@ -1,4 +1,4 @@
-Overall verdict: KHÔNG ĐẠT (17 endpoints reviewed).
+Overall verdict: FAIL (17 endpoints reviewed).
 
 ## Violations
 

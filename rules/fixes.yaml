@@ -84,6 +84,16 @@ fixes:
     how: >-
       Put back the code that was removed or changed in `errors/catalog.yaml`. To retire a released code set
       `deprecated: true`; never delete it or change its HTTP status.
+  ERR-004:
+    how: >-
+      Catch every exception in the shared error handler and answer with a generic message (`500` → `INTERNAL_ERROR`,
+      "An unexpected error occurred"); log the details server-side with the `trace_id`. Map known library errors
+      (validation, unique and foreign-key violations) to their 4xx code before they reach the generic handler.
+  ERR-005:
+    how: >-
+      Set `X-Request-Id` in the first middleware (reuse a valid client UUID, otherwise generate one), keep it in the
+      request context, and have the shared error handler copy it into `error.trace_id`. Errors raised before your
+      middleware (framework 404/405, body parser errors) must go through the same handler.
   HDR-001:
     how: Declare `X-Request-Id` on every response, including errors.
     example: |
@@ -112,8 +122,9 @@ fixes:
             security: []
   HDR-004:
     how: >-
-      Mark a critical write `x-critical-write: true` and declare the `Idempotency-Key` header parameter. This is Group 2:
-      if you will not do it, an approved entry in `api/exceptions.yaml` is needed.
+      Declare the shared `Idempotency-Key` header parameter on every operation marked `x-critical-write: true`
+      (`$ref: "./common.yaml#/components/parameters/IdempotencyKey"`), and handle it in the shared middleware. This is
+      Group 1: no exception can waive it.
   HDR-005:
     how: >-
       For a resource with a `version` field: return `ETag` on `GET` and after writes, and require `If-Match` on `PATCH`,
@@ -146,10 +157,30 @@ fixes:
       Remove the top-level `data` key from the request body: only responses are wrapped.
   RES-005:
     how: After `POST`, `PATCH` and `PUT`, return the whole object including `id`, `updated_at` and `version`.
+  RES-006:
+    how: >-
+      Check the JSON type of the body and of every part of it against the spec before reading fields, and answer
+      `400 INVALID_REQUEST` when it differs. Turn off lenient deserialization (field-by-position from arrays, type
+      coercion) or validate the raw JSON with the spec's schema in a shared middleware. A framework that answers type
+      errors with `422` must be configured to answer `400`.
   STS-001:
     how: A failed request returns 4xx or 5xx. Never a 2xx whose body carries an error.
   STS-002:
     how: Declare only the status codes of the status table in `docs/rules.md`.
+  STS-003:
+    how: >-
+      Validate every input before using it (body, query, path) and answer `400`/`422`; never let a parse error, a
+      database error (overflow, invalid ID format, constraint) or a missing object surface as `500`. Check the
+      runtime finding's request: the same input must now get a 4xx.
+  URL-001:
+    how: >-
+      Put the major version in one place: end every top-level server URL in `/v1` and keep the paths as they are, or
+      start every path with `/v1`. Never both.
+    example: |
+      servers:
+        - url: https://api.example.internal/v1
+      paths:
+        /orders: {}
   URL-002:
     how: Write path segments in lowercase words joined by hyphens (`/order-items`); parameters are `{snake_case}`.
   URL-003:

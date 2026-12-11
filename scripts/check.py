@@ -8,6 +8,7 @@ Run from the service repo root, with a checkout of api-standards at the version 
     python3 <api-standards>/scripts/check.py --emit-only           # write findings/, no verdict (framework: make verify)
     python3 <api-standards>/scripts/check.py --spec /tmp/draft.yaml --stage spec      # any spec, no config needed
     python3 <api-standards>/scripts/check.py --spec public=api/public.yaml --spec admin=api/admin.yaml
+    python3 <api-standards>/scripts/check.py --runtime-url http://localhost:8000   # also probe a running instance
 
 Stages, each writing findings/<stage>.jsonl:
     base.preflight  every spec exists and is readable YAML (GEN-001)
@@ -15,6 +16,9 @@ Stages, each writing findings/<stage>.jsonl:
     base.copies     managed copies: api/common.yaml (GEN-002), AGENTS.md, PR template, CODEOWNERS (ENG-003)
     base.catalog    error codes: spec + service code vs the shared and the service catalog, and vs the catalog
                     at the merge base with base_branch (ERR-002, ERR-003)
+    base.runtime    a running, disposable instance of the service, probed with requests generated from the spec
+                    (RES-006, STS-003, ERR-004, ERR-005); plus its canary. Runs when runtime.base_url is set or
+                    --runtime-url is given; list it in required_stages to make it mandatory
 
 Exit code: 0 pass, 1 violations, 2 configuration or tool error.
 """
@@ -31,11 +35,14 @@ import argparse  # noqa: E402
 import datetime as dt  # noqa: E402
 import io  # noqa: E402
 import json  # noqa: E402
+import os  # noqa: E402
 import re  # noqa: E402
 import shutil  # noqa: E402
+import signal  # noqa: E402
 import subprocess  # noqa: E402
 import tarfile  # noqa: E402
 import tempfile  # noqa: E402
+import time  # noqa: E402
 import traceback  # noqa: E402
 
 import yaml  # noqa: E402
@@ -46,10 +53,13 @@ import gate  # noqa: E402
 import project_config  # noqa: E402
 import resolve_spec  # noqa: E402
 import run_tool  # noqa: E402
+import runtime_canary  # noqa: E402
+import runtime_check  # noqa: E402
 import sync_copies  # noqa: E402
 
 STANDARDS = toolchain.STANDARDS
-STAGES = ("spec", "copies", "catalog")
+STAGES = ("spec", "copies", "catalog", "runtime")
+DEFAULT_STAGES = ("spec", "copies", "catalog")   # runtime joins them when a base URL is known
 CANARY_SPEC = STANDARDS / "examples" / "bad.openapi.yaml"
 CANARY_EXPECTED = STANDARDS / "examples" / "bad.expected-rules.txt"
 
@@ -57,8 +67,9 @@ CANARY_EXPECTED = STANDARDS / "examples" / "bad.expected-rules.txt"
 class Ctx:
     """Everything a stage needs; built once per run."""
 
-    def __init__(self, root: Path, cfg: dict, specs: list[dict], work: Path):
+    def __init__(self, root: Path, cfg: dict, specs: list[dict], work: Path, runtime_url: str | None = None):
         self.root = root
+        self.runtime_url = runtime_url
         self.cfg = cfg
         self.specs = specs          # [{name, path (Path, absolute), rel (str)}]
         self.work = work            # temporary directory for this run
@@ -343,9 +354,98 @@ def stage_catalog(ctx: Ctx) -> list[dict]:
     return out
 
 
+# ---------- stage 3: runtime ----------
+
+def resolved(path: Path) -> dict:
+    resolve_spec._cache.clear()
+    return resolve_spec.resolve(resolve_spec.load(path), path)
+
+
+def runtime_canary_check() -> list[dict]:
+    """The runtime checks must find exactly the planted faults of the fake service (runtime_canary.py); otherwise
+    nothing they say can be trusted (ENG-001)."""
+    doc = resolved(STANDARDS / "examples" / "orders.openapi.yaml")
+    with runtime_canary.FakeService(doc, runtime_canary.FAULTS) as url:
+        found, _ = runtime_check.check_spec(doc, "canary", runtime_check.Client(url, None, None, 10), {})
+    got = {f["rule"] for f in found}
+    if got != runtime_canary.CANARY_RULES:
+        missing, extra = sorted(runtime_canary.CANARY_RULES - got), sorted(got - runtime_canary.CANARY_RULES)
+        return [engine.engine_failure("runtime-canary", f"the runtime checks against the faulty fake service found "
+                                      f"different rules: missing {missing or '-'}, unexpected {extra or '-'}")]
+    return []
+
+
+def start_service(ctx: Ctx, client) -> subprocess.Popen:
+    """runtime.start_command, in its own process group, until the base URL accepts connections."""
+    rt = ctx.cfg["runtime"]
+    log = ctx.work / "runtime-service.log"
+    with open(log, "wb") as fh:
+        proc = subprocess.Popen(rt["start_command"], shell=True, cwd=ctx.root, stdout=fh, stderr=subprocess.STDOUT,
+                                start_new_session=True)
+    deadline = time.monotonic() + float(rt["start_timeout_seconds"])
+    while True:
+        try:
+            runtime_check.preflight(client)
+            return proc
+        except runtime_check.RuntimeConfigError:
+            if proc.poll() is not None or time.monotonic() > deadline:
+                stop_service(proc)
+                tail = log.read_text(encoding="utf-8", errors="replace")[-800:].strip()
+                why = f"exited with {proc.returncode}" if proc.returncode is not None else \
+                    f"did not listen on {client.url('')} within {rt['start_timeout_seconds']} s"
+                raise runtime_check.RuntimeConfigError(f"runtime.start_command {why}. Its last output: {tail or '(none)'}")
+            time.sleep(0.5)
+
+
+def stop_service(proc: subprocess.Popen) -> None:
+    if proc.poll() is None:
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+            proc.wait(timeout=10)
+        except (ProcessLookupError, subprocess.TimeoutExpired):
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+
+def stage_runtime(ctx: Ctx) -> list[dict]:
+    rt = ctx.cfg["runtime"]
+    proc = None
+    try:
+        client = runtime_check.client_from_config(rt, ctx.runtime_url, os.environ)
+        if rt["start_command"] and not ctx.runtime_url:
+            proc = start_service(ctx, client)
+        runtime_check.preflight(client)
+    except runtime_check.RuntimeConfigError as e:
+        return [engine.engine_failure(runtime_check.TOOL, str(e))]
+    try:
+        return probe_all(ctx, client)
+    finally:
+        if proc is not None:
+            stop_service(proc)
+
+
+def probe_all(ctx: Ctx, client) -> list[dict]:
+    rt = ctx.cfg["runtime"]
+    if not client.cookie:
+        ctx.notes.append(f"base.runtime: no session in ${rt['cookie_env']}: requests are sent without a cookie")
+    out = runtime_canary_check()
+    for s in ctx.specs_ok:
+        try:
+            doc = resolved(s["path"])
+        except Exception as e:  # a broken $ref is GEN-001, reported by base.spec
+            out.append(engine.engine_failure(runtime_check.TOOL, f"cannot resolve $ref in {s['rel']}: {e}", s["name"], s["rel"]))
+            continue
+        found, notes = runtime_check.check_spec(doc, s["name"], client, rt["path_params"])
+        out += found
+        ctx.notes += notes
+    return out
+
+
 # ---------- main ----------
 
-STAGE_FUNCS = {"spec": stage_spec, "copies": stage_copies, "catalog": stage_catalog}
+STAGE_FUNCS = {"spec": stage_spec, "copies": stage_copies, "catalog": stage_catalog, "runtime": stage_runtime}
 
 
 def run_stage(ctx: Ctx, name: str, func) -> list[dict]:
@@ -367,6 +467,8 @@ def main() -> int:
                     help="spec to check, repeatable; replaces 'specs' of the config")
     ap.add_argument("--stage", action="append", choices=STAGES, default=[],
                     help="run only these stages (preflight always runs); the verdict is then partial")
+    ap.add_argument("--runtime-url", metavar="URL",
+                    help="base URL of a running, disposable instance (overrides runtime.base_url); adds base.runtime")
     ap.add_argument("--emit-only", action="store_true", help="write findings/ and stop, without a verdict")
     ap.add_argument("--findings-dir", type=Path, help="default: <root>/findings (emptied at the start)")
     ap.add_argument("--format", choices=("text", "json"), default="text")
@@ -412,9 +514,11 @@ def main() -> int:
         p = (root / s["path"]).resolve() if not Path(s["path"]).is_absolute() else Path(s["path"])
         specs.append({**s, "path": p, "rel": str(p.relative_to(root)) if p.is_relative_to(root) else str(p)})
 
-    selected = [st for st in STAGES if not args.stage or st in args.stage]
+    runtime_on = bool(args.runtime_url or cfg["runtime"]["base_url"])
+    defaults = DEFAULT_STAGES + (("runtime",) if runtime_on else ())
+    selected = [st for st in STAGES if (st in args.stage if args.stage else st in defaults)]
     with tempfile.TemporaryDirectory(prefix="api-standards-") as work:
-        ctx = Ctx(root, cfg, specs, Path(work))
+        ctx = Ctx(root, cfg, specs, Path(work), args.runtime_url)
         ran = []
         try:
             stage_results = {"preflight": run_stage(ctx, "preflight", stage_preflight)}

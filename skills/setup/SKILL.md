@@ -24,6 +24,6 @@ Run this once in the root of a service repo. It is safe to run again: it never o
    - `errors/catalog.yaml` is empty until the service defines business error codes.
    - With `--ci`: the secret `API_STANDARDS_TOKEN` and the branch-protection required checks, which only the user can set on GitHub.
 5. Do not edit the managed block of `AGENTS.md`, `api/common.yaml` or the config to make anything pass.
-6. Suggest the next step: write the OpenAPI spec first (use the `api-workflow` skill). Tell the user the repo needs at least one commit on its base branch (`main` by default, see `base_branch` in the config): without it the full check stops with exit 2 because it compares error codes with that branch.
+6. Suggest the next step: change the ontology and run the generator, or, for an API not generated from it, write the OpenAPI spec first (the `api-workflow` skill covers both). Tell the user the repo needs at least one commit on its base branch (`main` by default, see `base_branch` in the config): without it the full check stops with exit 2 because it compares error codes with that branch.
 
 If the command exits non-zero, show its output and stop; do not work around it by writing the files by hand.

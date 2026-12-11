@@ -3,12 +3,12 @@
   "owner": {
     "name": "Barry0501"
   },
-  "description": "Marketplace for the api-standards plugin: REST API conventions and checks for AI-written APIs.",
+  "description": "Marketplace for the api-standards plugin: REST API conventions and checks for generated, AI-written and hand-written APIs.",
   "plugins": [
     {
       "name": "api-standards",
       "source": "./",
-      "description": "REST API conventions and checks for AI-written APIs: spec-first workflow, OpenAPI/Spectral rules, error catalog, one-command repo setup."
+      "description": "REST API conventions (tier 1 of the ontology framework) and their checks: OpenAPI/Spectral rules, error catalog, independent three-step AI review, one-command repo setup."
     }
   ]
 }

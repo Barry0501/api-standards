@@ -72,8 +72,8 @@ CLAUDE_BLOCK = """\
 ## API conventions (api-standards {version})
 
 For any task that writes or changes a REST API (endpoint, OpenAPI spec, error code, response or request shape),
-use the `api-workflow` skill of the api-standards plugin. It reads the rules, has you write the spec first,
-runs the checks and lists what you must still review by hand.
+use the `api-workflow` skill of the api-standards plugin. It reads the rules, has you change the ontology (or, for
+an API not generated from it, write the spec first), runs the checks and has a separate agent review the code.
 Do not edit api/common.yaml, the managed blocks, or api-standards.config.yaml to make a check pass.
 {end}
 """
@@ -211,7 +211,7 @@ def main() -> int:
     print(f"\napi-standards {version} is set up in {root}. Still to do by hand:")
     print(f"  - .github/CODEOWNERS: replace @{owner}/backend-leads and @{owner}/client-reps with real people or teams")
     print(f"  - errors/catalog.yaml: add this service's business error codes when you define them")
-    print(f"  - write {args.spec} (spec first), commit on the base branch (the full check compares with it), "
+    print(f"  - generate {args.spec} from the ontology, or write it by hand first; commit on the base branch (the full check compares with it), "
           f"then run: python3 {STANDARDS / 'scripts' / 'local_check.py'}")
     if args.ci:
         print("  - CI: add the secret API_STANDARDS_TOKEN used by .github/workflows/api-standards.yml; "

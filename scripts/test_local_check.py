@@ -20,7 +20,9 @@ def full_service(root):
 def test_spec_only_project(tmp_path, calls, capsys):
     assert lc.main(["--root", str(tmp_path), "--spec", "a.yaml"]) == 0
     assert len(calls) == 1 and calls[0][-2:] == ["--stage", "spec"]
-    assert "does not read the handler code, call the running API" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "did not call a running instance of the API" in out
+    assert "NOT RUN  runtime" in out
 
 
 def test_every_step_runs(tmp_path, calls):
@@ -48,3 +50,9 @@ def test_violation_wins_over_a_step_that_cannot_run(tmp_path, monkeypatch):
     full_service(tmp_path)
     monkeypatch.setattr(lc, "run", exit_codes(2, 1))
     assert lc.main(["--root", str(tmp_path)]) == 1
+
+
+def test_runtime_url_adds_the_runtime_stage(tmp_path, calls, capsys):
+    assert lc.main(["--root", str(tmp_path), "--spec", "a.yaml", "--runtime-url", "http://localhost:8000"]) == 0
+    assert calls[0][-6:] == ["--stage", "spec", "--stage", "runtime", "--runtime-url", "http://localhost:8000"]
+    assert "NOT RUN  runtime" not in capsys.readouterr().out

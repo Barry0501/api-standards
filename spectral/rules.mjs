@@ -13,6 +13,7 @@ const G3 = "info";
 const RULES = [
   ["gen-002", "Use shared schemas via $ref; do not redefine them", G1, f.gen002SharedSchemas, { resolved: false }],
 
+  ["url-001", "URLs start with the major version (/v1)", G1, f.url001VersionPrefix],
   ["url-002", "Lowercase, hyphen-separated", G1, f.url002KebabCase],
   ["url-003", "Resources are plural nouns", G1, f.url003PluralResources],
   ["url-004", "No verbs for CRUD operations", G1, f.url004NoCrudVerbs],
@@ -55,7 +56,7 @@ const RULES = [
   ["hdr-001", "X-Request-Id on every response", G1, f.hdr001RequestId],
   ["hdr-002", "Content-Type JSON", G1, f.hdr002ContentType],
   ["hdr-003", "Authentication via an HttpOnly session cookie", G1, f.hdr003SessionCookie],
-  ["hdr-004", "Idempotency-Key for critical writes", G2, f.hdr004IdempotencyKey],
+  ["hdr-004", "Idempotency-Key for critical writes", G1, f.hdr004IdempotencyKey],
   ["hdr-005", "ETag and If-Match for resources edited by multiple users", G2, f.hdr005EtagIfMatch],
   ["hdr-007", "Location and Retry-After", G3, f.hdr007LocationRetryAfter],
   ["hdr-008", "Custom headers", G2, f.hdr008CustomHeaders],

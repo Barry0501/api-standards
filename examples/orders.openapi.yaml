@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: Sample spec compliant with API Conventions v1.0. Used as a reference and to test the ruleset.
 servers:
-  - url: https://api.example.internal
+  - url: https://api.example.internal/v1
 security:
   - SessionCookie: []
 tags:

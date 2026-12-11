@@ -317,20 +317,73 @@ def test_check_bad_spec_fails_with_codes_and_groups(service):
     spec = service / "api" / "openapi.yaml"
     text = spec.read_text()
     idem = '        - $ref: "./common.yaml#/components/parameters/IdempotencyKey"\n'
-    assert idem in text
-    text = text.replace(idem, "", 1)  # a critical write without Idempotency-Key: HDR-004, Group 2
+    if_match = '        - $ref: "./common.yaml#/components/parameters/IfMatch"\n'
+    assert idem in text and if_match in text
+    text = text.replace(idem, "", 1)  # a critical write without Idempotency-Key: HDR-004, Group 1
+    text = text.replace(if_match, "", 1)  # a versioned resource whose PATCH takes no If-Match: HDR-005, Group 2
     text = text.replace("x-error-codes: [ORDER_ALREADY_SHIPPED]", "x-error-codes: [ORDER_ALREADY_SHIPPED, ORDER_LOCKED]")
     spec.write_text(text)
     code, res, err = check(service)
     assert code == 1, (res, err)
     by_rule = {(x["rule"], x["group"]) for x in res["findings"]}
-    assert {("HDR-004", 2), ("ERR-002", 1)} <= by_rule
+    assert {("HDR-004", 1), ("HDR-005", 2), ("ERR-002", 1)} <= by_rule
     # an approved exception lets the Group 2 finding through; Group 1 still fails
     (service / "api" / "exceptions.yaml").write_text(yaml.safe_dump({"exceptions": [{
-        "id": "EXC-1", "rule": "HDR-004", "target": "api:paths.", "reason": "retries are safe here", "risk": "r", "plan": "p",
+        "id": "EXC-1", "rule": "HDR-005", "target": "api:paths.", "reason": "retries are safe here", "risk": "r", "plan": "p",
         "approved_by": "lead", "review_date": "2099-01-01"}]}))
     code, res, _ = check(service)
     assert code == 1 and res["counts"]["2"]["fail"] == 0 and res["counts"]["2"]["exempted"] > 0
+
+
+def fake_service(faults=()):
+    import resolve_spec
+    import runtime_canary
+
+    spec = ROOT / "examples" / "orders.openapi.yaml"
+    resolve_spec._cache.clear()
+    return runtime_canary.FakeService(resolve_spec.resolve(resolve_spec.load(spec), spec), faults)
+
+
+def test_check_runtime_stage_passes_a_correct_service(service):
+    with fake_service() as url:
+        code, res, err = check(service, "--runtime-url", url)
+    assert code == 0, (res, err)
+    assert "base.runtime" in res["stages"]
+    assert any("base.runtime (api):" in n for n in res["notes"])
+
+
+def test_check_runtime_stage_fails_a_faulty_service_with_group_1(service):
+    with fake_service(["positional", "trace-id"]) as url:
+        code, res, err = check(service, "--runtime-url", url)
+    assert code == 1, (res, err)
+    by_rule = {(x["rule"], x["group"], x["status"]) for x in res["findings"]}
+    assert {("RES-006", 1, "fail"), ("ERR-005", 1, "fail")} <= by_rule
+    assert not any(x["rule"] == "ENG-001" for x in res["findings"])
+
+
+def test_check_starts_and_stops_the_service_with_start_command(service):
+    import socket
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    cmd = f"{sys.executable} {ROOT / 'scripts' / 'runtime_canary.py'} {ROOT / 'examples' / 'orders.openapi.yaml'} {port} leak"
+    cfg = service / "api-standards.config.yaml"
+    cfg.write_text(cfg.read_text() + f"runtime:\n  base_url: http://127.0.0.1:{port}\n  start_command: {json.dumps(cmd)}\n")
+    code, res, err = check(service)
+    assert code == 1, (res, err)
+    assert {x["rule"] for x in res["findings"]} == {"ERR-004"}
+    with pytest.raises(OSError):   # stopped after the stage
+        socket.create_connection(("127.0.0.1", port), timeout=1).close()
+
+
+def test_check_required_runtime_stage_without_an_instance_is_exit_2(service):
+    cfg = service / "api-standards.config.yaml"
+    cfg.write_text(cfg.read_text() + "required_stages: [base.runtime]\n")
+    code, res, _ = check(service)
+    assert code == 2 and any("base.runtime" in p for p in res["problems"])
+    code, res, _ = check(service, "--runtime-url", "http://127.0.0.1:9")
+    assert code == 2 and any(x["rule"] == "ENG-001" and "cannot connect" in x["message"] for x in res["findings"])
 
 
 def test_check_broken_tool_is_exit_2(service, tmp_path):

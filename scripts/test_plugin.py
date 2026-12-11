@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = (ROOT / "VERSION").read_text().strip()
-SKILLS = ("api-workflow", "setup", "check", "runtime-report")
+SKILLS = ("api-workflow", "setup", "check", "review", "runtime-report")
 
 
 def load(rel):
@@ -25,6 +25,10 @@ def test_marketplace_lists_this_plugin_from_the_repo_root():
 
 def test_repository_in_manifest_is_a_github_url():
     assert re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+", load(".claude-plugin/plugin.json")["repository"])
+
+
+def test_every_skill_folder_is_listed_here():
+    assert sorted(p.name for p in (ROOT / "skills").iterdir() if (p / "SKILL.md").exists()) == sorted(SKILLS)
 
 
 def test_every_skill_has_a_name_matching_its_folder_and_a_description():

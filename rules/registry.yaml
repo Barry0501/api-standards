@@ -10,7 +10,8 @@ version: 1
 rules:
   GEN-001: { group: 1, policy: conventions, title: "Every API has an OpenAPI spec, and the code matches it" }
   GEN-002: { group: 1, policy: conventions, title: "Use shared schemas via $ref" }
-  GEN-003: { group: 1, policy: conventions, title: "Responses go through a DTO, never a database entity" }
+  GEN-003: { group: 2, policy: conventions, title: "Responses go through a DTO, never a database entity" }
+  URL-001: { group: 1, policy: conventions, title: "URLs start with the major version" }
   URL-002: { group: 1, policy: conventions, title: "Lowercase, words joined by hyphens" }
   URL-003: { group: 1, policy: conventions, title: "Resources are plural nouns" }
   URL-004: { group: 1, policy: conventions, title: "No verbs for CRUD operations" }
@@ -54,12 +55,12 @@ rules:
   HDR-001: { group: 1, policy: conventions, title: "X-Request-Id on every response" }
   HDR-002: { group: 1, policy: conventions, title: "Content-Type JSON UTF-8" }
   HDR-003: { group: 1, policy: conventions, title: "Authentication via an HttpOnly session cookie" }
-  HDR-004: { group: 2, policy: conventions, title: "Idempotency-Key for critical writes" }
+  HDR-004: { group: 1, policy: conventions, title: "Idempotency-Key for critical writes" }
   HDR-005: { group: 2, policy: conventions, title: "ETag and If-Match (optimistic locking)" }
   HDR-006: { group: 2, policy: conventions, title: "Do not cache user data" }
   HDR-007: { group: 3, policy: conventions, title: "Location and Retry-After" }
   HDR-008: { group: 2, policy: conventions, title: "Custom headers" }
-  REL-001: { group: 1, policy: conventions, title: "Transactions for multi-step writes" }
+  REL-001: { group: 2, policy: conventions, title: "Transactions for multi-step writes" }
   REL-002: { group: 1, policy: conventions, title: "Audit trail for writes" }
   REL-003: { group: 2, policy: conventions, title: "Soft delete by default" }
   REL-006: { group: 2, policy: conventions, title: "Long-running tasks use 202 + job" }
@@ -76,6 +77,7 @@ tool_ids:
   spectral:
     # spectral/rules.mjs: the rule name is the rule code in lowercase.
     gen-002: GEN-002
+    url-001: URL-001
     url-002: URL-002
     url-003: URL-003
     url-004: URL-004

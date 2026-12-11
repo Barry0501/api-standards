@@ -32,7 +32,7 @@ test("compliant sample spec: Group 3 info results (if any) are listed", () => {
 });
 
 const EXPECTED_IN_BAD = [
-  "gen-002", "url-002", "url-003", "url-004", "url-005", "url-006", "url-007",
+  "gen-002", "url-001", "url-002", "url-003", "url-004", "url-005", "url-006", "url-007",
   "mth-001", "mth-002", "mth-003", "mth-006", "sts-001", "sts-002",
   "res-001", "res-002", "res-004",
   "dat-001", "dat-002", "dat-003", "dat-005", "dat-006", "dat-007", "dat-008",
@@ -139,4 +139,19 @@ test("HDR-008: allowed standard headers pass, custom headers do not", () => {
   const run = (header) => rule.fn({ openapi: "3.1.0", paths: { "/files": { get: { responses: { "200": { headers: { [header]: {} } } } } } } }, rule.options);
   for (const h of ["Content-Length", "Accept-Ranges", "Referrer-Policy", "Content-Range", "Content-Disposition", "Content-Security-Policy", "Range", "WWW-Authenticate", "Allow"]) assert.deepEqual(run(h), [], h);
   assert.equal(run("X-Custom").length, 1);
+});
+
+test("URL-001: the major version is on every path or at the end of every server URL, not both and not neither", () => {
+  const rule = RULE_FUNCTIONS.find((r) => r.id === "url-001");
+  const run = (servers, paths) =>
+    rule.fn({ openapi: "3.1.0", ...(servers ? { servers: servers.map((url) => ({ url })) } : {}), paths: Object.fromEntries(paths.map((p) => [p, {}])) });
+  assert.equal(run(["https://api.example.internal/v1"], ["/orders"]).length, 0, "version on the server URL");
+  assert.equal(run(["https://api.example.internal/v2/"], ["/orders"]).length, 0, "trailing slash after the server version");
+  assert.equal(run(null, ["/v1/orders", "/v1/orders/{order_id}"]).length, 0, "version on every path");
+  assert.equal(run(["https://api.example.internal"], ["/v1/orders"]).length, 0, "server without version, path with it");
+  assert.deepEqual(run(null, ["/v1/orders", "/orders"]).map((r) => r.path[1]), ["/orders"], "one path without a version");
+  assert.equal(run(["https://a/v1", "https://b"], ["/orders"]).length, 1, "every server URL must carry the version");
+  assert.equal(run(["https://api.example.internal/v1"], ["/v1/orders"]).length, 1, "version in both places");
+  assert.equal(run(null, ["/v0/orders"]).length, 1, "v0 is not a major version");
+  assert.equal(run(null, ["/versions"]).length, 1, "a segment that only starts with v");
 });

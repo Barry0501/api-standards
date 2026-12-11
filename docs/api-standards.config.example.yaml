@@ -45,6 +45,20 @@ session_cookie_name: session
 plural_allowlist:
   - personnel
 
+# Stage base.runtime: probe a running, disposable instance with requests generated from the spec (RES-006, STS-003,
+# ERR-004, ERR-005). Without base_url the stage runs only with check.py --runtime-url. The requests are hostile on
+# purpose (wrong shapes, broken JSON, huge numbers): never a shared or production instance. To make the stage
+# mandatory, add base.runtime to required_stages.
+# runtime:
+#   base_url: http://localhost:8000          # scheme, host, port; the path of the spec's server URL (/v1) is added
+#   start_command: docker compose up api    # optional: check.py starts it, waits for base_url, stops it afterwards
+#   start_timeout_seconds: 60
+#   cookie_env: API_STANDARDS_SESSION_COOKIE  # environment variable holding "name=value" of a test session cookie
+#   path_params: { order_id: ord_1 }        # IDs that exist in the test data, so body checks reach the handler
+#   origin: http://localhost:3000           # Origin sent with every request; default: the base_url origin
+#   allow_non_local: false                  # true only for a disposable instance on a non-local host (CI service)
+#   timeout_seconds: 10
+
 # Commands of the service, in any language (optional).
 # service:
 #   error_codes_command: ./scripts/print-error-codes   # prints [{"code": "ORDER_NOT_PAYABLE", "location": "src/x.ts:42"}]
