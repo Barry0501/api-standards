@@ -9,14 +9,17 @@
 2. Each finding's group and policy come from rules/registry.yaml by its rule code, never from the tool.
 3. The verdict depends only on group and policy:
 
-   |         | conventions                                   | framework                                       |
+   |         | conventions (tier 1)                          | framework (tier 2)                              |
    |---------|-----------------------------------------------|-------------------------------------------------|
    | Group 1 | fail                                          | fail                                            |
-   | Group 2 | fail unless api/exceptions.yaml has a match   | fail unless standards/waivers.yaml has a match  |
-   |         | (rule + target prefix, review_date not past)  | (at most 14 days, with a compensating control)  |
+   | Group 2 | fail unless standards/waivers.yaml has a match (rule + target prefix, not expired):             |
+   |         | one book for both tiers; a waiver lasts at most 14 days and names a compensating control        |
    | Group 3 | printed                                       | printed (ratchet: framework phase 3)            |
 
    policy engine (ENG-*): always fails, never exempted, and the exit code is 2.
+
+4. The old tier 1 register (api/exceptions.yaml, before v1.4.0) is no longer read: an entry left in it is a
+   configuration error (exit 2) that says to move it to the waiver book.
 
 Exit code: 0 pass, 1 violations, 2 configuration or tool error.
 """
@@ -39,11 +42,11 @@ import yaml  # noqa: E402
 import engine  # noqa: E402
 import project_config  # noqa: E402
 
-EXCEPTION_FIELDS = ["id", "rule", "target", "reason", "risk", "plan", "approved_by", "review_date"]
 WAIVER_FIELDS = ["id", "rule", "target", "reason", "compensating", "approved_by", "created", "expires"]
 WAIVER_MAX_DAYS = 14
+EXEMPT_POLICIES = ("conventions", "framework")
 ACTION_ID = re.compile(r"^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$")
-GROUP_TITLE = {1: "Group 1 · MUST", 2: "Group 2 · SHOULD (needs an approved exception)", 3: "Group 3 · recommendations"}
+GROUP_TITLE = {1: "Group 1 · MUST", 2: "Group 2 · SHOULD (needs an approved waiver)", 3: "Group 3 · recommendations"}
 
 
 def _date(value) -> dt.date:
@@ -56,8 +59,8 @@ def _target_ok(target: str) -> bool:
     return ":" in target or bool(ACTION_ID.match(target))
 
 
-def load_book(path: Path, kind: str, registry: engine.Registry, today: dt.date) -> tuple[list[dict], list[str]]:
-    """Entries of api/exceptions.yaml (kind 'exceptions') or standards/waivers.yaml (kind 'waivers'), and problems.
+def load_waivers(path: Path, registry: engine.Registry, today: dt.date) -> tuple[list[dict], list[str]]:
+    """Entries of the waiver book (standards/waivers.yaml), one book for Group 2 of both tiers, and problems.
     A problem is a configuration error: the gate exits 2."""
     if not path.exists():
         return [], []
@@ -65,19 +68,18 @@ def load_book(path: Path, kind: str, registry: engine.Registry, today: dt.date) 
         raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as e:
         return [], [f"{path}: not valid YAML: {e}"]
-    entries = raw.get(kind) if isinstance(raw, dict) else None
+    entries = raw.get("waivers") if isinstance(raw, dict) else None
     if entries is None:
         entries = []
     if not isinstance(entries, list):
-        return [], [f"{path}: '{kind}' must be a list"]
-    fields, policy = (EXCEPTION_FIELDS, "conventions") if kind == "exceptions" else (WAIVER_FIELDS, "framework")
+        return [], [f"{path}: 'waivers' must be a list"]
     out, problems = [], []
     for i, e in enumerate(entries):
         where = f"{path} entry {e.get('id', i + 1) if isinstance(e, dict) else i + 1}"
         if not isinstance(e, dict):
             problems.append(f"{where}: must be a mapping")
             continue
-        missing = [f for f in fields if not e.get(f)]
+        missing = [f for f in WAIVER_FIELDS if not e.get(f)]
         if missing:
             problems.append(f"{where}: missing field(s) {', '.join(missing)}")
             continue
@@ -86,12 +88,11 @@ def load_book(path: Path, kind: str, registry: engine.Registry, today: dt.date) 
         if r is None:
             problems.append(f"{where}: unknown rule {e['rule']}")
             continue
-        if r.policy != policy:
-            book = "api/exceptions.yaml" if r.policy == "conventions" else "standards/waivers.yaml" if r.policy == "framework" else "no book"
-            problems.append(f"{where}: {rule} has policy {r.policy}; its exemptions go in {book}")
+        if r.policy not in EXEMPT_POLICIES:
+            problems.append(f"{where}: {rule} has policy {r.policy}; it can never be waived")
             continue
         if r.group != 2:
-            problems.append(f"{where}: {rule} is Group {r.group}; only Group 2 can be exempted")
+            problems.append(f"{where}: {rule} is Group {r.group}; only Group 2 can be waived")
             continue
         target = str(e["target"])
         if not _target_ok(target):
@@ -99,23 +100,39 @@ def load_book(path: Path, kind: str, registry: engine.Registry, today: dt.date) 
                             f"<spec name>:<path in spec>, src:<file>, or an action id), e.g. api:{target}")
             continue
         try:
-            if kind == "exceptions":
-                until = _date(e["review_date"])
-            else:
-                created, until = _date(e["created"]), _date(e["expires"])
-                if (until - created).days > WAIVER_MAX_DAYS:
-                    problems.append(f"{where}: a waiver lasts at most {WAIVER_MAX_DAYS} days ({created} → {until})")
-                    continue
+            created, until = _date(e["created"]), _date(e["expires"])
         except ValueError as err:
             problems.append(f"{where}: bad date: {err}")
+            continue
+        if until < created:
+            problems.append(f"{where}: expires ({until}) is before created ({created})")
+            continue
+        if (until - created).days > WAIVER_MAX_DAYS:
+            problems.append(f"{where}: a waiver lasts at most {WAIVER_MAX_DAYS} days ({created} → {until})")
             continue
         out.append({"id": str(e["id"]), "rule": rule, "target": target, "until": until,
                     "expired": until < today, "book": str(path), "used": False})
     return out, problems
 
 
-def judge(findings: list[dict], registry: engine.Registry, books: dict, today: dt.date) -> list[dict]:
-    """One verdict per finding: status is fail, exempted or info. books: policy -> entries."""
+def legacy_exceptions(path: Path) -> list[str]:
+    """api/exceptions.yaml, the tier 1 register before v1.4.0: any entry left there is a configuration error."""
+    if not path.exists():
+        return []
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as e:
+        return [f"{path}: not valid YAML: {e}"]
+    entries = raw.get("exceptions") if isinstance(raw, dict) else None
+    if not entries:
+        return []
+    return [f"{path}: the exception register is no longer read (api-standards v1.4.0): move its {len(entries)} "
+            f"entr{'y' if len(entries) == 1 else 'ies'} to the waiver book (paths.waivers) as waivers of at most "
+            f"{WAIVER_MAX_DAYS} days with a compensating control, then delete the file"]
+
+
+def judge(findings: list[dict], registry: engine.Registry, waivers: list[dict], today: dt.date) -> list[dict]:
+    """One verdict per finding: status is fail, exempted or info. waivers: entries of the waiver book."""
     items = []
     for f in findings:
         rule = registry.rules.get(f["rule"])
@@ -137,8 +154,7 @@ def judge(findings: list[dict], registry: engine.Registry, books: dict, today: d
             if rule.policy == "framework":
                 item["note"] = "ratchet not active yet (framework phase 3)"
         else:
-            entries = books.get(rule.policy, [])
-            matches = [e for e in entries if e["rule"] == rule.code and engine.target_matches(f["target"], e["target"])]
+            matches = [e for e in waivers if e["rule"] == rule.code and engine.target_matches(f["target"], e["target"])]
             live = [e for e in matches if not e["expired"]]
             if live:
                 live[0]["used"] = True
@@ -150,8 +166,7 @@ def judge(findings: list[dict], registry: engine.Registry, books: dict, today: d
                 item["note"] = f"{matches[0]['id']} expired on {matches[0]['until']}; review it"
             else:
                 item["status"] = "fail"
-                book = "api/exceptions.yaml" if rule.policy == "conventions" else "standards/waivers.yaml"
-                item["note"] = f"no matching entry in {book}"
+                item["note"] = "no matching waiver in the waiver book"
         items.append(item)
     return items
 
@@ -200,21 +215,17 @@ def evaluate(root: Path, cfg: dict, findings_dir: Path, today: dt.date, run_info
         hint = " (run check.py --coverage)" if s == "base.coverage" else ""
         problems.append(f"stage {s} must run but findings/{s}.jsonl is missing{hint}")
 
-    books, book_problems = {}, []
-    for kind, policy, rel in (("exceptions", "conventions", cfg["paths"]["exceptions"]),
-                              ("waivers", "framework", cfg["paths"]["waivers"])):
-        entries, bp = load_book(root / rel, kind, registry, today)
-        for e in entries:
-            e["book"] = rel
-        books[policy] = entries
-        book_problems += bp
+    rel = cfg["paths"]["waivers"]
+    waivers, book_problems = load_waivers(root / rel, registry, today)
+    for e in waivers:
+        e["book"] = rel
     problems += book_problems
+    problems += legacy_exceptions(root / cfg["paths"]["exceptions"])
 
-    items = judge(findings, registry, books, today)
-    for entries in books.values():
-        for e in entries:
-            if not e["used"] and not partial:
-                notes.append(f"{e['id']} in {e['book']} matches no finding; remove it")
+    items = judge(findings, registry, waivers, today)
+    for e in waivers:
+        if not e["used"] and not partial:
+            notes.append(f"{e['id']} in {e['book']} matches no finding; remove it")
 
     repo = run_info.get("standards_repo") or cfg["standards_repo"]
     version = toolchain.version()
@@ -274,7 +285,7 @@ def render_text(res: dict) -> str:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Judge every findings/*.jsonl by the 3 groups and the exemption books.")
+    ap = argparse.ArgumentParser(description="Judge every findings/*.jsonl by the 3 groups and the waiver book.")
     ap.add_argument("--root", type=Path, default=Path("."), help="service repo root (default: current directory)")
     ap.add_argument("--config", type=Path, help="default: <root>/api-standards.config.yaml")
     ap.add_argument("--findings-dir", type=Path, help="default: <root>/findings")

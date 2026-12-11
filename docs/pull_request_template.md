@@ -23,7 +23,7 @@ in `docs/rules.md` of the api-standards repo, at the version your CI uses. Mark 
 - [ ] Prices and totals are calculated by the server ([DAT-005](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#dat-005)); the formulas have unit tests
 - [ ] [Sensitive data](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#no-code) is neither returned nor logged
 
-### Group 2 — checked only by review; a violation needs an approved exception
+### Group 2 — checked only by review; a violation needs an approved waiver
 - [ ] [GEN-003](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#gen-003): responses go through a DTO, never a database entity
 - [ ] [REL-001](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#rel-001): multi-step writes run in a single transaction, with no external calls mid-transaction
 - [ ] [REL-007](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#rel-007): every new outbound call (HTTP, database, cache, queue) has an explicit timeout; a failing dependency returns `503`
@@ -31,9 +31,9 @@ in `docs/rules.md` of the api-standards repo, at the version your CI uses. Mark 
 - [ ] [MTH-005](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#mth-005): PUT is used only for full replacement; missing fields are rejected with 422
 - [ ] [REL-003](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#rel-003): DELETE is a soft delete (`deleted_at`); any hard delete has a stated reason and is audited
 
-### Group 2 exceptions
-- [ ] Every remaining Group 2 warning or review finding is recorded in `api/exceptions.yaml` (rule code, reason, risk, remediation plan, review date)
-- [ ] A backend lead has approved those exceptions
+### Group 2 waivers
+- [ ] Every remaining Group 2 warning or review finding has a waiver in `standards/waivers.yaml` (rule code, target, reason, compensating control, at most 14 days)
+- [ ] A backend lead has approved those waivers
 
 ### Group 3 — recommendations (reviewer points out, author decides)
 - [ ] [ERR-006](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#err-006): 422 errors list one `details` entry per invalid field

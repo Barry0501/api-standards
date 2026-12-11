@@ -35,7 +35,7 @@ REPO_RE = re.compile(r"github\.com[/:]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.g
 
 CONFIG = """\
 # api-standards project configuration. Reference: docs/api-standards.config.example.yaml in api-standards.
-# It describes the project; it cannot turn rules off. A Group 2 deviation needs an entry in api/exceptions.yaml.
+# It describes the project; it cannot turn rules off. A Group 2 deviation needs a waiver in standards/waivers.yaml.
 # Protect this file with CODEOWNERS.
 version: 2
 

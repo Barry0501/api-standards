@@ -3,9 +3,8 @@
 # Review gate for what scripts cannot fully check, and for the files that grant "let through" exemptions.
 # The lines below only take effect when "Require review from Code Owners" is enabled in branch protection.
 
-# Group 2 exceptions, framework waivers and audit exemptions: only backend leads may approve.
+# The Group 2 waiver book (both tiers) and audit exemptions: only backend leads may approve.
 # The config is protected too: it sets the specs, the base branch and required_stages.
-/api/exceptions.yaml              @my-org/backend-leads
 /standards/waivers.yaml           @my-org/backend-leads
 /migrations/.audit-exempt         @my-org/backend-leads
 /api-standards.config.yaml        @my-org/backend-leads

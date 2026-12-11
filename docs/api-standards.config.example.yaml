@@ -1,17 +1,17 @@
 # Place in the service repo root: api-standards.config.yaml
 # Every input of scripts/check.py lives here, not in the CI file, so a local run and CI use the same settings.
-# It describes the project; it cannot turn rules off or relax them: a Group 2 deviation still needs an entry in
-# api/exceptions.yaml. Unknown keys fail the check, so a typo is caught instead of silently ignored.
+# It describes the project; it cannot turn rules off or relax them: a Group 2 deviation still needs a waiver in
+# standards/waivers.yaml. Unknown keys fail the check, so a typo is caught instead of silently ignored.
 # Protect this file with CODEOWNERS.
 version: 2
 
 # The api-standards version this service uses (its VERSION file / git tag). check.py exits 2 when the checkout differs.
-standards_version: v1.3.0
+standards_version: v1.4.0
 # The api-standards repository, owner/name: used in rule links and in the managed copies (AGENTS.md, PR template).
 standards_repo: my-org/api-standards
 
 # The OpenAPI spec files, written before the code (GEN-001). One or more; each name is short and unique and
-# prefixes the targets in api/exceptions.yaml (e.g. public:paths./orders.get). Default: [{name: api, path: api/openapi.yaml}]
+# prefixes the targets in standards/waivers.yaml (e.g. public:paths./v1/orders.get). Default: [{name: api, path: api/openapi.yaml}]
 specs:
   - name: api
     path: api/openapi.yaml
@@ -22,8 +22,8 @@ specs:
 # paths:
 #   common_schema: api/common.yaml
 #   catalog: errors/catalog.yaml
-#   exceptions: api/exceptions.yaml
-#   waivers: standards/waivers.yaml   # framework tier only
+#   waivers: standards/waivers.yaml     # the Group 2 waiver book of both tiers
+#   exceptions: api/exceptions.yaml     # the register before v1.4.0: an entry left there fails the gate
 
 # Branch to compare with for released error codes (ERR-003).
 base_branch: main

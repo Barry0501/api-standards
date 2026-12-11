@@ -1,0 +1,19 @@
+# The service's waiver book: copy to standards/waivers.yaml (paths.waivers in api-standards.config.yaml).
+# One book for Group 2 of both tiers: conventions rules (docs/rules.md) and framework criteria (API-xx).
+# Every Group 2 finding that is let through must have a matching, unexpired waiver: rule + target, where target is
+#   <spec name>:<path in the spec>  (spec names are in api-standards.config.yaml), e.g. api:paths./v1/tenant-settings.put
+#   src:<file or folder>            for findings on code (tier 2 tools)
+#   an action id                    e.g. QIZ-ACT-012
+# matched as a prefix on whole segments. Group 1 rules and ENG-* codes can never be waived.
+# A waiver lasts at most 14 days from `created` to `expires` and names a compensating control: what limits the risk
+# until the violation is fixed. Renew it with a new entry only after a new approval.
+# CODEOWNERS requires a backend lead to approve every change to this file. An AI never adds a waiver: it asks the user.
+waivers:
+  - id: WVR-001
+    rule: HDR-005
+    target: api:paths./v1/tenant-settings.put
+    reason: Settings are always sent as a whole from the admin screen, edited by only one person
+    compensating: The audit log records the values before and after each change
+    approved_by: backend-lead
+    created: 2027-01-04
+    expires: 2027-01-18

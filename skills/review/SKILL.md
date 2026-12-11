@@ -36,7 +36,7 @@ Rules:
 - **No evidence, no verdict**, neither pass nor violation. Evidence is `file:line`, or a finding in `report.json`.
 - A rule marked `Scan: CI` that the machine check passed on the spec may cite the check as evidence for the spec; still check that the code does what the spec says.
 - When the check ran its runtime stage (`base.runtime` in `report.json`), a pass there is evidence for `RES-006`, `ERR-005` and the requests it sent for `STS-003` and `ERR-004`; still grade the parts it does not reach (body IDs of another tenant, error paths it did not trigger). When it did not run, grade those four rules from the code.
-- Every group counts, Group 3 included, unless the exception register has an approved entry for that finding.
+- Every group counts, Group 3 included, unless the waiver book (`standards/waivers.yaml`) has an approved, unexpired waiver for that finding.
 - A shared part is graded once and cited from every endpoint that uses it.
 
 ## 3. Report
@@ -52,7 +52,7 @@ On the generated path (the API comes from the ontology through the framework's g
 
 ## Principles
 
-- Do not lower the bar: never change the conventions, the shared schema or the checking tools, and never add an exception, to reach `PASS`. Exceptions are the user's decision.
+- Do not lower the bar: never change the conventions, the shared schema or the checking tools, and never add a waiver, to reach `PASS`. Waivers are the user's decision.
 - After a fix, run the three steps again on what changed. When a shared part changes, grade again every endpoint that uses it.
 - Do not edit the code under review: the review reports, the writer fixes.
 

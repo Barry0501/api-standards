@@ -24,7 +24,7 @@ Do every step; skip none, even for a small change.
 5. **Report:** the result of the check command, the review's verdict and the cells it could not determine, and anything that does not comply.
 
 Notes:
-- Treat `SHOULD` as mandatory. To do otherwise, ask the user first; do not add exceptions yourself.
+- Treat `SHOULD` as mandatory. To do otherwise, ask the user first; do not add waivers yourself.
 - Do not edit the conventions, the shared schemas or the checking tools to make your spec pass.
 - The check command cannot see all runtime behaviour. Review runtime behaviour (cookie, `Origin`, transactions, auditing, authorization) yourself and write tests for it.
 
