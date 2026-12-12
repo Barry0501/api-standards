@@ -49,7 +49,7 @@ Stages of `check.py`, each writing its own findings file:
 | `base.copies` | Managed copies are in step with the version in use: shared schema, `AGENTS.md`, PR template, CODEOWNERS (GEN-002, ENG-003) |
 | `base.catalog` | Error codes from the specs (and from `service.error_codes_command`, if set) against the shared and the service catalog, and against the catalog at the merge base with `base_branch` (ERR-002, ERR-003) |
 | `base.coverage` | Only with `service.routes_command`: every route the code serves is in a spec, and every spec operation is served (GEN-001). Paths are compared after the server URL path is added to the spec paths; `{id}` and `:id` placeholders match |
-| `base.runtime` | Only with a running instance: the [runtime stage](#runtime-stage) (RES-006, STS-003, ERR-004, ERR-005), then its canary |
+| `base.runtime` | Only with a running instance: the [runtime stage](#runtime-stage) (RES-006, STS-003, ERR-004, ERR-005, HDR-005, HDR-006, MTH-005), then its canary |
 | `project.spec` | Only with `project_rules.spectral_ruleset`: the service's own Spectral ruleset, per spec; then the **witness**: `project_rules.sample` must pass both tier 1 and the project ruleset, otherwise `ENG-004` (exit 2); then the **canary**: on `bad_sample` the ruleset must report exactly `bad_expected`, otherwise `ENG-001`. See [Project rules](#project-rules) |
 | `project.<name>` | Each command in `project_rules.checks`, after its `canary` |
 
@@ -180,7 +180,7 @@ A passing machine check is **not** a claim that the API is compliant. These are 
 - Handler code: nothing in the gate reads it. The runtime stage sees what the running instance answers to the requests it generates, not every code path.
 - The service's own tests: run them in the service's CI.
 - Runtime behaviour: cookie attributes, the `Origin` check, transactions, auditing, per-object authorization, tenant isolation, the acting user, sensitive data.
-- Without a running instance (`runtime` line `NOT RUN`): `RES-006`, `STS-003`, `ERR-004`, `ERR-005`. With one, `STS-003` for a body ID of another tenant or a deleted object (needs test data of two tenants), and leaks on error paths the probes do not reach.
+- Without a running instance (`runtime` line `NOT RUN`): `RES-006`, `STS-003`, `ERR-004`, `ERR-005`, `HDR-006`, and the runtime half of `HDR-005` and `MTH-005`. With one, `STS-003` for a body ID of another tenant or a deleted object (needs test data of two tenants), and leaks on error paths the probes do not reach.
 
 Under the framework, tier 2 is meant to cover most of the rest: comparing routes with the ontology at startup, validating responses, tenant and authorization tests. None of that is in this repo, and none of it exists yet.
 

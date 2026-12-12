@@ -15,7 +15,7 @@ on:
       standards_ref:
         description: Version of the conventions (tag); must equal standards_version in the config
         type: string
-        default: v1.5.0
+        default: v1.6.0
       config_path:
         description: Project configuration (specs, paths, tenancy, plural_allowlist, session_cookie_name, base_branch); defaults apply without the file
         type: string

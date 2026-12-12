@@ -132,7 +132,7 @@ def test_group1_fails_group3_is_info():
 def test_group2_needs_matching_waiver(tmp_path):
     entries, problems = book(tmp_path, [WVR])
     assert problems == []
-    v = gate.judge([f("URL-007"), f("URL-007", "admin:paths./v1/orders.get"), f("HDR-008")], REG, entries, TODAY)
+    v = gate.judge([f("URL-007"), f("URL-007", "admin:paths./v1/orders.get"), f("COL-005")], REG, entries, TODAY)
     assert [x["status"] for x in v] == ["exempted", "fail", "fail"]
 
 
@@ -322,19 +322,21 @@ def test_check_bad_spec_fails_with_codes_and_groups(service):
     if_match = '        - $ref: "./common.yaml#/components/parameters/IfMatch"\n'
     assert idem in text and if_match in text
     text = text.replace(idem, "", 1)  # a critical write without Idempotency-Key: HDR-004, Group 1
-    text = text.replace(if_match, "", 1)  # a versioned resource whose PATCH takes no If-Match: HDR-005, Group 2
+    text = text.replace(if_match, "", 1)  # a versioned resource whose PATCH takes no If-Match: HDR-005, Group 1
+    assert "name: created_at_from" in text
+    text = text.replace("name: created_at_from", "name: created_at_start", 1)  # a range without _from: COL-005, Group 2
     text = text.replace("x-error-codes: [ORDER_ALREADY_SHIPPED]", "x-error-codes: [ORDER_ALREADY_SHIPPED, ORDER_LOCKED]")
     spec.write_text(text)
     code, res, err = check(service)
     assert code == 1, (res, err)
     by_rule = {(x["rule"], x["group"]) for x in res["findings"]}
-    assert {("HDR-004", 1), ("HDR-005", 2), ("ERR-002", 1)} <= by_rule
+    assert {("HDR-004", 1), ("HDR-005", 1), ("COL-005", 2), ("ERR-002", 1)} <= by_rule
     # an approved waiver lets the Group 2 finding through; Group 1 still fails
     today = dt.date.today()
     (service / "standards").mkdir()
     (service / "standards" / "waivers.yaml").write_text(yaml.safe_dump({"waivers": [{
-        "id": "WVR-1", "rule": "HDR-005", "target": "api:paths.", "reason": "single editor per settings page",
-        "compensating": "audit log records the values before and after", "approved_by": "lead",
+        "id": "WVR-1", "rule": "COL-005", "target": "api:paths.", "reason": "the old range name stays one sprint for the mobile app",
+        "compensating": "the new created_at_from is served too and the app release is tracked", "approved_by": "lead",
         "created": today.isoformat(), "expires": (today + dt.timedelta(days=14)).isoformat()}]}))
     code, res, _ = check(service)
     assert code == 1 and res["counts"]["2"]["fail"] == 0 and res["counts"]["2"]["exempted"] > 0

@@ -148,7 +148,13 @@ fixes:
   HDR-005:
     how: >-
       For a resource with a `version` field: return `ETag` on `GET` and after writes, and require `If-Match` on `PATCH`,
-      `PUT` and `DELETE`. This is Group 2: otherwise an approved waiver is needed.
+      `PUT` and `DELETE` (`required: true`, with a `412` response in the spec). In the shared middleware: no `If-Match`
+      returns `400` `IF_MATCH_REQUIRED`, a stale one `412` `VERSION_CONFLICT`. Group 1: it cannot be waived.
+  HDR-006:
+    how: >-
+      Send `Cache-Control: no-store` on every response of an operation that needs a session, errors included, from
+      the shared response middleware. Data that is the same for every user and not sensitive: mark the operation
+      `x-shared-data: true` in the spec.
   HDR-007:
     how: Add a `Location` header to `201` responses and `Retry-After` (seconds) to `429` and `503`.
   HDR-008:
@@ -160,6 +166,10 @@ fixes:
       Remove the request body from the `GET`. A `GET` must not change data: an action that changes data is a `POST`.
   MTH-003:
     how: A `POST` that creates returns `201` with the created object under `data`.
+  MTH-005:
+    how: >-
+      List every property of the `PUT` body in `required` (type a field nullable to clear it), and answer a body that
+      misses one with `422` `VALIDATION_FAILED`. For a partial update use `PATCH` (MTH-004).
   MTH-006:
     how: A successful `DELETE` returns `204` with no body and no other 2xx; a missing resource returns `404`.
   REL-006:

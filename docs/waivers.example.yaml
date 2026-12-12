@@ -10,10 +10,10 @@
 # CODEOWNERS requires a backend lead to approve every change to this file. An AI never adds a waiver: it asks the user.
 waivers:
   - id: WVR-001
-    rule: HDR-005
-    target: api:paths./v1/tenant-settings.put
-    reason: Settings are always sent as a whole from the admin screen, edited by only one person
-    compensating: The audit log records the values before and after each change
+    rule: REL-003
+    target: api:paths./v1/device-tokens/{device_token_id}.delete
+    reason: Expired push tokens hold no business data; the soft-delete column is added in the next migration
+    compensating: The audit log records every deleted token with who deleted it and when
     approved_by: backend-lead
     created: 2027-01-04
     expires: 2027-01-18

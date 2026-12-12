@@ -6,7 +6,7 @@
 version: 2
 
 # The api-standards version this service uses (its VERSION file / git tag). check.py exits 2 when the checkout differs.
-standards_version: v1.5.0
+standards_version: v1.6.0
 # The api-standards repository, owner/name: used in rule links and in the managed copies (AGENTS.md, PR template).
 standards_repo: my-org/api-standards
 
@@ -46,7 +46,7 @@ plural_allowlist:
   - personnel
 
 # Stage base.runtime: probe a running, disposable instance with requests generated from the spec (RES-006, STS-003,
-# ERR-004, ERR-005). Without base_url the stage runs only with check.py --runtime-url. The requests are hostile on
+# ERR-004, ERR-005, HDR-005, HDR-006, MTH-005). Without base_url the stage runs only with check.py --runtime-url. The requests are hostile on
 # purpose (wrong shapes, broken JSON, huge numbers): never a shared or production instance. To make the stage
 # mandatory, add base.runtime to required_stages.
 # runtime:

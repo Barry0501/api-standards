@@ -318,6 +318,24 @@ export function mth003PostCreate201(doc, opts) {
   return out;
 }
 
+export function mth005PutFullReplacement(doc) {
+  const out = [];
+  for (const o of operations(doc)) {
+    if (o.method !== "put") continue;
+    const m = jsonMedia(o.op.requestBody?.content);
+    const s = eff(m?.media?.schema);
+    if (!isObj(s?.properties)) continue;
+    const required = s.required ?? [];
+    for (const [name, prop] of Object.entries(s.properties)) {
+      if (isObj(prop) && prop.readOnly) continue;
+      if (!required.includes(name)) {
+        out.push(res(`PUT replaces the whole resource: body field "${name}" must be required (type it nullable to send an empty value)`, [...o.path, "requestBody", "content", m.key, "schema"]));
+      }
+    }
+  }
+  return out;
+}
+
 export function mth006Delete204(doc) {
   const out = [];
   for (const o of operations(doc)) {
@@ -818,11 +836,18 @@ export function hdr005EtagIfMatch(doc) {
     const get200 = item?.get?.responses?.["200"];
     const data = dataSchemaOf(jsonMedia(get200?.content)?.media?.schema);
     if (!data || !isObj(data.properties?.version)) continue;
-    if (!headerNames(get200.headers).includes("etag")) out.push(res("Resources with a version should return the ETag header on GET", ["paths", key, "get", "responses", "200"]));
+    if (!headerNames(get200.headers).includes("etag")) out.push(res("Resources with a version must return the ETag header on GET", ["paths", key, "get", "responses", "200"]));
     for (const m of ["patch", "put", "delete"]) {
       if (!isObj(item[m])) continue;
-      const has = paramsOf({ key, item, op: item[m], path: ["paths", key, m] }).some(({ p }) => p.in === "header" && String(p.name).toLowerCase() === "if-match");
-      if (!has) out.push(res(`${m.toUpperCase()} on a resource with a version should accept the If-Match header`, ["paths", key, m]));
+      const where = ["paths", key, m];
+      const ifMatch = paramsOf({ key, item, op: item[m], path: where }).find(({ p }) => p.in === "header" && String(p.name).toLowerCase() === "if-match");
+      if (!ifMatch) out.push(res(`${m.toUpperCase()} on a resource with a version must accept the If-Match header`, where));
+      else if (ifMatch.p.required !== true) out.push(res(`${m.toUpperCase()} on a resource with a version must make If-Match required`, ifMatch.path));
+      if (!isObj(item[m].responses?.["412"])) out.push(res(`${m.toUpperCase()} on a resource with a version must declare the 412 response (VERSION_CONFLICT)`, [...where, "responses"]));
+      const ok200 = item[m].responses?.["200"];
+      if (m !== "delete" && isObj(ok200) && !headerNames(ok200.headers).includes("etag")) {
+        out.push(res(`${m.toUpperCase()} on a resource with a version must return the new ETag header`, [...where, "responses", "200"]));
+      }
     }
   }
   return out;

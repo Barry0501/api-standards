@@ -15,7 +15,7 @@ Do every step; skip none, even for a small change.
    python3 scripts/local_check.py --spec <path to spec>
    python3 scripts/local_check.py --spec <path to spec> --runtime-url http://localhost:8000   # when an instance runs
    ```
-   With a running, disposable instance the runtime stage also gates `RES-006`, `STS-003`, `ERR-004` and `ERR-005`; without one its line says `NOT RUN` and step 4 must cover those rules. A demo instance for the samples: `python3 scripts/runtime_canary.py examples/orders.openapi.yaml 8000`.
+   With a running, disposable instance the runtime stage also gates `RES-006`, `STS-003`, `ERR-004`, `ERR-005`, `HDR-005`, `HDR-006` and `MTH-005`; without one its line says `NOT RUN` and step 4 must cover those rules. A demo instance for the samples: `python3 scripts/runtime_canary.py examples/orders.openapi.yaml 8000`.
    Exit 2 (`INCOMPLETE`) means a step could not run: do not treat it as a pass, tell the user. `NOT RUN` lines must also appear in the report. The command writes a report, `.api-standards/report.html` for people and `.api-standards/report.json` for you to read; its `fix_list` says how to fix each violation, and its "Independent review" checklist holds everything step 4 grades.
 4. **Independent review** in three steps, following [skills/review/SKILL.md](skills/review/SKILL.md): a new agent that did not write the code lists every endpoint, grades each against every chapter of `rules.md`, and reports. It covers what the machine does not check:
    - every rule marked `AI` or `CI + AI`;

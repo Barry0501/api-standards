@@ -33,7 +33,7 @@ test("compliant sample spec: Group 3 info results (if any) are listed", () => {
 
 const EXPECTED_IN_BAD = [
   "gen-002", "url-001", "url-002", "url-003", "url-004", "url-005", "url-006", "url-007",
-  "mth-001", "mth-002", "mth-003", "mth-006", "sts-001", "sts-002",
+  "mth-001", "mth-002", "mth-003", "mth-005", "mth-006", "sts-001", "sts-002",
   "res-001", "res-002", "res-004",
   "dat-001", "dat-002", "dat-003", "dat-005", "dat-006", "dat-007", "dat-008",
   "err-001", "err-002", "col-001", "col-002", "col-003", "col-004",
@@ -154,4 +154,32 @@ test("URL-001: the major version is on every path or at the end of every server 
   assert.equal(run(["https://api.example.internal/v1"], ["/v1/orders"]).length, 1, "version in both places");
   assert.equal(run(null, ["/v0/orders"]).length, 1, "v0 is not a major version");
   assert.equal(run(null, ["/versions"]).length, 1, "a segment that only starts with v");
+});
+
+test("MTH-005: every field of a PUT body is required, readOnly fields aside", () => {
+  const rule = RULE_FUNCTIONS.find((r) => r.id === "mth-005");
+  const put = (schema) => ({ openapi: "3.1.0", paths: { "/v1/orders/{order_id}": { put: { requestBody: { content: { "application/json": { schema } } }, responses: {} } } } });
+  const props = { note: { type: ["string", "null"] }, shipping_address_id: { type: "string" }, id: { type: "string", readOnly: true } };
+  assert.deepEqual(rule.fn(put({ type: "object", required: ["note", "shipping_address_id"], properties: props })), []);
+  const found = rule.fn(put({ type: "object", required: ["shipping_address_id"], properties: props }));
+  assert.equal(found.length, 1);
+  assert.match(found[0].message, /"note" must be required/);
+  const patch = { openapi: "3.1.0", paths: { "/v1/orders/{order_id}": { patch: { requestBody: { content: { "application/json": { schema: { type: "object", properties: props } } } }, responses: {} } } } };
+  assert.deepEqual(rule.fn(patch), [], "PATCH bodies are partial");
+});
+
+test("HDR-005: a versioned resource declares ETag, a required If-Match and 412 on its writes", () => {
+  const rule = RULE_FUNCTIONS.find((r) => r.id === "hdr-005");
+  const versioned = { content: { "application/json": { schema: { type: "object", properties: { data: { type: "object", properties: { version: { type: "integer" } } } } } } } };
+  const ifMatch = (required) => ({ name: "If-Match", in: "header", required });
+  const path = (write) => ({ openapi: "3.1.0", paths: { "/v1/orders/{order_id}": { get: { responses: { "200": { ...versioned, headers: { ETag: {} } } } }, ...write } } });
+  const good = { parameters: [ifMatch(true)], responses: { "200": { headers: { ETag: {} } }, "412": {} } };
+  assert.deepEqual(rule.fn(path({ patch: good, put: good, delete: { parameters: [ifMatch(true)], responses: { "204": {}, "412": {} } } })), []);
+  const msgs = (write) => rule.fn(path(write)).map((r) => r.message);
+  assert.match(msgs({ patch: { ...good, parameters: [ifMatch(false)] } })[0], /make If-Match required/);
+  assert.match(msgs({ patch: { ...good, responses: { "200": { headers: { ETag: {} } } } } })[0], /412/);
+  assert.match(msgs({ put: { ...good, responses: { "200": {}, "412": {} } } })[0], /new ETag/);
+  assert.match(msgs({ delete: { responses: { "204": {}, "412": {} } } })[0], /accept the If-Match/);
+  const unversioned = { openapi: "3.1.0", paths: { "/v1/tags/{tag_id}": { get: { responses: { "200": {} } }, patch: { responses: {} } } } };
+  assert.deepEqual(rule.fn(unversioned), [], "no version, no locking required");
 });

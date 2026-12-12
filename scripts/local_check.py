@@ -5,7 +5,7 @@
     python3 <api-standards>/scripts/local_check.py
     # one spec file, e.g. a draft (spec rules only for the spec step)
     python3 <api-standards>/scripts/local_check.py --spec api/orders.openapi.yaml
-    # also probe a running, disposable instance (RES-006, STS-003, ERR-004, ERR-005)
+    # also probe a running, disposable instance (RES-006, STS-003, ERR-004, ERR-005, HDR-005, HDR-006, MTH-005)
     python3 <api-standards>/scripts/local_check.py --runtime-url http://localhost:8000
 
 Exit code: 0 pass, 1 violations, 2 a check could not run (bad config or tool error).
@@ -80,8 +80,8 @@ def step_spec(root: Path, args, runtime_on: bool, project_on: bool = False, cove
     if spec[0] == PASS and args.spec:
         spec = (PASS, "spec rules only; run without --spec for the managed copies and the error catalog")
     if not runtime_on:
-        rt = (NOT_RUN, "no running instance: set runtime.base_url or pass --runtime-url (RES-006, STS-003, ERR-004 "
-                       "and ERR-005 are then left to the independent review)")
+        rt = (NOT_RUN, "no running instance: set runtime.base_url or pass --runtime-url (RES-006, STS-003, ERR-004, "
+                       "ERR-005, HDR-006 and the runtime half of HDR-005 and MTH-005 are then left to the independent review)")
     if not project_on and prj[0] != ERROR:
         prj = (NOT_APPLICABLE, "no project_rules in the config")
     if args.spec:
