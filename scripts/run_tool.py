@@ -31,8 +31,9 @@ def _tail(text: str, n: int = 12) -> str:
 
 
 def run(tool: str, cmd: list, *, valid_exits: set, output: Path | None = None, cwd=None,
-        timeout: int = 900, shell: bool = False, env=None) -> tuple[int, object]:
-    """Run a tool and return (exit code, parsed JSON). Raises ToolFailure."""
+        timeout: int = 900, shell: bool = False, env=None, empty_ok: bool = True) -> tuple[int, object]:
+    """Run a tool and return (exit code, parsed JSON). Raises ToolFailure.
+    empty_ok=False: empty output is a failure even with exit 0 (a pipeline whose tool crashed can still exit 0)."""
     if output is not None and output.exists():
         output.unlink()  # never read a stale result
     try:
@@ -51,7 +52,7 @@ def run(tool: str, cmd: list, *, valid_exits: set, output: Path | None = None, c
     else:
         text = p.stdout
     if not text.strip():
-        if p.returncode == 0:
+        if p.returncode == 0 and empty_ok:
             return p.returncode, []
         raise ToolFailure(f"{tool} exited {p.returncode} with empty output:\n  {_tail(p.stderr)}")
     try:

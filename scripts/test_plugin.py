@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION = (ROOT / "VERSION").read_text().strip()
-SKILLS = ("api-workflow", "setup", "check", "review", "runtime-report")
+SKILLS = ("api-workflow", "setup", "check", "review", "runtime-report", "draft-spec")
 
 
 def load(rel):

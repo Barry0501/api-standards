@@ -8,10 +8,10 @@ on:
 
 jobs:
   checks:
-    uses: my-org/api-standards/.github/workflows/api-checks.yml@v1.4.0
+    uses: my-org/api-standards/.github/workflows/api-checks.yml@v1.5.0
     with:
       standards_repo: my-org/api-standards
-      standards_ref: v1.4.0
+      standards_ref: v1.5.0
       # The specs, paths and base branch come from the config, the same file a local run reads.
       config_path: api-standards.config.yaml   # optional; see docs/api-standards.config.example.yaml
     secrets:

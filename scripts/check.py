@@ -16,9 +16,15 @@ Stages, each writing findings/<stage>.jsonl:
     base.copies     managed copies: api/common.yaml (GEN-002), AGENTS.md, PR template, CODEOWNERS (ENG-003)
     base.catalog    error codes: spec + service code vs the shared and the service catalog, and vs the catalog
                     at the merge base with base_branch (ERR-002, ERR-003)
+    base.coverage   the routes the code serves (service.routes_command) vs the operations of the specs, both ways
+                    (GEN-001). Runs when routes_command is set; without it nothing compares the code with the spec
     base.runtime    a running, disposable instance of the service, probed with requests generated from the spec
                     (RES-006, STS-003, ERR-004, ERR-005); plus its canary. Runs when runtime.base_url is set or
                     --runtime-url is given; list it in required_stages to make it mandatory
+    project.spec    the service's own Spectral ruleset (project_rules.spectral_ruleset), per spec; plus the witness:
+                    project_rules.sample must pass tier 1 and the project ruleset (ENG-004 when not)
+    project.<name>  each project_rules.checks command; it prints [{"rule", "target", "location", "message"}]
+    (project stages run when project_rules is in the config, and are then required; docs/purpose.md section 11)
 
 Exit code: 0 pass, 1 violations, 2 configuration or tool error.
 """
@@ -33,6 +39,7 @@ if __name__ == "__main__":
 
 import argparse  # noqa: E402
 import datetime as dt  # noqa: E402
+import fnmatch  # noqa: E402
 import io  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
@@ -58,8 +65,8 @@ import runtime_check  # noqa: E402
 import sync_copies  # noqa: E402
 
 STANDARDS = toolchain.STANDARDS
-STAGES = ("spec", "copies", "catalog", "runtime")
-DEFAULT_STAGES = ("spec", "copies", "catalog")   # runtime joins them when a base URL is known
+STAGES = ("spec", "copies", "catalog", "coverage", "runtime", "project")
+DEFAULT_STAGES = ("spec", "copies", "catalog")   # coverage joins them with routes_command, runtime with a base URL
 CANARY_SPEC = STANDARDS / "examples" / "bad.openapi.yaml"
 CANARY_EXPECTED = STANDARDS / "examples" / "bad.expected-rules.txt"
 
@@ -67,16 +74,18 @@ CANARY_EXPECTED = STANDARDS / "examples" / "bad.expected-rules.txt"
 class Ctx:
     """Everything a stage needs; built once per run."""
 
-    def __init__(self, root: Path, cfg: dict, specs: list[dict], work: Path, runtime_url: str | None = None):
+    def __init__(self, root: Path, cfg: dict, specs: list[dict], work: Path, runtime_url: str | None = None,
+                 registry: engine.Registry | None = None):
         self.root = root
         self.runtime_url = runtime_url
         self.cfg = cfg
         self.specs = specs          # [{name, path (Path, absolute), rel (str)}]
         self.work = work            # temporary directory for this run
         self.notes: list[str] = []
-        self.registry = engine.load_registry()
+        self.registry = registry or engine.load_registry_for(cfg, root)
         self._base = None           # cached base-branch resolution
         self.specs_ok: list[dict] = []
+        self.probe_out: Path | None = None   # --probe-out: where runtime.probe_command writes (local_check only)
 
     def rel(self, p) -> str:
         p = Path(p)
@@ -189,6 +198,19 @@ def stage_preflight(ctx: Ctx) -> list[dict]:
             out.append(engine.finding("GEN-001", "api-standards", "spec-not-openapi", s["name"], f"{s['name']}:",
                                       loc, f"spec '{s['name']}' ({loc}) has no 'openapi' field: it is not an OpenAPI document"))
             continue
+        if not str(doc["openapi"]).startswith("3.1"):
+            # Still usable: the other stages run, so one pass shows every other violation too.
+            out.append(engine.finding("GEN-001", "api-standards", "spec-not-3.1", s["name"], f"{s['name']}:openapi",
+                                      loc, f"spec '{s['name']}' ({loc}) is OpenAPI {doc['openapi']}: the conventions "
+                                      "need OpenAPI 3.1 (set `openapi: 3.1.0`; 3.0 `nullable: true` becomes a "
+                                      "`null` in `type`, `example` becomes `examples`)"))
+        ops = sum(1 for item in (doc.get("paths") or {}).values() if isinstance(item, dict)
+                  for m in item if m in HTTP_METHODS) if isinstance(doc.get("paths") or {}, dict) else 0
+        if not ops:
+            # Every other stage would pass on it: Spectral has nothing to lint and the runtime nothing to probe.
+            out.append(engine.finding("GEN-001", "api-standards", "spec-no-operations", s["name"], f"{s['name']}:paths",
+                                      loc, f"spec '{s['name']}' ({loc}) has no operation under paths: it describes no "
+                                      "API, so nothing in it can be checked"))
         usable.append(s)
     ctx.specs_ok = usable
     return out
@@ -196,7 +218,10 @@ def stage_preflight(ctx: Ctx) -> list[dict]:
 
 # ---------- stage 1: spec (Spectral) ----------
 
-def spectral_findings(ctx: Ctx, spec_name: str, spec_path: Path, ruleset: Path, label: str) -> list[dict]:
+def spectral_findings(ctx: Ctx, spec_name: str, spec_path: Path, ruleset: Path, label: str,
+                      tool: str = "spectral") -> list[dict]:
+    """Spectral results as findings. tool "spectral" maps ids with rules/registry.yaml, "project-spectral" with the
+    project's registry (tool_ids.spectral)."""
     out_file = ctx.work / f"spectral-{spec_name}-{label}.json"
     cmd = [str(toolchain.spectral_bin()), "lint", str(spec_path), "--ruleset", str(ruleset),
            "--format", "json", "--output", str(out_file), "--fail-severity", "hint", "--quiet"]
@@ -211,22 +236,30 @@ def spectral_findings(ctx: Ctx, spec_name: str, spec_path: Path, ruleset: Path, 
         rng = (r.get("range") or {}).get("start") or {}
         loc = f"{ctx.rel(r.get('source') or spec_path)}:{int(rng.get('line', 0)) + 1}:{int(rng.get('character', 0)) + 1}"
         target = engine.spec_target(spec_name, r.get("path") or [])
-        rule = ctx.registry.map_tool_id("spectral", tool_id)
+        rule = ctx.registry.map_tool_id(tool, tool_id)
+        book = "rules/registry.yaml" if tool == "spectral" else (ctx.cfg.get("project_rules") or {}).get("registry")
         if rule is None:
-            out.append(engine.finding("ENG-001", "spectral", tool_id, spec_name, target, loc,
-                                      f"Spectral result id '{tool_id}' is not in rules/registry.yaml tool_ids.spectral: "
+            out.append(engine.finding("ENG-001", tool, tool_id, spec_name, target, loc,
+                                      f"Spectral result id '{tool_id}' is not in {book} tool_ids.spectral: "
                                       f"add it with its rule code. Message: {r.get('message')}"))
         else:
-            out.append(engine.finding(rule, "spectral", tool_id, spec_name, target, loc, str(r.get("message", ""))))
+            out.append(engine.finding(rule, tool, tool_id, spec_name, target, loc, str(r.get("message", ""))))
     return out
+
+
+def conventions_ruleset(ctx: Ctx) -> Path:
+    """The conventions ruleset with this service's config applied (plural_allowlist, session cookie name)."""
+    path = ctx.work / "ruleset.project.mjs"
+    if not path.exists():
+        path.write_text(project_config.ruleset_module(ctx.cfg, str(STANDARDS / "spectral" / "rules.mjs")),
+                        encoding="utf-8")
+    return path
 
 
 def stage_spec(ctx: Ctx) -> list[dict]:
     toolchain.ensure_spectral()
     structure = STANDARDS / "spectral" / "oas-structure.yaml"
-    project_rs = ctx.work / "ruleset.project.mjs"
-    project_rs.write_text(project_config.ruleset_module(ctx.cfg, str(STANDARDS / "spectral" / "rules.mjs")),
-                          encoding="utf-8")
+    project_rs = conventions_ruleset(ctx)
     out = []
     for s in ctx.specs_ok:
         for label, rs in (("structure", structure), ("conventions", project_rs)):
@@ -262,6 +295,125 @@ def canary(ctx: Ctx) -> list[dict]:
     return []
 
 
+# ---------- project stages (docs/purpose.md, section 11) ----------
+
+def stage_project_spec(ctx: Ctx) -> list[dict]:
+    """The service's own Spectral ruleset on every spec, then the witness and the canary."""
+    toolchain.ensure_spectral()
+    pr = ctx.cfg["project_rules"]
+    ruleset = ctx.root / pr["spectral_ruleset"]
+    if not ruleset.is_file():
+        return [engine.engine_failure("project-spectral", f"project_rules.spectral_ruleset {pr['spectral_ruleset']} "
+                                      "does not exist")]
+    out = []
+    for s in ctx.specs_ok:
+        try:
+            out += spectral_findings(ctx, s["name"], s["path"], ruleset, "project", tool="project-spectral")
+        except run_tool.ToolFailure as e:
+            out.append(engine.engine_failure("project-spectral", str(e), s["name"], s["rel"]))
+    return out + witness(ctx, ruleset) + project_canary(ctx, ruleset)
+
+
+def project_canary(ctx: Ctx, ruleset: Path) -> list[dict]:
+    """project_rules.bad_sample must make the project ruleset report exactly the codes in bad_expected (every Group 1
+    rule of the ruleset among them): proof that each rule still fires. Otherwise ENG-001, like the tier 1 canary."""
+    pr = ctx.cfg["project_rules"]
+    expected = engine._expected_codes(ctx.root / pr["bad_expected"], pr["bad_expected"])
+    try:
+        found = spectral_findings(ctx, "project-canary", ctx.root / pr["bad_sample"], ruleset, "project-canary",
+                                  tool="project-spectral")
+    except run_tool.ToolFailure as e:
+        return [engine.engine_failure("project-canary", f"project canary run failed: {e}")]
+    got = {f["rule"] for f in found}
+    if got == expected:
+        return []
+    missing, extra = sorted(expected - got), sorted(got - expected)
+    return [engine.engine_failure("project-canary", f"project canary {pr['bad_sample']}: the project ruleset reports "
+                                  f"different codes from {pr['bad_expected']}: missing {missing or '-'} (a rule that no "
+                                  f"longer fires), unexpected {extra or '-'}")]
+
+
+def witness(ctx: Ctx, ruleset: Path) -> list[dict]:
+    """project_rules.sample must pass tier 1 (structure + conventions with this config) and the project ruleset with
+    no finding: an example that both rule books accept. Without one they contradict each other (ENG-004)."""
+    pr = ctx.cfg["project_rules"]
+    sample = ctx.root / pr["sample"]
+    fix = ("write a sample both accept; if none can exist, a project rule contradicts tier 1: drop it, or propose "
+           "the change to docs/rules.md (docs/purpose.md, section 11)")
+    if not sample.is_file():
+        return [engine.finding("ENG-004", "project-witness", "sample-missing", None, f"src:{pr['sample']}", pr["sample"],
+                               f"project_rules.sample {pr['sample']} does not exist: {fix}")]
+    found = []
+    try:
+        for label, rs, tool in (("structure", STANDARDS / "spectral" / "oas-structure.yaml", "spectral"),
+                                ("conventions", conventions_ruleset(ctx), "spectral"),
+                                ("project", ruleset, "project-spectral")):
+            found += spectral_findings(ctx, "witness", sample, rs, f"witness-{label}", tool=tool)
+    except run_tool.ToolFailure as e:
+        return [engine.engine_failure("project-witness", f"witness run failed: {e}")]
+    if not found:
+        return []
+    shown = "; ".join(f"{f['rule']} at {f['location']}: {f['message']}" for f in found[:5])
+    more = f" (and {len(found) - 5} more)" if len(found) > 5 else ""
+    return [engine.finding("ENG-004", "project-witness", "sample-fails", None, f"src:{pr['sample']}", pr["sample"],
+                           f"the witness sample {pr['sample']} does not pass both tier 1 and the project rules: "
+                           f"{shown}{more}. {fix}")]
+
+
+def run_check_command(stage: str, command: str, allowed: set, root: Path, what: str = "the command") -> list[dict]:
+    """A project check command's findings. Fail-closed: bad output, an unknown exit code or a rule the entry does
+    not list is ENG-001."""
+    try:
+        code, data = run_tool.run(stage, command, valid_exits={0, 1}, cwd=root, shell=True, empty_ok=False)
+    except run_tool.ToolFailure as e:
+        return [engine.engine_failure(stage, f"{what}: {e}. It must print a JSON list ([] when it finds nothing)")]
+    if not isinstance(data, list):
+        return [engine.engine_failure(stage, f"{stage}: {what} must print a JSON list of "
+                                      '{"rule", "target", "location", "message"}')]
+    if code == 1 and not data:
+        return [engine.engine_failure(stage, f"{stage}: {what} exited 1 (violations) but reported none")]
+    out = []
+    for i, d in enumerate(data):
+        ok = isinstance(d, dict) and all(isinstance(d.get(k), str) and d.get(k) for k in ("rule", "target", "message"))
+        if not ok:
+            out.append(engine.engine_failure(stage, f"{stage}: item {i} of {what} needs non-empty strings rule, target and "
+                                             f"message, got {json.dumps(d)[:200]}"))
+        elif d["rule"] not in allowed:
+            out.append(engine.engine_failure(stage, f"{stage}: item {i} of {what} reports {d['rule']}, which this check "
+                                             f"does not list in rules ({', '.join(sorted(allowed))})"))
+        else:
+            out.append(engine.finding(d["rule"], stage, "command", d.get("spec") if isinstance(d.get("spec"), str) else None,
+                                      d["target"], str(d.get("location") or ""), d["message"]))
+    return out
+
+
+def stage_project_check(ctx: Ctx, check: dict) -> list[dict]:
+    """One project_rules.checks command, after its canary: the same check on a known-bad fixture must report every
+    Group 1 rule it covers, or nothing it says can be trusted (ENG-001)."""
+    stage, allowed = check["stage"], set(check["rules"])
+    if check.get("canary"):
+        found = run_check_command(stage, check["canary"], allowed, ctx.root, "the canary")
+        if any(f["rule"] == "ENG-001" for f in found):
+            return found
+        must = {r for r in allowed if ctx.registry.rules[r].group == 1}
+        missing = sorted(must - {f["rule"] for f in found})
+        if missing:
+            return [engine.engine_failure(stage, f"{stage}: the canary did not report {', '.join(missing)}: a Group 1 "
+                                          "rule of this check no longer fires")]
+    return run_check_command(stage, check["command"], allowed, ctx.root)
+
+
+def run_project(ctx: Ctx) -> dict[str, list[dict]]:
+    """Every project stage, by stage id."""
+    pr = ctx.cfg["project_rules"]
+    out = {}
+    if pr["spectral_ruleset"]:
+        out[project_config.PROJECT_SPEC_STAGE] = run_stage(ctx, "project.spec", stage_project_spec)
+    for c in pr["checks"]:
+        out[c["stage"]] = run_stage(ctx, c["stage"], lambda ctx, c=c: stage_project_check(ctx, c))
+    return out
+
+
 # ---------- stage 1: managed copies ----------
 
 def stage_copies(ctx: Ctx) -> list[dict]:
@@ -282,7 +434,8 @@ def stage_copies(ctx: Ctx) -> list[dict]:
          sync_copies.managed_block("PR checklist", STANDARDS / "docs/pull_request_template.md", template, repo, ref, False)),
         ("ENG-003", "codeowners", codeowners,
          sync_copies.protected_paths("review gate", STANDARDS / "docs/CODEOWNERS.example", codeowners, repo, ref, False,
-                                     [s["rel"] for s in ctx.specs if not Path(s["rel"]).is_absolute()])),
+                                     [s["rel"] for s in ctx.specs if not Path(s["rel"]).is_absolute()],
+                                     project_config.project_files(ctx.cfg), ctx.root)),
     ]
     fix = (f"to fix: python3 {STANDARDS}/scripts/sync_copies.py --write --repo {repo} --ref {ref}, "
            "then review and commit")
@@ -323,6 +476,11 @@ def stage_catalog(ctx: Ctx) -> list[dict]:
             _, data = run_tool.run("error_codes_command", cmd, valid_exits={0}, cwd=ctx.root, shell=True)
             if not isinstance(data, list) or not all(isinstance(d, dict) and isinstance(d.get("code"), str) for d in data):
                 raise run_tool.ToolFailure('error_codes_command must print a JSON list of {"code": ..., "location": ...}')
+            if not data:
+                # Every service returns at least the shared codes (NOT_FOUND, VALIDATION_FAILED...): an empty list
+                # means the command found nothing to read, not that the code is clean.
+                raise run_tool.ToolFailure("error_codes_command printed an empty list: it found no error code in the "
+                                           "service's code, so ERR-002 checked nothing there; check what it scans")
             for d in data:
                 loc = str(d.get("location") or "")
                 file = loc.rsplit(":", 1)[0] if re.search(r":\d+$", loc) else loc
@@ -351,6 +509,99 @@ def stage_catalog(ctx: Ctx) -> list[dict]:
         out.append(engine.finding(p.rule, "api-standards", p.rule.lower(), None if p.target.startswith(("catalog:", "src:")) else p.target.split(":")[0],
                                   p.target, p.location, p.message))
     ctx.notes += [f"base.catalog: {n}" for n in notes]
+    return out
+
+
+# ---------- stage: coverage (the routes the code serves vs the specs) ----------
+
+HTTP_METHODS = ("get", "post", "put", "patch", "delete", "head", "options", "trace")
+PARAM_SEGMENT = re.compile(r"^(\{[^}]*\}|:[^/]+|\*.*)$")
+
+
+def norm_route(path: str) -> str:
+    """'/api/v1/orders/:id/' and '/api/v1/orders/{order_id}' both become '/api/v1/orders/{}'."""
+    segs = [("{}" if PARAM_SEGMENT.match(seg) else seg) for seg in path.strip().split("/") if seg]
+    return "/" + "/".join(segs)
+
+
+def server_prefix(doc: dict) -> str:
+    """The path of the first server URL ('/api/v1' for 'https://x.io/api/v1'), the prefix of every spec path."""
+    servers = doc.get("servers") if isinstance(doc, dict) else None
+    if not isinstance(servers, list) or not servers or not isinstance(servers[0], dict):
+        return ""
+    url = str(servers[0].get("url") or "")
+    path = re.sub(r"^[a-z][a-z0-9+.-]*://[^/]*", "", url, flags=re.I)
+    return path.rstrip("/")
+
+
+def spec_operations(specs: list[dict]) -> dict[tuple[str, str], tuple[str, str]]:
+    """(METHOD, normalized full path) -> (spec name, target) for every operation of every spec."""
+    ops = {}
+    for s in specs:
+        doc = yaml.safe_load(s["path"].read_text(encoding="utf-8")) or {}
+        prefix = server_prefix(doc)
+        for path, item in (doc.get("paths") or {}).items():
+            if not isinstance(item, dict):
+                continue
+            for method in item:
+                if method in HTTP_METHODS:
+                    key = (method.upper(), norm_route(prefix + str(path)))
+                    ops.setdefault(key, (s["name"], engine.spec_target(s["name"], ["paths", path, method])))
+    return ops
+
+
+def is_infra(method: str, path: str, patterns: list[str]) -> bool:
+    """service.infra_routes: 'METHOD /path' or '/path', '*' matches any characters (e.g. /internal/*)."""
+    for p in patterns:
+        parts = p.split()
+        m, pat = (parts[0].upper(), parts[1]) if len(parts) == 2 else ("", p.strip())
+        if (not m or m == method) and (fnmatch.fnmatchcase(path, pat) or fnmatch.fnmatchcase(norm_route(path), norm_route(pat))):
+            return True
+    return False
+
+
+def stage_coverage(ctx: Ctx) -> list[dict]:
+    """GEN-001: every route the code serves is in a spec, and every spec operation is served. The routes come from
+    service.routes_command, which prints [{"method": "GET", "path": "/v1/orders/{order_id}", "location": "..."}]
+    with full paths (as the client calls them); ':id' and '{id}' placeholders are both accepted."""
+    cmd = ctx.cfg["service"]["routes_command"]
+    stage = "base.coverage"
+    try:
+        _, data = run_tool.run("routes_command", cmd, valid_exits={0}, cwd=ctx.root, shell=True, empty_ok=False)
+    except run_tool.ToolFailure as e:
+        return [engine.engine_failure(stage, f"{e}. routes_command must print a JSON list of "
+                                      '{"method", "path", "location"}')]
+    if not isinstance(data, list) or not data or not all(
+            isinstance(d, dict) and isinstance(d.get("method"), str) and isinstance(d.get("path"), str) for d in data):
+        return [engine.engine_failure(stage, 'routes_command must print a non-empty JSON list of {"method": "GET", '
+                                      '"path": "/v1/orders/{order_id}", "location": "src/x.go:12"}')]
+    infra = ctx.cfg["service"]["infra_routes"]
+    ops = spec_operations(ctx.specs_ok)
+    served = set()
+    out = []
+    for d in data:
+        method, path = d["method"].upper(), norm_route(d["path"])
+        if method in ("HEAD", "OPTIONS") or is_infra(method, d["path"], infra):
+            continue
+        served.add((method, path))
+        if (method, path) not in ops:
+            loc = str(d.get("location") or "")
+            out.append(engine.finding("GEN-001", "api-standards", "route-not-in-spec", None, f"route:{method} {d['path']}",
+                                      loc, f"{method} {d['path']} is served by the code"
+                                      + (f" ({loc})" if loc else "") + " but is in no spec: write it in the spec "
+                                      "(or list it in service.infra_routes if it is not a client API)"))
+    for (method, path), (spec, target) in sorted(ops.items()):
+        if (method, path) not in served and not is_infra(method, path, infra):
+            out.append(engine.finding("GEN-001", "api-standards", "spec-not-served", spec, target, "",
+                                      f"{method} {path} is in the spec but routes_command does not list it: the code "
+                                      "does not serve it, or serves it at another path or method"))
+    excluded = len(data) - len(served)
+    if not served:
+        return [engine.engine_failure(stage, f"routes_command printed {len(data)} route(s) and service.infra_routes (or "
+                                      "HEAD/OPTIONS) left none to compare: nothing was checked. infra_routes is for health, "
+                                      "metrics and protocol endpoints, not the API")]
+    ctx.notes.append(f"base.coverage: {len(served)} route(s) from the code ({excluded} left out as infra, HEAD or "
+                     f"OPTIONS), {len(ops)} spec operation(s)")
     return out
 
 
@@ -417,19 +668,60 @@ def stage_runtime(ctx: Ctx) -> list[dict]:
         if rt["start_command"] and not ctx.runtime_url:
             proc = start_service(ctx, client)
         runtime_check.preflight(client)
+        if rt["login_command"]:
+            runtime_check.login(client, rt, ctx.root, os.environ)
     except runtime_check.RuntimeConfigError as e:
+        if proc is not None:
+            stop_service(proc)
         return [engine.engine_failure(runtime_check.TOOL, str(e))]
     try:
-        return probe_all(ctx, client)
+        found = probe_all(ctx, client)
+        if ctx.probe_out and rt["probe_command"]:
+            run_probes(ctx, client)
+        return found
     finally:
         if proc is not None:
             stop_service(proc)
 
 
+PROBE_RUN_FILE = "probe-run.json"
+
+
+def run_probes(ctx: Ctx, client) -> dict:
+    """runtime.probe_command, while the instance is up: the service's own scenario probes (scripts/probe_lib.py). Their
+    result is a layer of the report, never a finding: whatever they find or however they end, the gate is unchanged.
+    The command gets the instance and the output file in the environment and writes (or appends to) that file.
+    Writes probe-run.json next to the output: how the run ended, for the summary."""
+    rt = ctx.cfg["runtime"]
+    out = Path(ctx.probe_out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if out.exists():
+        out.unlink()   # so a result of an earlier run is never shown as this run's
+    env = {**os.environ, "API_STANDARDS_BASE_URL": client.url(client.prefix),
+           "API_STANDARDS_ORIGIN": client.origin, "API_STANDARDS_PROBE_OUT": str(out)}
+    log = out.parent / "probe-run.log"
+    status = {"command": rt["probe_command"], "log": log.name}
+    try:
+        with open(log, "wb") as fh:
+            done = subprocess.run(rt["probe_command"], shell=True, cwd=ctx.root, env=env, stdout=fh,
+                                  stderr=subprocess.STDOUT, timeout=float(rt["probe_timeout_seconds"]))
+        status["exit"] = done.returncode
+    except subprocess.TimeoutExpired:
+        status["exit"] = None
+        status["note"] = f"stopped after {rt['probe_timeout_seconds']} s (runtime.probe_timeout_seconds)"
+    status["written"] = out.is_file()
+    if not status["written"]:
+        status.setdefault("note", f"the command wrote no result to $API_STANDARDS_PROBE_OUT; see {log.name}")
+        ctx.notes.append(f"base.runtime: runtime.probe_command produced no probe result; see {log}")
+    (out.parent / PROBE_RUN_FILE).write_text(json.dumps(status), encoding="utf-8")
+    return status
+
+
 def probe_all(ctx: Ctx, client) -> list[dict]:
     rt = ctx.cfg["runtime"]
-    if not client.cookie:
-        ctx.notes.append(f"base.runtime: no session in ${rt['cookie_env']}: requests are sent without a cookie")
+    if not (client.cookie or client.bearer):
+        ctx.notes.append(f"base.runtime: no session (${runtime_check.session_env(rt)} is empty and there is no "
+                         "runtime.login_command): requests are sent without one")
     out = runtime_canary_check()
     for s in ctx.specs_ok:
         try:
@@ -445,7 +737,8 @@ def probe_all(ctx: Ctx, client) -> list[dict]:
 
 # ---------- main ----------
 
-STAGE_FUNCS = {"spec": stage_spec, "copies": stage_copies, "catalog": stage_catalog, "runtime": stage_runtime}
+STAGE_FUNCS = {"spec": stage_spec, "copies": stage_copies, "catalog": stage_catalog, "coverage": stage_coverage,
+               "runtime": stage_runtime}
 
 
 def run_stage(ctx: Ctx, name: str, func) -> list[dict]:
@@ -456,7 +749,8 @@ def run_stage(ctx: Ctx, name: str, func) -> list[dict]:
         raise
     except Exception as e:  # noqa: BLE001
         tb = traceback.format_exc().strip().splitlines()[-3:]
-        return [engine.engine_failure(f"base.{name}", f"stage crashed: {e} | {' | '.join(tb)}")]
+        stage = name if "." in name else f"base.{name}"
+        return [engine.engine_failure(stage, f"stage crashed: {e} | {' | '.join(tb)}")]
 
 
 def main() -> int:
@@ -469,6 +763,8 @@ def main() -> int:
                     help="run only these stages (preflight always runs); the verdict is then partial")
     ap.add_argument("--runtime-url", metavar="URL",
                     help="base URL of a running, disposable instance (overrides runtime.base_url); adds base.runtime")
+    ap.add_argument("--probe-out", type=Path, help="with base.runtime and runtime.probe_command: run the service's probes "
+                    "while the instance is up and have them write here (local_check.py passes it; the gate is unchanged)")
     ap.add_argument("--emit-only", action="store_true", help="write findings/ and stop, without a verdict")
     ap.add_argument("--findings-dir", type=Path, help="default: <root>/findings (emptied at the start)")
     ap.add_argument("--format", choices=("text", "json"), default="text")
@@ -482,6 +778,14 @@ def main() -> int:
             cfg["specs"] = parse_cli_specs(args.spec)
     except project_config.ConfigError as e:
         print(f"api-standards config error: {e}", file=sys.stderr)
+        return 2
+    try:
+        registry = engine.load_registry_for(cfg, root)
+    except engine.ProjectRulesError as e:
+        print(f"api-standards project rules error: {e}", file=sys.stderr)
+        return 2
+    if "project" in args.stage and not cfg["project_rules"]:
+        print("api-standards: --stage project needs project_rules in the config", file=sys.stderr)
         return 2
 
     mine = toolchain.version()
@@ -515,22 +819,34 @@ def main() -> int:
         specs.append({**s, "path": p, "rel": str(p.relative_to(root)) if p.is_relative_to(root) else str(p)})
 
     runtime_on = bool(args.runtime_url or cfg["runtime"]["base_url"])
-    defaults = DEFAULT_STAGES + (("runtime",) if runtime_on else ())
+    coverage_on = bool(cfg["service"]["routes_command"])
+    if "coverage" in args.stage and not coverage_on:
+        print("api-standards: --stage coverage needs service.routes_command in the config", file=sys.stderr)
+        return 2
+    defaults = (DEFAULT_STAGES + (("coverage",) if coverage_on else ()) + (("runtime",) if runtime_on else ())
+                + (("project",) if cfg["project_rules"] else ()))
     selected = [st for st in STAGES if (st in args.stage if args.stage else st in defaults)]
     with tempfile.TemporaryDirectory(prefix="api-standards-") as work:
-        ctx = Ctx(root, cfg, specs, Path(work), args.runtime_url)
+        ctx = Ctx(root, cfg, specs, Path(work), args.runtime_url, registry)
+        ctx.probe_out = args.probe_out.resolve() if args.probe_out else None
         ran = []
         try:
             stage_results = {"preflight": run_stage(ctx, "preflight", stage_preflight)}
             ran.append("base.preflight")
             for st in selected:
+                if st == "project":
+                    for stage_id, found in run_project(ctx).items():
+                        stage_results[stage_id] = found
+                        ran.append(stage_id)
+                    continue
                 stage_results[st] = run_stage(ctx, st, STAGE_FUNCS[st])
                 ran.append(f"base.{st}")
         except toolchain.ToolchainError as e:
             print(f"api-standards: tool error: {e}", file=sys.stderr)
             return 2
         for st, found in stage_results.items():
-            engine.write_findings(findings_dir / f"base.{st}.jsonl", found)
+            stage_id = st if "." in st else f"base.{st}"
+            engine.write_findings(findings_dir / f"{stage_id}.jsonl", found)
 
     run_info = {
         "standards_version": mine,

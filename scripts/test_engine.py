@@ -386,6 +386,38 @@ def test_check_starts_and_stops_the_service_with_start_command(service):
         socket.create_connection(("127.0.0.1", port), timeout=1).close()
 
 
+def test_probe_command_runs_while_the_started_service_is_up_and_leaves_the_gate_alone(service, tmp_path):
+    import socket
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    cmd = f"{sys.executable} {ROOT / 'scripts' / 'runtime_canary.py'} {ROOT / 'examples' / 'orders.openapi.yaml'} {port} leak"
+    probe = tmp_path / "probe.py"
+    probe.write_text(
+        "import json, os, urllib.request, urllib.error\n"
+        "base = os.environ['API_STANDARDS_BASE_URL']\n"
+        "try:\n    st = urllib.request.urlopen(base + '/v1/orders', timeout=5).status\n"
+        "except urllib.error.HTTPError as e:\n    st = e.code\n"
+        "res = [{'rule': 'STS-002', 'kind': 'fail', 'where': 'GET /v1/orders', 'detail': str(st), 'xid': 0}]\n"
+        "json.dump({'version': 1, 'meta': {'title': 't', 'origin': os.environ['API_STANDARDS_ORIGIN']}, 'log': [], "
+        "'results': res}, open(os.environ['API_STANDARDS_PROBE_OUT'], 'w'))\n"
+        "raise SystemExit(3)\n")
+    cfg = service / "api-standards.config.yaml"
+    cfg.write_text(cfg.read_text() + f"runtime:\n  base_url: http://127.0.0.1:{port}\n  start_command: {json.dumps(cmd)}\n"
+                   f"  probe_command: {json.dumps(f'{sys.executable} {probe}')}\n")
+    out = tmp_path / "out" / "probe-result.json"
+    code, res, err = check(service, "--probe-out", str(out))
+    assert code == 1, (res, err)
+    assert {x["rule"] for x in res["findings"]} == {"ERR-004"}      # the probe's failure is not a finding
+    got = json.loads(out.read_text())
+    assert got["results"][0]["detail"].isdigit()                     # it reached the service before it was stopped
+    status = json.loads((out.parent / "probe-run.json").read_text())
+    assert status["exit"] == 3 and status["written"] is True
+    code, res, _ = check(service)                                    # without --probe-out (CI) the probes do not run
+    assert code == 1 and not (service / "probe-run.json").exists()
+
+
 def test_check_required_runtime_stage_without_an_instance_is_exit_2(service):
     cfg = service / "api-standards.config.yaml"
     cfg.write_text(cfg.read_text() + "required_stages: [base.runtime]\n")

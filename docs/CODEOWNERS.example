@@ -4,7 +4,10 @@
 # The lines below only take effect when "Require review from Code Owners" is enabled in branch protection.
 
 # The Group 2 waiver book (both tiers) and audit exemptions: only backend leads may approve.
-# The config is protected too: it sets the specs, the base branch and required_stages.
+# The config is protected too: it sets the specs, the base branch, required_stages and project_rules.
+# The service's own rules (project_rules.dir: rule text, registry, Spectral ruleset and its functions, samples, the
+# scripts its checks run) get these owners too; sync_copies.py --write adds the directory from the config, and check.py
+# fails (ENG-003) when it has no owner.
 /standards/waivers.yaml           @my-org/backend-leads
 /migrations/.audit-exempt         @my-org/backend-leads
 /api-standards.config.yaml        @my-org/backend-leads

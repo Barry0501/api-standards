@@ -103,9 +103,18 @@ def test_probes_that_stop_before_the_body_are_never_a_pass(doc, status, code):
         srv.server_close()
     assert seen and all(p.startswith("/v1/") for p in seen), "the path of the server URL is the request prefix"
     eng = [f for f in found if f["rule"] == "ENG-001"]
-    assert len(eng) == 1 and "runtime.path_params" in eng[0]["message"]
-    assert "POST /orders " in eng[0]["message"] or status == 400
+    body = [f for f in eng if "RES-006 on" in f["message"] and f["message"].startswith("not checked")]
+    assert len(body) == 1 and "the tool did not fail" in body[0]["message"]
+    hint = {404: "runtime.path_params", 401: "runtime.login_command", 400: "If-Match"}[status]
+    assert hint in body[0]["message"]
+    others = {404: "login_command", 401: "path_params", 400: "login_command"}[status]
+    assert others not in body[0]["message"], "only the causes of the statuses seen are named"
+    assert "POST /orders " in body[0]["message"] or status == 400
     assert "RES-006" not in rules(found)
+    # GET probes refused at authentication never reached the parameters: STS-003 is not a pass either
+    gets = [f for f in eng if "STS-003 on" in f["message"]]
+    assert len(gets) == (1 if status == 401 else 0)
+    assert len(eng) == len(body) + len(gets)
 
 
 @pytest.mark.parametrize("text", [
@@ -168,6 +177,49 @@ def test_the_session_comes_from_the_named_environment_variable():
     assert c.cookie == "__Host-session=abc" and c.origin == "http://localhost:1"
 
 
+def test_with_auth_bearer_the_session_is_a_bearer_token_sent_in_authorization():
+    rt = {**project_config.V2_RUNTIME, "auth": "bearer"}
+    c = rc.client_from_config(rt, "http://localhost:1", {"API_STANDARDS_BEARER_TOKEN": "tok", "API_STANDARDS_SESSION_COOKIE": "a=b"})
+    assert c.bearer == "tok" and c.cookie is None
+    seen = {}
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.update(self.headers)
+            self.send_response(204)
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        c = rc.client_from_config(rt, f"http://127.0.0.1:{srv.server_port}", {"API_STANDARDS_BEARER_TOKEN": "tok"})
+        c.send("GET", "/x")
+    finally:
+        srv.shutdown()
+    assert seen.get("Authorization") == "Bearer tok" and "Cookie" not in seen
+
+
+def test_login_command_gives_the_session_from_its_last_line(tmp_path):
+    rt = {**project_config.V2_RUNTIME, "auth": "bearer",
+          "login_command": f"{sys.executable} -c \"import os; print('noise'); print(os.environ['API_STANDARDS_BASE_URL'] + '-tok')\""}
+    c = rc.client_from_config(rt, "http://localhost:4/v1", {})
+    rc.login(c, rt, tmp_path, {})
+    assert c.bearer == "http://localhost:4/v1-tok"
+    cookie = {**project_config.V2_RUNTIME, "login_command": "echo __Host-session=abc"}
+    c = rc.client_from_config(cookie, "http://localhost:4", {})
+    rc.login(c, cookie, tmp_path, {})
+    assert c.cookie == "__Host-session=abc" and c.bearer is None
+
+
+@pytest.mark.parametrize("cmd, match", [("exit 3", "exited with 3"), ("true", "printed nothing")])
+def test_a_login_command_that_gives_no_session_stops_the_stage(tmp_path, cmd, match):
+    rt = {**project_config.V2_RUNTIME, "login_command": cmd}
+    with pytest.raises(rc.RuntimeConfigError, match=match):
+        rc.login(rc.client_from_config(rt, "http://localhost:4", {}), rt, tmp_path, {})
+
+
 def test_preflight_fails_when_nothing_listens():
     c = rc.Client("http://127.0.0.1:9", None, None, 1)
     with pytest.raises(rc.RuntimeConfigError, match="cannot connect"):
@@ -178,6 +230,8 @@ def test_preflight_fails_when_nothing_listens():
     ({"base_url": "localhost:8000"}, "http"), ({"cookie_env": "lower"}, "environment variable"),
     ({"path_params": ["x"]}, "path_params"), ({"allow_non_local": "yes"}, "true or false"),
     ({"timeout_seconds": 0}, "positive"), ({"unknown": 1}, "unknown key"),
+    ({"auth": "basic"}, "cookie or bearer"), ({"bearer_env": "x-y"}, "environment variable"),
+    ({"login_command": " "}, "shell command"),
 ])
 def test_runtime_config_is_validated(bad, match):
     with pytest.raises(project_config.ConfigError, match=match):
@@ -187,3 +241,10 @@ def test_runtime_config_is_validated(bad, match):
 def test_engine_failure_shape():
     f = engine.engine_failure(rc.TOOL, "x")
     assert f["rule"] == "ENG-001" and f["tool"] == rc.TOOL
+
+
+def test_stop_hints_name_only_the_causes_of_the_statuses_seen():
+    h = rc.stop_hint([("GET /a", {403}), ("POST /b", {404})])
+    assert "permission" in h and "route coverage" in h
+    assert "session" not in h and "If-Match" not in h
+    assert rc.stop_list([("GET /a", {403, 401})]) == "GET /a (got 401, 403)"

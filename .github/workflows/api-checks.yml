@@ -15,7 +15,7 @@ on:
       standards_ref:
         description: Version of the conventions (tag); must equal standards_version in the config
         type: string
-        default: v1.4.0
+        default: v1.5.0
       config_path:
         description: Project configuration (specs, paths, tenancy, plural_allowlist, session_cookie_name, base_branch); defaults apply without the file
         type: string
@@ -79,5 +79,13 @@ jobs:
           if [ -f "${{ inputs.migrations_dir }}/.audit-exempt" ]; then
             exempt=(--exempt "${{ inputs.migrations_dir }}/.audit-exempt")
           fi
+          # Exit 3 means nothing to check (no directory, or no CREATE TABLE: the schema lives elsewhere). The job then
+          # passes with a visible warning, never silently; 1 (violations) and 2 (could not read) fail it.
+          code=0
           python3 .standards/scripts/check_migrations.py --dir "${{ inputs.migrations_dir }}" \
-            --config "${{ inputs.config_path }}" "${exempt[@]}"
+            --config "${{ inputs.config_path }}" "${exempt[@]}" || code=$?
+          if [ "$code" = 3 ]; then
+            echo "::warning title=REL-002 not checked::no SQL migrations with CREATE TABLE under '${{ inputs.migrations_dir }}': audit columns were not checked; set migrations_dir or review them by hand"
+            exit 0
+          fi
+          exit "$code"

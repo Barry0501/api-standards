@@ -7,6 +7,10 @@ are declared in the exemption file; that file is protected by CODEOWNERS.
 Whether the project is multi-tenant comes from its api-standards.config.yaml (`tenancy`, default multi).
 
     python3 check_migrations.py --dir migrations --exempt migrations/.audit-exempt --config api-standards.config.yaml
+
+Exit code: 0 pass, 1 violations, 2 the check could not run fully (bad config, or a CREATE TABLE it could not read, so
+that table was not checked), 3 nothing to check (no directory, or no CREATE TABLE in its .sql files: the schema lives
+elsewhere, e.g. an ORM). 3 is never a pass: local_check.py shows NOT RUN and leaves REL-002 to the review.
 """
 import argparse
 import re
@@ -19,7 +23,10 @@ import project_config  # noqa: E402
 AUDIT_COLUMNS = ["created_at", "created_by", "updated_at", "updated_by", "deleted_at", "version"]
 
 IDENT = r'(?:"?[\w.]+"?)'
-CREATE = re.compile(rf"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?({IDENT})\s*\((.*?)\)\s*;", re.I | re.S)
+CREATE = re.compile(rf"CREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?({IDENT})\s*\((.*?)\)\s*;", re.I | re.S)
+# Every persistent CREATE TABLE (TEMP tables are not business tables). One that CREATE does not read, such as
+# CREATE TABLE x AS SELECT or PARTITION OF, is reported: its columns were not checked.
+ANY_CREATE = re.compile(rf"\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?({IDENT})", re.I)
 ALTER = re.compile(rf"ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?({IDENT})\s+(.*?);", re.I | re.S)
 ADD_COL = re.compile(rf"ADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?({IDENT})", re.I)
 DROP_COL = re.compile(rf"DROP\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?({IDENT})", re.I)
@@ -68,17 +75,26 @@ def main() -> int:
         cfg = project_config.load(args.config)
     except project_config.ConfigError as e:
         print(f"api-standards config error: {e}")
-        return 1
+        return 2
     required = AUDIT_COLUMNS + (["tenant_id"] if cfg["tenancy"] == "multi" else [])
 
     exempt = set()
     if args.exempt and args.exempt.exists():
         exempt = {norm(l.split("#")[0].strip()) for l in args.exempt.read_text().splitlines() if l.split("#")[0].strip()}
 
+    if not args.dir.is_dir():
+        print(f"check_migrations: nothing checked: no directory {args.dir} (REL-002 audit columns are left to the review)")
+        return 3
     tables: dict[str, set[str]] = {}
     origin: dict[str, str] = {}
+    unread: list[str] = []
     for file in sorted(p for p in args.dir.rglob("*.sql") if not is_down_migration(p)):
         sql = strip_comments(file.read_text(encoding="utf-8"))
+        read_at = {m.start() for m in CREATE.finditer(sql)}
+        for m in ANY_CREATE.finditer(sql):
+            if m.start() not in read_at:
+                line = sql.count("\n", 0, m.start()) + 1
+                unread.append(f"{file}:{line} (table {norm(m.group(1))})")
         events = []
         events += [(m.start(), "create", m) for m in CREATE.finditer(sql)]
         events += [(m.start(), "alter", m) for m in ALTER.finditer(sql)]
@@ -109,19 +125,36 @@ def main() -> int:
                     cols.add(norm(new))
 
     errors = []
+    by_column: dict[str, int] = {}
     for table, cols in sorted(tables.items()):
         if table in exempt:
             continue
         missing = [c for c in required if c not in cols]
         if missing:
             errors.append(f"REL-002: table '{table}' ({origin.get(table, '?')}) is missing columns: {', '.join(missing)}")
+            for c in missing:
+                by_column[c] = by_column.get(c, 0) + 1
 
+    if not tables and not unread:
+        print(f"check_migrations: nothing checked: no CREATE TABLE in the .sql files under {args.dir} (the schema may "
+              "live in an ORM or another directory; REL-002 audit columns are left to the review)")
+        return 3
     for e in errors:
         print(e)
     if errors:
         print("Rule text: api-standards/docs/rules.md#rel-002")
-    print(f"check_migrations: {len(tables)} tables, {len(exempt)} exempt, tenancy {cfg['tenancy']}, {len(errors)} errors")
-    return 1 if errors else 0
+        # The same columns are usually missing everywhere: one migration per column fixes many tables at once.
+        print("Missing, by column: " + ", ".join(f"{c} in {n} table(s)" for c, n in
+                                                  sorted(by_column.items(), key=lambda kv: (-kv[1], kv[0]))))
+        if len(errors) == len(tables) - len(exempt & set(tables)):
+            print("Every table fails: this looks like an existing service adopting the conventions. Add the columns "
+                  "with new migrations; .audit-exempt is only for technical tables (audit log, idempotency keys, "
+                  "outbox), never to defer a business table. See api-standards README, 'Adopting on an existing service'.")
+    for u in unread:
+        print(f"REL-002 not checked: could not read the CREATE TABLE at {u}; write it as CREATE TABLE name (...);")
+    print(f"check_migrations: {len(tables)} tables, {len(exempt)} exempt, tenancy {cfg['tenancy']}, {len(errors)} errors"
+          + (f", {len(unread)} CREATE TABLE not read" if unread else ""))
+    return 2 if unread else 1 if errors else 0
 
 
 if __name__ == "__main__":

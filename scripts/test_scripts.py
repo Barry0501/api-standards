@@ -77,7 +77,7 @@ def test_migrations_invalid_config_fails(tmp_path):
     (tmp_path / "001_init.sql").write_text(GOOD_SQL)
     (tmp_path / "cfg.yaml").write_text("version: 1\ntenancy: none\n")
     code, out = run("check_migrations.py", "--dir", tmp_path, "--config", tmp_path / "cfg.yaml")
-    assert code == 1 and "tenancy" in out
+    assert code == 2 and "tenancy" in out   # could not run: never read as violations or a pass
 
 
 # ---------- project_config ----------
@@ -86,6 +86,34 @@ def test_migrations_invalid_config_fails(tmp_path):
 def test_config_missing_file_uses_defaults(tmp_path):
     code, out = run("project_config.py", "--config", tmp_path / "absent.yaml")
     assert code == 0 and '"tenancy": "multi"' in out
+
+
+@pytest.mark.parametrize("text", [
+    None,                                                                        # no file: the defaults
+    "version: 1\ntenancy: single\n",                                             # version 1, filled with v2 defaults
+    "version: 2\nstandards_version: v1.0.0\nstandards_repo: a/b\nservice: {}\n",  # version 2, partial mappings
+])
+def test_config_defaults_are_never_shared_between_loads(tmp_path, text):
+    """Changing one loaded config (a test, a stage) must not change what the next load returns."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import project_config as pc
+
+    path = tmp_path / "cfg.yaml"
+    if text is not None:
+        path.write_text(text)
+    first, _ = pc.load_full(path)
+    first["service"]["routes_command"] = "leak"
+    first["service"]["infra_routes"].append("/leak")
+    first["paths"]["catalog"] = "leak.yaml"
+    first["plural_allowlist"].append("leak")
+    first["specs"][0]["path"] = "leak.yaml"
+    again, _ = pc.load_full(path)
+    assert again["service"] == {"routes_command": None, "error_codes_command": None, "infra_routes": []}
+    assert again["paths"]["catalog"] == "errors/catalog.yaml"
+    assert "leak" not in again["plural_allowlist"] and again["specs"][0]["path"] != "leak.yaml"
+    old = pc.load(tmp_path / "absent.yaml")
+    old["plural_allowlist"].append("leak")
+    assert "leak" not in pc.load(tmp_path / "absent.yaml")["plural_allowlist"]
 
 
 def test_config_unknown_key_fails(tmp_path):

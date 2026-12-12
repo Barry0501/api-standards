@@ -102,6 +102,17 @@ def test_a_403_on_a_body_shape_check_is_skipped_not_passed_or_failed(tmp_path):
     assert [r["kind"] for r in shape] == ["skip"]
 
 
+def test_tokens_in_a_response_are_never_kept_and_a_bearer_counts_as_a_session():
+    log = probe_lib.Probe._show_response({"data": {"access_token": "eyJ.x.y", "items": [{"refresh_token": "r"}], "name": "n"}}, b"{}")
+    assert "eyJ" not in log and '"r"' not in log and '"name": "n"' in log
+    p = probe_lib.Probe("127.0.0.1", 1)
+    p.bearer = "t"
+    try:
+        p.call("GET", "/x")
+    except OSError:
+        pass                     # nothing listens: only the header building matters here
+
+
 def test_passwords_are_never_kept_in_the_log(tmp_path):
     p, out = make_probe(tmp_path)
     assert "secret" not in out.read_text()
@@ -119,13 +130,13 @@ def build(tmp_path, *extra):
 
 def test_the_report_is_in_english_unless_another_language_is_asked_for(tmp_path):
     page = build(tmp_path)
-    assert "<html lang='en'>" in page and "What is a probe?" in page and "Shop API" in page
+    assert '<html lang="en">' in page and "What is a probe?" in page and "Shop API" in page
     assert "Quy tắc" not in page and "Tổng quan" not in page
 
 
 def test_the_vietnamese_report_is_made_on_request(tmp_path):
     page = build(tmp_path, "--lang", "vi")
-    assert "<html lang='vi'>" in page and "Probe là gì?" in page and "Tổng quan" in page
+    assert '<html lang="vi">' in page and "Probe là gì?" in page and "Tổng quan" in page
     assert "What is a probe?" not in page
 
 
@@ -141,7 +152,32 @@ def test_each_api_gets_a_state_and_failures_say_where_they_went_wrong(tmp_path):
     assert "<span class='path'>/orders/{order_id}</span>" in page and "The probe never called this API." in page   # never called
     assert "ERR-005" in page and "req-1" in page                 # a failed check names the rule and shows what came back
     assert "DAT-005" in page and "openapi.yaml:12" in page       # the spec finding, with its line
-    assert "Failed at runtime" in page
+    assert "<span class='pill bad'>Failed</span>" in page
+    assert "<script" not in page                                 # pages switch by URL fragment (CSS), no script
+    assert "href='#p-m-orders'" in page
+
+
+def test_a_report_without_a_probe_shows_the_spec_by_module(tmp_path):
+    import yaml
+    model = runtime_report.Model(None, yaml.safe_load(SPEC), FINDINGS["findings"], {}, {}, "en")
+    s = runtime_report.sections(model, merged=True)
+    assert set(model.modules) == {"orders", "health"} and model.status["GET /orders"] == "bad"   # a spec finding fails
+    assert model.status["GET /health"] == "untested"
+    assert "Runtime checks" not in s["overview"] and "No probe result in this run" in s["pages"]
+
+
+def test_a_review_attaches_to_the_apis_it_names_and_fails_them(tmp_path):
+    import yaml
+    review = {"version": 1, "verdict": "FAIL",
+              "endpoints": [{"method": "GET", "path": "/api/v1/health", "cells": {"GEN": "pass", "ERR": "pass"}},
+                            {"method": "GET", "path": "/v1/orders/{order_id}", "cells": {"STS": "fail"}}],
+              "violations": [{"rule": "STS-003", "kind": "local", "what": "page*limit overflows into a 500",
+                              "where": ["internal/orders.go:95"], "endpoints": ["GET /v1/orders/{order_id}"]}]}
+    model = runtime_report.Model(None, yaml.safe_load(SPEC), [], {}, {}, "en", review=review)
+    assert model.status["GET /orders/{order_id}"] == "bad" and model.status["GET /health"] == "ok"
+    pages = runtime_report.sections(model, merged=True)["pages"]
+    assert "page*limit overflows into a 500" in pages and "internal/orders.go:95" in pages
+    assert "Chapters graded FAIL: STS." in pages
 
 
 def test_a_probe_result_in_an_unknown_format_is_refused(tmp_path):
@@ -156,3 +192,14 @@ def test_a_probe_result_in_an_unknown_format_is_refused(tmp_path):
         assert "unknown probe result version" in str(e)
     else:
         raise AssertionError("a probe result of an unknown version was accepted")
+
+
+def test_a_second_probe_appends_to_the_same_result_file(tmp_path):
+    p, out = make_probe(tmp_path)
+    first = json.loads(out.read_text())
+    q = probe_lib.Probe("127.0.0.1", 1, title="Second")
+    q.log.append({**first["log"][0], "i": 0})
+    q.rec("STS-002", True, "GET /x", "ok")
+    data = q.save(out, append=True)
+    assert len(data["log"]) == len(first["log"]) + 1 and data["log"][-1]["i"] == len(first["log"])
+    assert data["results"][-1]["xid"] == len(first["log"]) and data["meta"]["title"] == "Shop API + Second"

@@ -15,8 +15,10 @@ data the spec does not describe), and leaks on code paths the generated requests
 
 A probe whose answer cannot say anything about the body (401, 403, 404, 412 ...) is "not reached". When every
 RES-006 probe of an operation is not reached, the stage reports ENG-001 for that operation: the check could not run
-there, which is never a pass. Set runtime.cookie_env (a session) and runtime.path_params (IDs that exist) in
-api-standards.config.yaml.
+there, which is never a pass. Give the run a session and runtime.path_params (IDs that exist) in
+api-standards.config.yaml. The session is a cookie (runtime.cookie_env), or a bearer token for a service that uses one
+(runtime.auth: bearer, runtime.bearer_env); runtime.login_command gets either from the started instance. Using a bearer
+token here does not make bearer auth compliant: HDR-003 still fails on the spec.
 
 The requests are hostile on purpose (wrong shapes, broken JSON, huge numbers): run them only against a local,
 disposable instance with test data. A host that is not local needs runtime.allow_non_local: true.
@@ -41,6 +43,7 @@ SNIPPET = 160
 
 # 4xx answers that stop before the body is read: they say nothing about RES-006.
 NOT_REACHED = {401, 403, 404, 405, 409, 412, 428, 429}
+AUTH_STOPPED = {401, 403}   # a GET probe stopped here never reached the parameter parsing STS-003 is about
 
 # Technical details that must never reach a client (ERR-004). Kept narrow, so a business message does not match:
 # "Please select a value from the list" is not SQL, "SELECT o.id FROM orders" is.
@@ -108,7 +111,7 @@ def is_local(host: str) -> bool:
 
 
 class Client:
-    def __init__(self, base_url: str, origin: str | None, cookie: str | None, timeout: float):
+    def __init__(self, base_url: str, origin: str | None, cookie: str | None, timeout: float, bearer: str | None = None):
         u = urllib.parse.urlsplit(base_url)
         if u.scheme not in ("http", "https") or not u.hostname:
             raise RuntimeConfigError(f"runtime.base_url must be an http(s) URL, got {base_url!r}")
@@ -116,6 +119,7 @@ class Client:
         self.prefix = u.path.rstrip("/")
         self.origin = origin or f"{u.scheme}://{u.netloc}"
         self.cookie = cookie
+        self.bearer = bearer
         self.timeout = timeout
         self.sent = 0
 
@@ -129,6 +133,8 @@ class Client:
         h = {"Accept": "application/json", "Origin": self.origin, **(headers or {})}
         if self.cookie:
             h["Cookie"] = self.cookie
+        if self.bearer:
+            h["Authorization"] = f"Bearer {self.bearer}"
         if body is not None:
             h["Content-Type"] = content_type or "application/json; charset=utf-8"
         self.sent += 1
@@ -351,7 +357,8 @@ class Run:
         self.client = client
         self.found: dict = {}          # (rule, tool_id, target) -> finding
         self.counts: dict = {}         # same key -> number of requests
-        self.unreached: list[str] = []
+        self.unreached: list[tuple[str, set]] = []       # (operation, statuses) whose probes never reached the body
+        self.unreached_get: list[tuple[str, set]] = []   # GET operations whose probes all stopped at authentication
         self.errors_seen = 0
 
     def add(self, rule: str, tool_id: str, target: str, location: str, message: str):
@@ -472,31 +479,76 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
                         run.add("RES-006", "res-006", target, f"{method.upper()} {client.url(url_path)}",
                                 f"{op_name} accepted {what}: got {got}, expected {expected}: {r.snippet()}")
                 if statuses and not reached:
-                    run.unreached.append(f"{op_name} (got {', '.join(str(s) for s in sorted(set(statuses)))})")
+                    run.unreached.append((op_name, set(statuses)))
                 for what, raw, ctype in input_probes(schema, body):
                     run.call(method, url_path, target, f"STS-003 probe, {what}", body=raw, content_type=ctype,
                              headers=operation_headers(params))
             elif method == "get":
+                statuses = []
                 for what, query in query_probes(params):
-                    run.call("get", f"{url_path}?{urllib.parse.urlencode(query)}", target, f"STS-003 probe, {what}",
-                             headers=operation_headers(params))
+                    statuses.append(run.call("get", f"{url_path}?{urllib.parse.urlencode(query)}", target,
+                                             f"STS-003 probe, {what}", headers=operation_headers(params)).status)
                 names = re.findall(r"\{([^}]+)\}", path)
                 for name in names[-1:]:
                     for garbage in GARBAGE_IDS:
                         bad_path = base + fill_path(path, params, path_params, {name: garbage})
-                        run.call("get", bad_path, target, f"STS-003 probe, path parameter {name}={garbage[:20]!r}",
-                                 headers=operation_headers(params))
+                        statuses.append(run.call("get", bad_path, target,
+                                                 f"STS-003 probe, path parameter {name}={garbage[:20]!r}",
+                                                 headers=operation_headers(params)).status)
+                if statuses and all(s in AUTH_STOPPED for s in statuses):
+                    run.unreached_get.append((op_name, set(statuses)))
 
     out = run.findings()
     if run.unreached:
         out.append(engine.engine_failure(
-            TOOL, f"RES-006 could not be checked on {len(run.unreached)} operation(s), every probe stopped before the "
-                  f"body was read: {'; '.join(run.unreached)}. Give the run a session (runtime.cookie_env) and IDs that "
-                  f"exist (runtime.path_params) in api-standards.config.yaml", spec_name))
+            TOOL, f"not checked (the check did not reach the handler, the tool did not fail): RES-006 on "
+                  f"{len(run.unreached)} operation(s), every probe was answered before the body was read: "
+                  f"{stop_list(run.unreached)}. Why, and what lets the probes through: {stop_hint(run.unreached)}",
+            spec_name))
+    if run.unreached_get:
+        out.append(engine.engine_failure(
+            TOOL, f"not checked (the check did not reach the handler, the tool did not fail): STS-003 on "
+                  f"{len(run.unreached_get)} GET operation(s), every probe was refused before the parameters were read: "
+                  f"{stop_list(run.unreached_get, 10)}. Why, and what lets the probes through: "
+                  f"{stop_hint(run.unreached_get)}", spec_name))
+    if client.sent == 0:
+        out.append(engine.engine_failure(TOOL, "the spec gave nothing to probe: no write operation with a JSON body and "
+                                               "no GET operation, so RES-006, STS-003, ERR-004 and ERR-005 checked nothing",
+                                         spec_name))
     notes.append(f"base.runtime ({spec_name}): {client.sent} request(s), {shape_total} RES-006 probe(s) "
                  f"({shape_ok} answered 400), {run.errors_seen} error response(s) checked for ERR-004 and ERR-005. "
                  "Not covered: STS-003 for body IDs of another tenant or deleted objects")
     return out, notes
+
+
+SESSION_HINT = ("Give the run a session in api-standards.config.yaml: runtime.cookie_env, runtime.auth: bearer with "
+                "runtime.bearer_env, or runtime.login_command")
+# What each answer that stops a probe means, and how to let the probes through. Only the statuses seen are named.
+STOP_HINTS = {
+    401: f"401: the run has no valid session. {SESSION_HINT}",
+    403: "403: the run's test account may not call it; give that account the permission, or log in as one that has it",
+    404: "404: the path or method is not served as the spec says (see the route coverage step), or an ID in "
+         "runtime.path_params does not exist in the test data",
+    405: "405: the method is not served on that path, as the spec says it is",
+    409: "409: the test data is in a state the operation refuses; give runtime.path_params an ID in a usable state",
+    412: "412 or IF_MATCH_REQUIRED: the operation needs If-Match, which the run cannot know for an object it did not read",
+    428: "428: the operation needs a precondition header the run does not send",
+    429: "429: the instance rate-limited the run; raise its limit for the test instance",
+}
+
+
+def stop_hint(stops: list[tuple[str, set]]) -> str:
+    """The hints for the statuses these operations stopped at, most common cause first."""
+    seen = set().union(*(s for _, s in stops)) if stops else set()
+    if 400 in seen:
+        seen = (seen - {400}) | {412}   # 400 is only a stop when its code is IF_MATCH_REQUIRED
+    return " ".join(f"[{STOP_HINTS[s]}]" for s in sorted(seen) if s in STOP_HINTS)
+
+
+def stop_list(stops: list[tuple[str, set]], limit: int | None = None) -> str:
+    shown = stops[:limit] if limit else stops
+    text = "; ".join(f"{op} (got {', '.join(str(s) for s in sorted(st))})" for op, st in shown)
+    return text + (" ..." if limit and len(stops) > limit else "")
 
 
 def client_from_config(rt: dict, base_url: str | None, environ: dict) -> Client:
@@ -507,8 +559,42 @@ def client_from_config(rt: dict, base_url: str | None, environ: dict) -> Client:
     if not is_local(host) and not rt.get("allow_non_local"):
         raise RuntimeConfigError(f"{base_url} is not a local host; the probes send hostile requests, so they run only "
                                  "against a disposable instance. Set runtime.allow_non_local: true if this host is one")
-    cookie = environ.get(rt.get("cookie_env") or "") or None
-    return Client(base_url, rt.get("origin"), cookie, float(rt.get("timeout_seconds") or 10))
+    client = Client(base_url, rt.get("origin"), None, float(rt.get("timeout_seconds") or 10))
+    set_session(client, rt, environ.get(session_env(rt)) or None)
+    return client
+
+
+def session_env(rt: dict) -> str:
+    return (rt.get("bearer_env") if rt.get("auth") == "bearer" else rt.get("cookie_env")) or ""
+
+
+def set_session(client: Client, rt: dict, value: str | None) -> None:
+    """The session the run sends: a cookie ("name=value") or, with runtime.auth: bearer, a bearer token."""
+    if rt.get("auth") == "bearer":
+        client.bearer = value
+    else:
+        client.cookie = value
+
+
+LOGIN_TIMEOUT = 60
+
+
+def login(client: Client, rt: dict, root, environ: dict) -> None:
+    """runtime.login_command, once the instance answers: its last non-empty output line is the session (a cookie
+    "name=value", or the bearer token with runtime.auth: bearer). The value is never written to a file or a finding."""
+    import subprocess
+    env = {**environ, "API_STANDARDS_BASE_URL": client.url(client.prefix), "API_STANDARDS_ORIGIN": client.origin}
+    try:
+        done = subprocess.run(rt["login_command"], shell=True, cwd=root, env=env, capture_output=True, text=True,
+                              timeout=LOGIN_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        raise RuntimeConfigError(f"runtime.login_command did not finish within {LOGIN_TIMEOUT} s")
+    lines = [ln.strip() for ln in done.stdout.splitlines() if ln.strip()]
+    if done.returncode != 0 or not lines:
+        why = f"exited with {done.returncode}" if done.returncode != 0 else "printed nothing"
+        raise RuntimeConfigError(f"runtime.login_command {why}; it must print the session on its last line. "
+                                 f"Its error output: {done.stderr.strip()[-400:] or '(none)'}")
+    set_session(client, rt, lines[-1])
 
 
 def preflight(client: Client) -> None:

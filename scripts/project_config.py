@@ -16,6 +16,7 @@ so services that have no config keep working unchanged.
 The emitted ruleset imports ./rules.mjs, so write it into the same spectral/ directory.
 """
 import argparse
+import copy
 import json
 import re
 import sys
@@ -55,7 +56,19 @@ V2_SERVICE = {"routes_command": None, "error_codes_command": None, "infra_routes
 # Stage base.runtime (scripts/runtime_check.py): a running, disposable instance of the service.
 V2_RUNTIME = {"base_url": None, "start_command": None, "start_timeout_seconds": 60, "origin": None,
               "cookie_env": "API_STANDARDS_SESSION_COOKIE", "path_params": {}, "allow_non_local": False,
-              "timeout_seconds": 10}
+              "timeout_seconds": 10, "probe_command": None, "probe_timeout_seconds": 600, "auth": "cookie",
+              "bearer_env": "API_STANDARDS_BEARER_TOKEN", "login_command": None}
+# A service's own rule book (docs/purpose.md, section 11). Additive only; engine.load_project_rules validates the files.
+V2_PROJECT_RULES = {"prefix": None, "dir": None, "doc": None, "registry": None, "spectral_ruleset": None, "sample": None,
+                    "bad_sample": None, "bad_expected": None, "checks": []}
+# Everything that can turn a project rule off lives in project_rules.dir, one directory CODEOWNERS protects.
+PROJECT_FILE_KEYS = ("doc", "registry", "spectral_ruleset", "sample", "bad_sample", "bad_expected")
+SPECTRAL_KEYS = ("spectral_ruleset", "sample", "bad_sample", "bad_expected")
+RULESET_SUFFIXES = (".yaml", ".yml", ".json")
+RESERVED_PREFIXES = ("GEN", "URL", "MTH", "STS", "RES", "DAT", "ERR", "COL", "HDR", "REL", "VER", "API", "ENG")
+PREFIX = re.compile(r"^[A-Z]{3}$")
+PROJECT_STAGE = re.compile(r"^project\.[a-z][a-z0-9-]*$")
+PROJECT_SPEC_STAGE = "project.spec"
 V2_DEFAULTS = {
     "version": 2,
     "standards_version": None,
@@ -69,6 +82,7 @@ V2_DEFAULTS = {
     "required_stages": [],
     "service": V2_SERVICE,
     "runtime": V2_RUNTIME,
+    "project_rules": None,
 }
 SPEC_NAME = re.compile(r"^[a-z][a-z0-9_-]*$")
 STAGE_ID = re.compile(r"^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$")
@@ -82,6 +96,12 @@ def _str_list(value, key) -> list:
     return value
 
 
+def _fresh(defaults: dict) -> dict:
+    """A deep copy of a defaults table: callers may change the config they get (lists, nested mappings) without
+    changing the defaults that every later load starts from."""
+    return copy.deepcopy(defaults)
+
+
 def _mapping(value, key, allowed) -> dict:
     if value is None:
         value = {}
@@ -90,7 +110,7 @@ def _mapping(value, key, allowed) -> dict:
     unknown = sorted(set(value) - set(allowed))
     if unknown:
         raise ConfigError(f"unknown key(s) in {key}: {', '.join(unknown)}; allowed: {', '.join(allowed)}")
-    return {**allowed, **value}
+    return {**_fresh(allowed), **value}
 
 
 def validate_specs(specs) -> list:
@@ -118,7 +138,7 @@ def validate_v2(raw: dict) -> dict:
     unknown = sorted(set(raw) - set(V2_DEFAULTS))
     if unknown:
         raise ConfigError(f"unknown key(s): {', '.join(unknown)}; allowed: {', '.join(V2_DEFAULTS)}")
-    cfg = {**V2_DEFAULTS, **raw}
+    cfg = {**_fresh(V2_DEFAULTS), **raw}
     sv = cfg["standards_version"]
     if not isinstance(sv, str) or not VERSION_TAG.match(sv):
         raise ConfigError(f"standards_version is required and must look like v1.2.0, got {sv!r}")
@@ -153,20 +173,123 @@ def validate_v2(raw: dict) -> dict:
             raise ConfigError(f"runtime.{k} must be an http(s) URL, got {rt[k]!r}")
     if not isinstance(rt["cookie_env"], str) or not re.match(r"^[A-Z_][A-Z0-9_]*$", rt["cookie_env"]):
         raise ConfigError("runtime.cookie_env must be the name of an environment variable, e.g. API_STANDARDS_SESSION_COOKIE")
+    if not isinstance(rt["bearer_env"], str) or not re.match(r"^[A-Z_][A-Z0-9_]*$", rt["bearer_env"]):
+        raise ConfigError("runtime.bearer_env must be the name of an environment variable, e.g. API_STANDARDS_BEARER_TOKEN")
+    if rt["auth"] not in ("cookie", "bearer"):
+        raise ConfigError(f"runtime.auth must be cookie or bearer, got {rt['auth']!r}")
     if not isinstance(rt["path_params"], dict) or not all(isinstance(k, str) and isinstance(v, (str, int))
                                                           for k, v in rt["path_params"].items()):
         raise ConfigError("runtime.path_params must map a path parameter name to an ID that exists, e.g. order_id: ord_1")
     if not isinstance(rt["allow_non_local"], bool):
         raise ConfigError("runtime.allow_non_local must be true or false")
-    for k in ("timeout_seconds", "start_timeout_seconds"):
+    for k in ("timeout_seconds", "start_timeout_seconds", "probe_timeout_seconds"):
         if not isinstance(rt[k], (int, float)) or isinstance(rt[k], bool) or rt[k] <= 0:
             raise ConfigError(f"runtime.{k} must be a positive number")
     if rt["start_command"] is not None and (not isinstance(rt["start_command"], str) or not rt["start_command"].strip()):
         raise ConfigError("runtime.start_command must be a shell command")
+    for k in ("probe_command", "login_command"):
+        if rt[k] is not None and (not isinstance(rt[k], str) or not rt[k].strip()):
+            raise ConfigError(f"runtime.{k} must be a shell command")
     if rt["start_command"] and not rt["base_url"]:
         raise ConfigError("runtime.start_command needs runtime.base_url: the URL the started service listens on")
     cfg["runtime"] = rt
+    cfg["project_rules"] = validate_project_rules(cfg["project_rules"])
+    if cfg["project_rules"]:
+        cfg["required_stages"] = sorted(set(cfg["required_stages"]) | set(project_stages(cfg)))
     return cfg
+
+
+def _norm_rel(value: str, key: str) -> str:
+    """A repo-relative POSIX path without . or .. segments, so 'under dir' is a plain prefix test."""
+    if not isinstance(value, str) or not value.strip():
+        raise ConfigError(f"{key} must be a path in the service repo")
+    if value.startswith("/") or "\\" in value:
+        raise ConfigError(f"{key} must be relative to the service root, with / separators: {value!r}")
+    parts = [s for s in value.split("/") if s not in ("", ".")]
+    if not parts or ".." in parts:
+        raise ConfigError(f"{key} must not use ..: {value!r}")
+    return "/".join(parts)
+
+
+def under(path: str, directory: str) -> bool:
+    return path.startswith(directory + "/")
+
+
+def validate_project_rules(value) -> dict | None:
+    """The shape of project_rules; the files it names are checked by engine.load_project_rules."""
+    if value is None:
+        return None
+    pr = _mapping(value, "project_rules", V2_PROJECT_RULES)
+    if pr["dir"] is None:
+        raise ConfigError("project_rules.dir is required: the one directory (e.g. standards/project) that holds every "
+                          "project rule file, protected as a whole by CODEOWNERS")
+    pr["dir"] = _norm_rel(pr["dir"], "project_rules.dir")
+    if not isinstance(pr["prefix"], str) or not PREFIX.match(pr["prefix"]):
+        raise ConfigError(f"project_rules.prefix must be three capital letters, e.g. ACM, got {pr['prefix']!r}")
+    if pr["prefix"] in RESERVED_PREFIXES:
+        raise ConfigError(f"project_rules.prefix {pr['prefix']} is used by api-standards; reserved: {', '.join(RESERVED_PREFIXES)}")
+    for k in ("doc", "registry"):
+        if pr[k] is None:
+            raise ConfigError(f"project_rules.{k} is required: a file path in the service repo")
+    for k in PROJECT_FILE_KEYS:
+        if pr[k] is not None:
+            pr[k] = _norm_rel(pr[k], f"project_rules.{k}")
+            if not under(pr[k], pr["dir"]):
+                raise ConfigError(f"project_rules.{k} {pr[k]} must be inside project_rules.dir ({pr['dir']}/)")
+    given = [k for k in SPECTRAL_KEYS if pr[k]]
+    if given and len(given) != len(SPECTRAL_KEYS):
+        raise ConfigError("project_rules.spectral_ruleset, sample, bad_sample and bad_expected go together: the sample "
+                          "passes both tier 1 and the project ruleset (the witness), the bad sample must make the project "
+                          f"ruleset report exactly the codes in bad_expected (the canary); missing: "
+                          f"{', '.join(k for k in SPECTRAL_KEYS if not pr[k])}")
+    if pr["spectral_ruleset"] and not pr["spectral_ruleset"].endswith(RULESET_SUFFIXES):
+        raise ConfigError("project_rules.spectral_ruleset must be YAML or JSON: a JavaScript ruleset can import files "
+                          "outside project_rules.dir, which nothing here can see")
+    checks = pr["checks"] if pr["checks"] is not None else []
+    if not isinstance(checks, list):
+        raise ConfigError("project_rules.checks must be a list of {stage, command, rules}")
+    out, stages = [], set()
+    for i, c in enumerate(checks):
+        c = _mapping(c, f"project_rules.checks[{i}]",
+                     {"stage": None, "command": None, "rules": None, "files": [], "canary": None})
+        if not isinstance(c["stage"], str) or not PROJECT_STAGE.match(c["stage"]) or c["stage"] == PROJECT_SPEC_STAGE:
+            raise ConfigError(f"project_rules.checks[{i}].stage must be project.<name> (not {PROJECT_SPEC_STAGE}), "
+                              f"got {c['stage']!r}")
+        if c["stage"] in stages:
+            raise ConfigError(f"project_rules.checks: stage {c['stage']} is used twice")
+        stages.add(c["stage"])
+        if not isinstance(c["command"], str) or not c["command"].strip():
+            raise ConfigError(f"project_rules.checks[{i}].command must be a shell command")
+        c["rules"] = _str_list(c["rules"], f"project_rules.checks[{i}].rules")
+        if not c["rules"]:
+            raise ConfigError(f"project_rules.checks[{i}].rules must list the project codes the command may report")
+        c["files"] = [_norm_rel(f, f"project_rules.checks[{i}].files") for f in
+                      _str_list(c["files"] or [], f"project_rules.checks[{i}].files")]
+        outside = [f for f in c["files"] if not under(f, pr["dir"])]
+        if outside:
+            raise ConfigError(f"project_rules.checks[{i}].files must be inside project_rules.dir ({pr['dir']}/): "
+                              f"{', '.join(outside)}")
+        if c["canary"] is not None and (not isinstance(c["canary"], str) or not c["canary"].strip()):
+            raise ConfigError(f"project_rules.checks[{i}].canary must be a shell command: the check run on a known-bad "
+                              "fixture, which must report every Group 1 rule of the check")
+        out.append(c)
+    pr["checks"] = out
+    return pr
+
+
+def project_stages(cfg: dict) -> list[str]:
+    """The stages a service's project rules add; each is required, so a project check that did not run fails."""
+    pr = cfg.get("project_rules")
+    if not pr:
+        return []
+    return ([PROJECT_SPEC_STAGE] if pr["spectral_ruleset"] else []) + [c["stage"] for c in pr["checks"]]
+
+
+def project_files(cfg: dict) -> list[str]:
+    """What CODEOWNERS must protect like the waiver book: project_rules.dir, which holds every file that can turn a
+    project rule off (rule text, registry, ruleset and its functions, samples, the scripts checks run)."""
+    pr = cfg.get("project_rules")
+    return [pr["dir"] + "/"] if pr else []
 
 
 def load_full(path) -> tuple[dict, str]:
@@ -176,7 +299,7 @@ def load_full(path) -> tuple[dict, str]:
     version 2 defaults (no standards_version); check.py prints a note asking to move to version 2.
     """
     if path is None or not Path(path).exists():
-        return {**V2_DEFAULTS}, "defaults"
+        return _fresh(V2_DEFAULTS), "defaults"
     import yaml
 
     try:
@@ -193,7 +316,7 @@ def load_full(path) -> tuple[dict, str]:
         v1 = validate(raw)
     except ConfigError as e:
         raise ConfigError(f"{path}: {e}") from e
-    return {**V2_DEFAULTS, "version": 1, "tenancy": v1["tenancy"], "plural_allowlist": v1["plural_allowlist"],
+    return {**_fresh(V2_DEFAULTS), "version": 1, "tenancy": v1["tenancy"], "plural_allowlist": v1["plural_allowlist"],
             "session_cookie_name": v1["session_cookie_name"]}, str(path)
 
 
@@ -205,7 +328,7 @@ def validate(raw) -> dict:
     unknown = sorted(set(raw) - set(DEFAULTS))
     if unknown:
         raise ConfigError(f"unknown key(s): {', '.join(unknown)}; allowed: {', '.join(DEFAULTS)}")
-    cfg = {**DEFAULTS, **raw}
+    cfg = {**_fresh(DEFAULTS), **raw}
     if cfg["version"] != 1:
         raise ConfigError(f"version must be 1, got {cfg['version']!r}")
     if cfg["tenancy"] not in TENANCY:
@@ -226,7 +349,7 @@ def validate(raw) -> dict:
 def load(path) -> dict:
     """Effective config; defaults when path is None or the file does not exist."""
     if path is None or not Path(path).exists():
-        return dict(DEFAULTS)
+        return _fresh(DEFAULTS)
     import yaml  # only needed when a config file exists
 
     try:

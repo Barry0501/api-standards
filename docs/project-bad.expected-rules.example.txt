@@ -1,0 +1,6 @@
+# Place in the service repo inside project_rules.dir, e.g. standards/project/bad.expected-rules.txt, and name it in
+# project_rules.bad_expected of api-standards.config.yaml.
+# The project codes its Spectral ruleset must report on project_rules.bad_sample, one per line: exactly these, no more,
+# no fewer (else ENG-001). Every Group 1 code of the ruleset must be listed. Write bad_sample by copying the witness
+# sample and breaking it once for each code below (for ACM-001: delete the summary of one operation).
+ACM-001

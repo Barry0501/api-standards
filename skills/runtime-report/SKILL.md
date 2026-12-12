@@ -39,14 +39,22 @@ a test password in a file made for this run and pass `--password-file`.
 3. **Run the probe**, then build the report:
 
    ```bash
-   python3 <probe> --port <port> --base <base path> --origin <origin> --user <user> --password-file <file> --out probe-result.json
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/runtime_report.py" --probe probe-result.json --spec <path to openapi.yaml> --out .api-standards/runtime-report.html
+   python3 <probe> --port <port> --base <base path> --origin <origin> --user <user> --password-file <file> --out .api-standards/probe-result.json
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/local_check.py"
    ```
 
-   Add `--lang vi` only when asked. Without `--findings` the script runs the spec check itself (add `--config <file>` to
-   give it the service's `api-standards.config.yaml`, for example its cookie name and singular resource names).
+   The check report (`.api-standards/report.html`) picks up `probe-result.json` and shows, on each module page, what
+   every API answered, next to the check and the independent review. The probe never changes the exit code.
+   Only when asked for the probe alone, or in Vietnamese: `scripts/runtime_report.py --probe .api-standards/probe-result.json
+   --spec <spec> [--lang vi]` builds the same module pages without a check run (add `--config <file>` to give its spec
+   check the service's `api-standards.config.yaml`).
+
+   If the config has `runtime.probe_command` and `runtime.base_url` (or `--runtime-url` is given), `local_check.py`
+   runs the probes itself while the instance is up, with `API_STANDARDS_BASE_URL`, `API_STANDARDS_ORIGIN` and
+   `API_STANDARDS_PROBE_OUT` set; its summary has a `probes` line. Probes of several modules write to one file with
+   `Probe.save(path, append=True)`.
 4. **Stop and remove** the instance and its database when done.
-5. **Report back** in a few lines: the path of the HTML page, the totals (APIs passed, to review, failed, not tested),
+5. **Report back** in a few lines: the path of `.api-standards/report.html`, the totals (APIs passed, to review, failed, not tested),
    the rules that failed at runtime, the spec findings, and which APIs were not tested and why.
 
 ## Say plainly

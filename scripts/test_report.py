@@ -78,7 +78,8 @@ def test_html_of_a_failing_run(tmp_path):
     assert '<span class="s-fail">FAIL</span>' in page and '<span class="s-not-run">NOT RUN</span>' in page
     assert ">URL-003</span>" in page and "Resources are plural nouns" in page
     assert '<h2 id="todo">To do</h2>' in page and 'href="#fix-URL-003"' in page      # the short list at the top
-    assert "Needs a decision" in page                                                  # URL-003 is a team decision
+    assert "Changes the API contract: decide first" in page                            # URL-003 changes the contract
+    assert 'class="badge kind-contract"' in page
     assert "<strong>How to fix.</strong>" in page and "plural_allowlist" in page      # the hint comes from rules/fixes.yaml
     assert "api/openapi.yaml:13:14" in page and 'href="https://example.test/rules#url-003"' in page
     assert "<strong>migrations</strong> — NOT RUN" in page             # what was not checked is named
@@ -119,6 +120,32 @@ def test_every_fix_hint_is_for_a_registered_rule_and_has_text():
     assert fixes and set(fixes) <= set(codes)
     assert all(isinstance(f["how"], str) and f["how"].strip() for f in fixes.values())
     assert fixes["URL-003"]["decision"] is True and fixes["HDR-002"]["decision"] is True
+
+
+def test_every_conventions_rule_has_exactly_one_kind():
+    import yaml
+
+    codes = yaml.safe_load(REGISTRY.read_text())["rules"]
+    raw = yaml.safe_load(report.FIXES_FILE.read_text())["kinds"]
+    assert set(raw) == {"central", "local", "contract"}
+    listed = [c for codes_ in raw.values() for c in codes_]
+    assert len(listed) == len(set(listed)), "a rule is in two kinds"
+    conventions = {c for c in codes if not c.startswith(("API-", "ENG-"))}
+    assert set(listed) == conventions
+
+
+def test_fix_list_is_grouped_by_kind(tmp_path):
+    def f(rule, title):
+        return {**FINDING, "rule": rule, "rule_title": title, "group": 1, "status": "fail", "target": f"api:{rule}"}
+    groups = report.fix_groups([f("DAT-001", "snake"), f("HDR-001", "rid"), f("STS-003", "500"), f("ENG-001", "tool"),
+                                f("ACM-001", "project")], report.load_fixes(), [])
+    assert [(g["rule"], g["kind"]) for g in groups] == [("ENG-001", "tool"), ("HDR-001", "central"),
+                                                        ("STS-003", "local"), ("DAT-001", "contract"), ("ACM-001", "other")]
+    kinds = report.by_kind(groups)
+    assert [k["kind"] for k in kinds] == ["tool", "central", "local", "contract", "other"]
+    assert kinds[3]["rules"] == ["DAT-001"] and "decide" in kinds[3]["title"]
+    page = report.todo_html([g for g in groups if g["status"] == "fail"], {"findings": []})
+    assert page.index('id="todo-central"') < page.index('id="todo-local"') < page.index('id="todo-contract"')
 
 
 def test_findings_of_one_rule_become_one_group_and_failures_come_first():
@@ -204,3 +231,116 @@ def test_a_failed_step_is_in_the_report(tmp_path, calls, monkeypatch):
     assert lc.main(["--root", str(tmp_path), "--spec", "a.yaml"]) == 1
     data = json.loads((tmp_path / ".api-standards" / "report.json").read_text())
     assert data["result"] == "FAIL" and data["steps"][0]["status"] == "FAIL"
+
+
+# ---------- one report in layers: modules, probe, review ----------
+
+LAYER_SPEC = """openapi: 3.1.0
+info: {title: t, version: "1"}
+paths:
+  /v1/orders:
+    get: {summary: List orders, responses: {"200": {description: ok}}}
+  /v1/orders/{order_id}:
+    get: {summary: Get an order, responses: {"200": {description: ok}}}
+  /v1/health:
+    get: {tags: [ops], summary: Health, responses: {"200": {description: ok}}}
+"""
+
+PROBE = {"version": 1, "meta": {"title": "Shop", "generated_at": "2026-12-12T00:00:00Z"},
+         "log": [{"i": 0, "method": "GET", "path": "/v1/orders", "origin": None, "session": False, "extra": {}, "req_ct": "",
+                  "req_body": "", "status": 500, "resp_headers": {}, "resp_body": "{}"}],
+         "results": [{"xid": 0, "rule": "STS-003", "ok": False, "where": "GET /v1/orders", "detail": "status 500"}]}
+
+REVIEW = {"version": 1, "verdict": "FAIL", "commit": "abc1234",
+          "endpoints": [{"method": "GET", "path": "/v1/health", "cells": {"GEN": "pass", "ERR": "pass"}}],
+          "violations": [{"rule": "REL-001", "title": "One transaction", "what": "Two writes without a transaction",
+                          "fix": "Wrap both in one transaction.", "where": ["internal/order.go:40"],
+                          "endpoints": ["GET /v1/orders/{order_id}"]},
+                         {"rule": "ERR-005", "kind": "central", "what": "No trace_id", "endpoints": []}],
+          "unknown": [{"cell": "DAT-002", "why": "the column type is not in the repo", "settle": "the table schema"}]}
+
+
+def layered(tmp_path, probe=None, review=None):
+    (tmp_path / "api").mkdir(exist_ok=True)
+    (tmp_path / "api" / "openapi.yaml").write_text(LAYER_SPEC)
+    files = {}
+    for name, data in (("probe", probe), ("review", review)):
+        if data is not None:
+            files[name] = tmp_path / f"{name}.json"
+            files[name].write_text(data if isinstance(data, str) else json.dumps(data))
+    cfg = {"standards_repo": "acme/api-standards", "specs": [{"name": "api", "path": "api/openapi.yaml"}]}
+    return report.build(tmp_path, cfg, [("spec", "PASS", "exit 0")], 0, tmp_path / "findings", **files)
+
+
+def test_without_probe_or_review_every_api_is_still_shown_by_module(tmp_path):
+    m = layered(tmp_path)
+    assert [x["module"] for x in m["modules"]] == ["orders", "ops"]          # no tag: the first path segment
+    assert m["probe"] is None and m["independent_review"] is None and m["layer_errors"] == []
+    page = report.render_html(m)
+    assert "id='p-m-orders'" in page and 'href="#p-review"' in page and "none in this run" in page
+    assert "<script" not in page
+
+
+def test_a_probe_and_a_review_are_layers_that_never_change_the_verdict(tmp_path):
+    m = layered(tmp_path, PROBE, REVIEW)
+    assert m["result"] == "PASS" and m["exit_code"] == 0
+    assert m["probe"]["checks"] == 1 and m["probe"]["failed"] == 1
+    orders = {x["module"]: x for x in m["modules"]}["orders"]
+    assert orders["apis_by_state"] == {"GET /v1/orders": "bad", "GET /v1/orders/{order_id}": "bad"}   # probe, review
+    kinds = {v["rule"]: v["kind"] for v in m["independent_review"]["violations"]}
+    assert kinds == {"REL-001": "local", "ERR-005": "central"}               # from fixes.yaml, or as the review set it
+    page = report.render_html(m)
+    assert "Two writes without a transaction" in page and "internal/order.go:40" in page
+    assert 'id="rv-REL-001"' in page and "the independent review adds 2" in page and "DAT-002" in page
+    js = json.loads(json.dumps({k: v for k, v in m.items() if not k.startswith("_")}, default=str))
+    assert js["independent_review"]["verdict"] == "FAIL"
+
+
+def test_a_review_of_another_commit_is_marked_stale(tmp_path, monkeypatch):
+    monkeypatch.setattr(report, "git_info", lambda root: {"commit": "fff9999", "branch": "main", "dirty": False})
+    m = layered(tmp_path, review=REVIEW)
+    assert m["independent_review"]["stale"] is True
+    assert "graded another commit" in report.render_html(m)
+
+
+def test_a_broken_layer_file_is_named_and_left_out(tmp_path):
+    m = layered(tmp_path, probe="not json", review={"version": 1, "verdict": "MAYBE"})
+    assert m["probe"] is None and m["independent_review"] is None
+    assert len(m["layer_errors"]) == 2 and "probe:" in m["layer_errors"][0]
+    assert m["result"] == "PASS"
+
+
+def test_local_check_picks_up_the_layer_files_in_the_report_dir(tmp_path):
+    rd = tmp_path / ".api-standards"
+    rd.mkdir()
+    (rd / "review.json").write_text("{}")
+    assert lc.layer_file(None, tmp_path, Path(".api-standards"), "review.json") == rd / "review.json"
+    assert lc.layer_file(None, tmp_path, Path(".api-standards"), "probe-result.json") is None
+
+
+def test_the_overview_leads_with_the_gist_and_the_modules_and_never_hides_everything(tmp_path):
+    page = report.render_html(layered(tmp_path, PROBE, REVIEW))
+    ov = page[page.index('id="p-overview"'):page.index('id="p-todo"')]
+    assert ov.index("At a glance") < ov.index("id='modules'") < ov.index('id="steps"')
+    assert "3 APIs</strong> with a spec" in ov and 'href="#todo-local"' in ov
+    # hiding pages needs :has(); a viewer without it must still show every page, so no hiding rule outside @supports
+    css = page[page.index("<style>"):page.index("</style>")]
+    outside = css.split("@supports selector(:has(a)){")[0]
+    assert ".page{display:none}" not in outside and ".page{display:none}" in css
+
+
+def test_routes_without_a_spec_join_their_module_as_no_spec(tmp_path):
+    m = layered(tmp_path)
+    route = {"group": 1, "status": "fail", "rule": "GEN-001", "rule_title": "Spec first", "message": "route-not-in-spec",
+             "location": "", "link": "", "note": ""}
+    mods = report.module_model([tmp_path / "api" / "openapi.yaml"],
+                               [{**route, "target": "route:POST /api/v1/orders"}, {**route, "target": "route:GET /api/accounts/:id"}],
+                               None, None)
+    assert mods.status["POST /api/v1/orders"] == "nospec" and mods.tag_of["POST /api/v1/orders"] == "orders"
+    assert "GET /api/accounts/{id}" in mods.modules["accounts"]
+    st = mods.mod_stats(mods.modules["accounts"])
+    assert mods.mod_state(st) == "nospec" and mods.mod_state(mods.mod_stats(mods.modules["orders"])) != "nospec"
+    m["_mods"] = mods
+    page = report.render_html(m)
+    assert "Only 3 of the 5 routes the code serves have a spec" in page and "id='p-m-accounts'" in page
+    assert "no spec describes it" in page

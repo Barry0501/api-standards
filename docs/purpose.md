@@ -51,10 +51,11 @@ Writing the spec by hand first is not a goal. In the ontology approach, the spec
 | Who scans a rule | The `Scan:` line in `rules.md`: 27 `CI`, 22 `CI + AI`, 8 `AI` (none of the 8 is Group 1) |
 | Machine check | `scripts/check.py` (the gate) and `scripts/local_check.py` (one command on a developer machine). Checks the **OpenAPI spec**: 44 rules with Spectral rules, plus error codes, migrations, waivers, managed copies, and an HTML/JSON report with fix hints (`rules/fixes.yaml`). With a running, disposable instance, stage `base.runtime` (`scripts/runtime_check.py`) also gates `RES-006`, `STS-003`, `ERR-004`, `ERR-005` with requests generated from the spec, guarded by a canary (`scripts/runtime_canary.py`) |
 | Gate | `scripts/gate.py`: reads every `findings/<tier>.<stage>.jsonl`, takes the group from `registry.yaml`, applies one waiver book (`standards/waivers.yaml`) to Group 2 of both tiers. `check.py --emit-only` + `gate.py` are tier 1's part of `make verify` |
-| Use in a service repo | Claude Code plugin with 5 skills (`setup`, `api-workflow`, `check`, `review`, `runtime-report`), a reusable CI workflow (`api-checks.yml`: job `contract` runs `check.py`, job `migrations` runs `check_migrations.py`; every input comes from the config file), templates in `docs/` |
-| Probe and runtime report | `scripts/probe_lib.py` (records requests and responses, checks what every response must have), `examples/probe_example.py` (an example for one service, to be adapted for another), `scripts/runtime_report.py` (builds an HTML page: an overview, then one page per module; English by default, `--lang vi` for Vietnamese), skill `runtime-report`. A view for people, with scenarios written per service; the gate for runtime behaviour is stage `base.runtime` |
+| Use in a service repo | Claude Code plugin with 6 skills (`setup`, `api-workflow`, `check`, `review`, `runtime-report`, `draft-spec`), a reusable CI workflow (`api-checks.yml`: job `contract` runs `check.py`, job `migrations` runs `check_migrations.py`; every input comes from the config file), templates in `docs/` |
+| Probe and runtime report | `scripts/probe_lib.py` (records requests and responses, checks what every response must have), `examples/probe_example.py` (an example for one service, to be adapted for another), `scripts/runtime_report.py` (the module pages, shared with the check report, which shows the probe result as one of its layers; on its own, English by default or `--lang vi` for Vietnamese), skill `runtime-report`. A view for people, with scenarios written per service; `runtime.probe_command` has `local_check.py` run them while the runtime stage has the instance up. The gate for runtime behaviour is stage `base.runtime` |
 | Samples | `examples/orders.openapi.yaml` (correct), `examples/bad.openapi.yaml` (deliberately wrong, used as the self-test fixture), `schemas/v1/common.yaml`, `errors/catalog.yaml` |
 | Measurement | `eval/`: samples with planted violations and AI grading results (section 9) |
+| Project rules | A service's own rules as a third rule book (`policy: project`), through the same gate, waiver book, report and review (section 11) |
 
 The repo's own tests: 9 Node tests for the Spectral rules, 167 Python tests passing and 1 skipped (the release check, which runs only when HEAD has a `v*` tag), plus `self-test.yml` and `api-checks.yml` on GitHub (not yet run with the current version). The machine has no system pytest: run them in a separate venv with `pytest` and `pyyaml`.
 
@@ -129,7 +130,7 @@ Not confirmed: API-18 (idempotency for ordinary creates) stays in Group 2.
 
 Before 2026-12-11 this was the main check. It is now an extra layer: the framework's "independent review" step, and the way to grade code not generated from the ontology. The cost is unchanged: an AI can miss things, and two runs can give different results.
 
-It runs as the plugin skill `review` ([skills/review/SKILL.md](../skills/review/SKILL.md)): step 4 of the `api-workflow` skill, after the machine check passes. If the agent that wrote the code is asked to review it, it starts a new agent for the grading. The report goes to `.api-standards/review.md`.
+It runs as the plugin skill `review` ([skills/review/SKILL.md](../skills/review/SKILL.md)): step 4 of the `api-workflow` skill, after the machine check passes. If the agent that wrote the code is asked to review it, it starts a new agent for the grading. The report goes to `.api-standards/review.md`, and as `review.json` into the check report, next to the check and the probe.
 
 ```text
 code ──> [1. List] ──> [2. Grade] ──> [3. Report] ──> fix ──> run again
@@ -212,6 +213,7 @@ Proposed order:
 4. ~~**Replace the "write the spec by hand first" workflow.**~~ Done 2026-12-11 for the guidance and the skills (problem 2, section 8); to try on the first generated module.
 5. ~~**Machine checks for the Group 1 rules that only AI checked.**~~ Done 2026-12-11 (condition 3, section 6). Next: run the runtime stage on a real service, with `runtime.start_command` in its CI, and compare with the 2026-12-09 probe of the same backend.
 6. **Run tier 1 on the specs the generator produces** for the golden path module; each violation is a generator bug.
+7. ~~**Let a service add its own rules.**~~ Done 2026-12-11 (section 11), released as `v1.5.0`. Next: try it on a service that already has a standard.
 
 ## 10. Dropped
 
@@ -221,3 +223,51 @@ On 2026-12-09 two extension designs were removed from the repo:
 - sharing across several organisations (convention profiles, overrides).
 
 Since 2026-12-11 the baseline comes back as **tier 2's Group 3 ratchet** (the framework), run in the shared `gate.py`, not as a part of tier 1. Sharing across organisations stays dropped; it will be reconsidered when there are real users.
+
+## 11. Project rules (2026-12-11)
+
+A service may already have its own API standard (a team style guide, an integration partner's rules). Before this section, tier 1 helped only through the guidance layer: text outside the managed block of `AGENTS.md`. The gate refused any rule code outside `rules/registry.yaml` (`ENG-001`), the config could not add rules, and the review graded `rules.md` only. Section 11 lets a service register its own rules as a third rule book that runs through the same gate.
+
+### Principles
+
+1. **Additive only.** A project rule adds a requirement or tightens one. It cannot replace, relax, regroup or turn off a tier 1 or tier 2 rule; the config still only describes the project.
+2. **One path.** Project rules use the same `findings/<stage>.jsonl` files, the same `gate.py`, the same waiver book and the same report as the two tiers. No second mechanism.
+3. **A contradiction is fixed in `rules.md`, not in the project.** If a project rule cannot hold together with a tier 1 rule, either the project drops it or `rules.md` changes for every service.
+4. **Group 1 has a machine check** (condition 3, section 6), for project rules too.
+
+### Parts
+
+| Part | Where | What |
+|---|---|---|
+| Config | `project_rules` in `api-standards.config.yaml` (optional, config version 2) | `prefix` (3 capital letters, e.g. `ACM`), `dir`, `doc`, `registry`, optional `spectral_ruleset` with `sample`, `bad_sample` and `bad_expected`, optional `checks` |
+| One protected directory | `dir`, e.g. `standards/project/` | Every file that can turn a project rule off lives inside it: rule text, registry, ruleset, its custom functions and the local rulesets it extends, both samples, the expected codes, every check's `files`. CODEOWNERS protects the directory as a whole |
+| Rule text | `doc`, e.g. `standards/project/rules.md` | One heading per code (`### ACM-001 ...`), like `rules.md` |
+| Registry | `registry`, e.g. `standards/project/registry.yaml` | `rules: {ACM-001: {group, scan, title}}` and `tool_ids: {spectral: {<rule name>: ACM-001}}`. The policy is always `project`; a `policy` key is refused |
+| Spec rules | `spectral_ruleset` | A YAML or JSON Spectral ruleset run on every spec in stage `project.spec`. Each result id must be in the project's `tool_ids.spectral`, else `ENG-001`. JavaScript is refused: it can import files outside `dir`. `extends` may name only local rulesets inside `dir` |
+| Other checks | `checks: [{stage: project.<name>, command, canary, rules: [...], files: [...]}]` | `check.py` runs each command in the service root. It prints a JSON list of `{rule, target, location, message}` (`[]` when it finds nothing) and exits 0 or 1. Empty output, exit 1 with no finding, a rule outside the entry's `rules`, or any other output is `ENG-001`. `files` lists what the command runs (its script, its config), inside `dir`. Findings go to `findings/project.<name>.jsonl` |
+| Canaries | `bad_sample` + `bad_expected`; each check's `canary` | Like tier 1's `bad.openapi.yaml`: the project ruleset run on `bad_sample` must report exactly the codes in `bad_expected`, and that list must hold every Group 1 rule of the ruleset. A check's `canary` command (the same check on a known-bad fixture) must report every Group 1 rule of the check, and is required when the check is what covers one. Otherwise `ENG-001`: a rule that no longer fires is as bad as a broken tool |
+| Consistency witness | `sample`, required with `spectral_ruleset` | An OpenAPI spec that must pass tier 1 (structure and conventions, with this config) **and** the project ruleset with no finding. If none can be written, the two rule books contradict each other: `ENG-004`, exit 2 |
+| Gate | `gate.py` | `policy: project`: Group 1 fails, Group 2 needs a waiver in the one waiver book, Group 3 is printed. Links point to the project's `doc` |
+| Guidance and review | `AGENTS.md` managed block, skills `api-workflow`, `review`, `check`, the report | The AI reads `doc` as well as `rules.md` (`rules.md` wins); the review grades one more chapter per endpoint, the project prefix; the report lists the project rules marked `AI` or `CI + AI` |
+| Protection | CODEOWNERS | `dir` needs a backend lead's approval; an AI never edits anything in it to pass |
+
+### Validation (configuration error, exit 2)
+
+- The prefix is 3 capital letters and is not a prefix of tier 1, tier 2 or the engine (`GEN`, `URL`, `MTH`, `STS`, `RES`, `DAT`, `ERR`, `COL`, `HDR`, `REL`, `VER`, `API`, `ENG`).
+- Every code is `<prefix>-NNN`, has a heading in `doc`, and every code heading in `doc` is in the registry.
+- Every path is relative, has no `..`, and resolves (symlinks included) inside `dir`. The ruleset's `functionsDir` and local `extends` too.
+- `scan` is `CI`, `AI` or `CI + AI`. A Group 1 rule has `CI` in its scan and is shown to fire: listed in `bad_expected`, or in the `rules` of a check that has a `canary`.
+- Every id in `tool_ids.spectral` is a rule of the ruleset; every code in `bad_expected` is a code of the ruleset.
+- A check's stage is `project.<name>`, not `project.spec`; its `rules` are project codes.
+- Every project stage is added to `required_stages`: a project check that did not run fails the gate.
+
+### Why a witness, not a run on the tier 1 sample
+
+The first proposal ran the project ruleset on `examples/orders.openapi.yaml` and failed on any finding. That flags every **additive** rule too (a rule such as "every operation has `x-team`" fails on a sample that never heard of it), so it cannot tell an addition from a contradiction. A witness the project writes itself shows that both rule books can hold at once. Its limit: it proves consistency only for what the sample uses; a contradiction about a field the sample does not have (money, dates) is not found. The review is told to look for such rules.
+
+### Not covered
+
+- Project rules about code and runtime behaviour, unless a project check command finds them; otherwise they are `AI` rules for the review.
+- A project rule that contradicts tier 1 only in prose: the witness cannot see it; the review and the CODEOWNERS approval are the controls.
+- Code outside `dir` that a check script imports or calls (a shared library, a tool on the `PATH`), or a check `command` that runs a script outside `dir`: the config cannot see inside a shell command. The canaries limit the damage, since a rule that stops firing on its known-bad fixture fails, but a change that skips only real code is not caught.
+- Group 2 and 3 rules of a check need no canary: one that stops firing is not caught.
