@@ -212,7 +212,7 @@ def main() -> int:
     if args.check and results:
         print(f"\nThese files are copies of api-standards {args.ref}. To bring them in step, run from the service repo root:\n"
               f"  python3 <api-standards checkout at {args.ref}>/scripts/sync_copies.py --write --repo {args.repo} --ref {args.ref}\n"
-              "then review and commit the changes. How copies work: api-standards/README.md#managed-copies")
+              "then review and commit the changes. How copies work: api-standards/docs/reference.md#managed-copies")
         return 1
     print(f"sync_copies: {'up to date' if not results else 'done'} ({args.ref})")
     return 0
