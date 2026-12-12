@@ -29,7 +29,6 @@ in `docs/rules.md` of the api-standards repo, at the version your CI uses. Mark 
 - [ ] [REL-001](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#rel-001): multi-step writes run in a single transaction, with no external calls mid-transaction
 - [ ] [REL-007](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#rel-007): every new outbound call (HTTP, database, cache, queue) has an explicit timeout; a failing dependency returns `503`
 - [ ] [MTH-004](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#mth-004): partial updates use PATCH; fields not sent stay unchanged, `null` clears a field
-- [ ] [MTH-005](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#mth-005): PUT is used only for full replacement; missing fields are rejected with 422
 - [ ] [REL-003](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#rel-003): DELETE is a soft delete (`deleted_at`); any hard delete has a stated reason and is audited
 
 ### Group 2 waivers

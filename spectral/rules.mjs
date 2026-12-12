@@ -25,6 +25,7 @@ const RULES = [
   ["mth-001", "Use only the five standard methods", G1, f.mth001AllowedMethods],
   ["mth-002", "GET has no body", G1, f.mth002GetNoBody],
   ["mth-003", "POST that creates returns 201", G1, f.mth003PostCreate201],
+  ["mth-005", "PUT only for full replacement: every body field is required", G1, f.mth005PutFullReplacement],
   ["mth-006", "DELETE returns 204", G1, f.mth006Delete204],
 
   ["sts-001", "Never return 2xx on failure", G1, f.sts001No2xxError],
@@ -57,9 +58,9 @@ const RULES = [
   ["hdr-002", "Content-Type JSON", G1, f.hdr002ContentType],
   ["hdr-003", "Authentication via an HttpOnly session cookie", G1, f.hdr003SessionCookie],
   ["hdr-004", "Idempotency-Key for critical writes", G1, f.hdr004IdempotencyKey],
-  ["hdr-005", "ETag and If-Match for resources edited by multiple users", G2, f.hdr005EtagIfMatch],
+  ["hdr-005", "ETag and If-Match for resources with a version", G1, f.hdr005EtagIfMatch],
   ["hdr-007", "Location and Retry-After", G3, f.hdr007LocationRetryAfter],
-  ["hdr-008", "Custom headers", G2, f.hdr008CustomHeaders],
+  ["hdr-008", "Custom headers", G1, f.hdr008CustomHeaders],
 
   ["rel-006", "Long-running jobs use 202 + job", G2, f.rel006AsyncJob],
 ];

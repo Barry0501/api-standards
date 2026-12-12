@@ -22,7 +22,7 @@ APIs are built from an ontology (the API criteria control framework, tier 2). Th
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/local_check.py" --spec <path to spec>
    ```
 
-   When the service can run locally with test data, start it and add `--runtime-url http://localhost:<port>` (or ask the user to set `runtime.base_url` and `runtime.start_command` in `api-standards.config.yaml`, so CI runs it too): the runtime stage then gates `RES-006`, `STS-003`, `ERR-004` and `ERR-005` with requests generated from the spec. Never point it at a shared or production instance: the requests are hostile on purpose. If the runtime line says `NOT RUN`, say so in your report.
+   When the service can run locally with test data, start it and add `--runtime-url http://localhost:<port>` (or ask the user to set `runtime.base_url` and `runtime.start_command` in `api-standards.config.yaml`, so CI runs it too): the runtime stage then gates `RES-006`, `STS-003`, `ERR-004`, `ERR-005`, `HDR-005`, `HDR-006` and `MTH-005` with requests generated from the spec. Never point it at a shared or production instance: the requests are hostile on purpose. If the runtime line says `NOT RUN`, say so in your report.
 
    Exit 2 (`INCOMPLETE`) means a step could not run: it is not a pass; tell the user. A `NOT RUN` line must appear in your report. The command writes `.api-standards/report.json` (and `report.html` for the user); the review in step 4 builds on it. To fix violations read `fix_list` in it: one entry per rule with `how` (what to change), an `example` when there is one, and `decision: true` when the fix is a design choice. Apply the mechanical ones; for a `decision` item ask the user instead of choosing.
 

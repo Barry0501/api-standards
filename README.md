@@ -2,7 +2,7 @@
 
 REST API conventions, and the tools that check them, so that **every API follows the conventions**, whether an ontology generator, an AI or a person wrote it.
 
-Version: [VERSION](VERSION) (currently `v1.5.0`). Design, decisions and next steps: [docs/purpose.md](docs/purpose.md). Every command, stage and config key: [docs/reference.md](docs/reference.md).
+Version: [VERSION](VERSION) (currently `v1.6.0`). Design, decisions and next steps: [docs/purpose.md](docs/purpose.md). Every command, stage and config key: [docs/reference.md](docs/reference.md).
 
 ## Why
 
@@ -24,7 +24,7 @@ Version: [VERSION](VERSION) (currently `v1.5.0`). Design, decisions and next ste
 | Room for a team's own standard | A service can add its own rules through the same gate ([project rules](#project-rules)) |
 | A path for old services | Route recipes, and a skill that drafts a spec from code |
 
-What a pass means: the **OpenAPI spec** follows the 43 rules Spectral checks on it, its error codes are in the catalogs, and, when the runtime stage ran, a running instance passed `RES-006`, `STS-003`, `ERR-004` and `ERR-005`. It does **not** mean the API is compliant: the check does not read handler code. That is the independent review's job.
+What a pass means: the **OpenAPI spec** follows the 44 rules Spectral checks on it, its error codes are in the catalogs, and, when the runtime stage ran, a running instance passed `RES-006`, `STS-003`, `ERR-004`, `ERR-005`, `HDR-005`, `HDR-006` and `MTH-005`. It does **not** mean the API is compliant: the check does not read handler code. That is the independent review's job.
 
 ## Process
 
@@ -120,8 +120,8 @@ The first run on an old service fails, usually by a lot. That is the starting po
 
 | Group | Meaning | Rules |
 |---|---|---|
-| 1 | Invariants: always block, never waived, each has a machine check | 40 |
-| 2 | Block unless an approved waiver is recorded | 12 |
+| 1 | Invariants: always block, never waived, each has a machine check | 44 |
+| 2 | Block unless an approved waiver is recorded | 8 |
 | 3 | Recommendations: printed, never block | 5 |
 
 Chapters: `GEN` general, `URL` URLs, `MTH` methods, `STS` status codes, `RES` request and response, `DAT` data formats, `ERR` errors, `COL` collections, `HDR` headers and session, `REL` reliability. Engine codes: `ENG-001` a check could not run (fail-closed), `ENG-003` a managed copy drifted, `ENG-004` project rules contradict the conventions.
@@ -130,10 +130,10 @@ Chapters: `GEN` general, `URL` URLs, `MTH` methods, `STS` status codes, `RES` re
 
 | Checker | Covers | Does not see |
 |---|---|---|
-| **Spec** (Spectral) | 43 rules on the OpenAPI spec; a canary must fail on `examples/bad.openapi.yaml` with exactly the expected codes | Anything the spec does not say |
+| **Spec** (Spectral) | 44 rules on the OpenAPI spec; a canary must fail on `examples/bad.openapi.yaml` with exactly the expected codes | Anything the spec does not say |
 | **Catalog, copies, coverage, migrations** | `ERR-002`, `ERR-003`, `GEN-002`, `GEN-001` (routes against specs), `REL-002` | Code paths |
-| **Runtime stage** | `RES-006`, `STS-003`, `ERR-004`, `ERR-005` on a running instance, with its own canary | Paths the generated requests do not reach; data of two tenants |
-| **Independent review** (AI) | The 30 rules marked `AI` or `CI + AI`, and the rules without a code | Nothing is run |
+| **Runtime stage** | `RES-006`, `STS-003`, `ERR-004`, `ERR-005`, `HDR-005`, `HDR-006`, `MTH-005` on a running instance, with its own canary | Paths the generated requests do not reach; data of two tenants |
+| **Independent review** (AI) | The 30 rules marked `AI` or `CI + AI` (6 of them `AI` only, all Group 2 or 3), and the rules without a code | Nothing is run |
 | **Probe** (written per service) | What each API answers, as a view for people | Not a gate |
 
 No tool here checks the service's own tests, cookie attributes, the `Origin` check, transactions, auditing, per-object authorization or tenant isolation at runtime. Tier 2 of the framework is meant to cover most of it; none of that exists yet.
@@ -169,7 +169,7 @@ A service with its own standard adds it as a third rule book (`policy: project`,
 
 ### Status
 
-Released: `v1.4.0` (runtime gate, one waiver book for both tiers, framework criteria in the registry) and `v1.5.0` (project rules, route recipes, `draft-spec`). Not done: the ontology generator, the tier 2 checks, and a run of the runtime stage and of `api-checks.yml` on a real service. Details: [docs/purpose.md](docs/purpose.md), sections 8 and 9.
+Released: `v1.4.0` (runtime gate, one waiver book for both tiers, framework criteria in the registry), `v1.5.0` (project rules, route recipes, `draft-spec`) and `v1.6.0` (`HDR-005`, `HDR-006`, `HDR-008`, `MTH-005` moved to Group 1). Not done: the ontology generator, the tier 2 checks, and a run of the runtime stage and of `api-checks.yml` on a real service. Details: [docs/purpose.md](docs/purpose.md), sections 8 and 9.
 
 ### Release and tests
 

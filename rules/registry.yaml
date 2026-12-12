@@ -26,7 +26,7 @@ rules:
   MTH-002: { group: 1, policy: conventions, title: "GET does not change data and has no body" }
   MTH-003: { group: 1, policy: conventions, title: "POST that creates returns 201" }
   MTH-004: { group: 2, policy: conventions, title: "PATCH for partial updates, with JSON Merge Patch semantics" }
-  MTH-005: { group: 2, policy: conventions, title: "PUT only for full replacement" }
+  MTH-005: { group: 1, policy: conventions, title: "PUT only for full replacement" }
   MTH-006: { group: 1, policy: conventions, title: "DELETE returns 204" }
   STS-001: { group: 1, policy: conventions, title: "Never return 2xx on failure" }
   STS-002: { group: 1, policy: conventions, title: "Use only the codes in the table, each with its meaning" }
@@ -59,10 +59,10 @@ rules:
   HDR-002: { group: 1, policy: conventions, title: "Content-Type JSON UTF-8" }
   HDR-003: { group: 1, policy: conventions, title: "Authentication via an HttpOnly session cookie" }
   HDR-004: { group: 1, policy: conventions, title: "Idempotency-Key for critical writes" }
-  HDR-005: { group: 2, policy: conventions, title: "ETag and If-Match (optimistic locking)" }
-  HDR-006: { group: 2, policy: conventions, title: "Do not cache user data" }
+  HDR-005: { group: 1, policy: conventions, title: "ETag and If-Match (optimistic locking)" }
+  HDR-006: { group: 1, policy: conventions, title: "Do not cache user data" }
   HDR-007: { group: 3, policy: conventions, title: "Location and Retry-After" }
-  HDR-008: { group: 2, policy: conventions, title: "Custom headers" }
+  HDR-008: { group: 1, policy: conventions, title: "Custom headers" }
   REL-001: { group: 2, policy: conventions, title: "Transactions for multi-step writes" }
   REL-002: { group: 1, policy: conventions, title: "Audit trail for writes" }
   REL-003: { group: 2, policy: conventions, title: "Soft delete by default" }
@@ -119,6 +119,7 @@ tool_ids:
     mth-001: MTH-001
     mth-002: MTH-002
     mth-003: MTH-003
+    mth-005: MTH-005
     mth-006: MTH-006
     sts-001: STS-001
     sts-002: STS-002

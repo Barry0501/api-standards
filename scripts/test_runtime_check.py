@@ -42,7 +42,8 @@ def test_a_correct_service_gets_no_finding(doc):
 
 
 @pytest.mark.parametrize("fault, rule", [("positional", "RES-006"), ("crash", "STS-003"), ("leak", "ERR-004"),
-                                         ("trace-id", "ERR-005")])
+                                         ("trace-id", "ERR-005"), ("no-if-match", "HDR-005"), ("cache", "HDR-006"),
+                                         ("put-partial", "MTH-005")])
 def test_each_planted_fault_gives_exactly_its_rule(doc, fault, rule):
     found, _ = run_against(doc, [fault])
     assert rules(found) == {rule}, [f["message"] for f in found]
@@ -114,7 +115,50 @@ def test_probes_that_stop_before_the_body_are_never_a_pass(doc, status, code):
     # GET probes refused at authentication never reached the parameters: STS-003 is not a pass either
     gets = [f for f in eng if "STS-003 on" in f["message"]]
     assert len(gets) == (1 if status == 401 else 0)
-    assert len(eng) == len(body) + len(gets)
+    # HDR-005 and MTH-005 probes stopped the same way are "not checked" too, never a pass
+    assert all(f["message"].startswith("not checked") for f in eng)
+    put = [f for f in eng if "MTH-005 on" in f["message"]]
+    assert len(put) == 1 and "PUT /orders/{order_id}" in put[0]["message"]
+    locking = [f for f in eng if "HDR-005 on" in f["message"]]
+    assert len(locking) == (0 if status == 400 else 1)
+    if status == 400:   # the stale If-Match got 400 IF_MATCH_REQUIRED instead of 412
+        assert any("stale If-Match" in f["message"] for f in found if f["rule"] == "HDR-005")
+    assert "HDR-006" in rules(found), "the stub sends no Cache-Control"
+
+
+def test_hdr005_probes_send_no_and_a_stale_if_match_and_delete_runs_last(doc):
+    seen = []
+
+    class Recording(cn.FakeService):
+        def handle(self, h, method):
+            seen.append((method, h.path, h.headers.get("If-Match")))
+            return super().handle(h, method)
+
+    with Recording(doc) as url:
+        found, notes = rc.check_spec(doc, "api", rc.Client(url, None, None, 10), {"order_id": "ord_1"})
+    assert found == []
+    order = [(m, im) for m, p, im in seen if p == "/v1/orders/ord_1" and m in ("patch", "put", "delete")]
+    for m in ("patch", "put", "delete"):
+        assert (m, None) in order and (m, rc.STALE_IF_MATCH) in order, m
+    assert order[-2:] == [("delete", None), ("delete", rc.STALE_IF_MATCH)], "DELETE probes run last"
+    assert "checked for HDR-006" in notes[0]
+
+
+def test_hdr006_skips_shared_data_and_public_operations(doc):
+    shared = {**doc, "paths": {"/jobs/{job_id}": {"get": {**doc["paths"]["/jobs/{job_id}"]["get"], "x-shared-data": True}}}}
+    found, _ = run_against(shared, ["cache"])
+    assert "HDR-006" not in rules(found)
+    public = {**doc, "paths": {"/jobs/{job_id}": {"get": {**doc["paths"]["/jobs/{job_id}"]["get"], "security": []}}}}
+    found, _ = run_against(public, ["cache"])
+    assert "HDR-006" not in rules(found)
+    assert rc.needs_session(doc, doc["paths"]["/orders"]["get"])
+    assert not rc.needs_session(doc, {"security": [{}]})
+
+
+def test_mth005_probes_leave_out_each_required_field(doc):
+    found, _ = run_against(doc, ["put-partial"])
+    msgs = [f["message"] for f in found if f["rule"] == "MTH-005"]
+    assert len(msgs) == 1 and "left out" in msgs[0] and "more request(s) like it" in msgs[0]
 
 
 @pytest.mark.parametrize("text", [

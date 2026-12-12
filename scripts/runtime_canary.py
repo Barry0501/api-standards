@@ -9,6 +9,9 @@ Faults:
     crash       answers 500 to broken JSON and to odd path IDs                                     (STS-003)
     leak        error messages carry a Python traceback                                            (ERR-004)
     trace-id    error.trace_id differs from the X-Request-Id header                                (ERR-005)
+    no-if-match ignores If-Match: writes without it and with a stale one                           (HDR-005)
+    cache       sends no Cache-Control: no-store                                                   (HDR-006)
+    put-partial a PUT body missing a required field is accepted, the field filled in               (MTH-005)
 
 Run on its own (a demo of the runtime stage, or a stand-in service in tests):
     python3 scripts/runtime_canary.py examples/orders.openapi.yaml 8000 [fault ...]
@@ -24,8 +27,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import runtime_check as rc
 
-FAULTS = ("positional", "crash", "leak", "trace-id")
-CANARY_RULES = {"RES-006", "STS-003", "ERR-004", "ERR-005"}
+FAULTS = ("positional", "crash", "leak", "trace-id", "no-if-match", "cache", "put-partial")
+CANARY_RULES = {"RES-006", "STS-003", "ERR-004", "ERR-005", "HDR-005", "HDR-006", "MTH-005"}
+CURRENT_VERSION = '"1"'   # the ETag of every object of the fake service
 LEAK = 'Traceback (most recent call last):\n  File "/app/orders/views.py", line 42, in create\npsycopg2.errors.DataError'
 
 
@@ -122,10 +126,15 @@ class FakeService:
 
     # ---------- answers ----------
 
-    def send(self, h, status, payload, rid):
-        body = json.dumps(payload).encode() if payload is not None else b""
+    def headers(self, h, status, rid):
         h.send_response(status)
         h.send_header("X-Request-Id", rid)
+        if "cache" not in self.faults:
+            h.send_header("Cache-Control", "no-store")
+
+    def send(self, h, status, payload, rid):
+        body = json.dumps(payload).encode() if payload is not None else b""
+        self.headers(h, status, rid)
         h.send_header("Content-Type", "application/json; charset=utf-8")
         h.send_header("Content-Length", str(len(body)))
         h.end_headers()
@@ -160,9 +169,14 @@ class FakeService:
             params = (item.get("parameters") or []) + (op.get("parameters") or [])
             if method == "get":
                 return self.get(h, params, urllib.parse.parse_qs(url.query), rid)
+            if rc.declares_if_match(params) and "no-if-match" not in self.faults:
+                sent = h.headers.get("If-Match")
+                if sent is None:
+                    return self.error(h, 400, "IF_MATCH_REQUIRED", "If-Match is required", rid)
+                if sent != CURRENT_VERSION:
+                    return self.error(h, 412, "VERSION_CONFLICT", "The object was changed by someone else", rid)
             if method == "delete":
-                h.send_response(204)
-                h.send_header("X-Request-Id", rid)
+                self.headers(h, 204, rid)
                 h.end_headers()
                 return None
             return self.write(h, method, op, raw, rid)
@@ -205,6 +219,9 @@ class FakeService:
             body = {}
         if "positional" in self.faults:
             body = self.positional(schema, body)
+        if method == "put" and "put-partial" in self.faults and isinstance(body, dict):
+            s = rc.flatten(schema)
+            body = {**{k: rc.sample((s.get("properties") or {}).get(k, {})) for k in s.get("required") or []}, **body}
         p = problem(schema, body)
         if p:
             status, why = p

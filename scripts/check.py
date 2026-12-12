@@ -19,7 +19,7 @@ Stages, each writing findings/<stage>.jsonl:
     base.coverage   the routes the code serves (service.routes_command) vs the operations of the specs, both ways
                     (GEN-001). Runs when routes_command is set; without it nothing compares the code with the spec
     base.runtime    a running, disposable instance of the service, probed with requests generated from the spec
-                    (RES-006, STS-003, ERR-004, ERR-005); plus its canary. Runs when runtime.base_url is set or
+                    (RES-006, STS-003, ERR-004, ERR-005, HDR-005, HDR-006, MTH-005); plus its canary. Runs when runtime.base_url is set or
                     --runtime-url is given; list it in required_stages to make it mandatory
     project.spec    the service's own Spectral ruleset (project_rules.spectral_ruleset), per spec; plus the witness:
                     project_rules.sample must pass tier 1 and the project ruleset (ENG-004 when not)

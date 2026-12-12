@@ -127,6 +127,29 @@ paths:
                 required: [data]
                 properties:
                   data: { type: object, required: [id], properties: { id: { type: string } } }
+    put:
+      operationId: replace_order
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note: { type: string }
+                shipping_address_id: { type: string }   # MTH-005 (optional field in a PUT body)
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: object, required: [id], properties: { id: { type: string } } }
     delete:
       operationId: delete_order
       responses:

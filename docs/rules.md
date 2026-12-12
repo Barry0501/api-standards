@@ -1,7 +1,7 @@
 # API Conventions — rule text
 
 > Rule text only (the version of the conventions is in the `VERSION` file); the reasons live in the source document "Conventions v1.0".
-> `Scan:` **CI** = `scripts/check.py` or the framework's tests; for `STS-003`, `RES-006`, `ERR-004`, `ERR-005` that is
+> `Scan:` **CI** = `scripts/check.py` or the framework's tests; for `STS-003`, `RES-006`, `ERR-004`, `ERR-005`, `HDR-006` that is
 > the stage `base.runtime`, which probes a running, disposable instance · **AI** = an agent reviewing the service's spec and code.
 > Groups and exemptions are set in `rules/registry.yaml`, not here.
 
@@ -128,10 +128,15 @@ is cleared. A state change uses an action (URL-007).
 
 <a id="mth-005"></a>
 ### MTH-005 `PUT` only for full replacement
-Scan: AI
+Scan: CI + AI
 
-`PUT` SHOULD be used only to replace the complete resource. A field missing from a `PUT` body returns `422`; it is
-never set to `null`.
+`PUT` MUST be used only to replace the complete resource. Its request body MUST list every property it declares in
+`required` (an empty value is sent as `null`, so the field is typed nullable). A body missing a required field MUST
+get `422` `VALIDATION_FAILED`; the field is never set to `null` and never keeps its old value.
+
+CI: the spec stage checks that every property of a `PUT` body is required; `base.runtime` sends each `PUT` its
+documented body with one required field left out and expects `422`. Review: that the `PUT` really replaces the whole
+resource, and is not a partial update (MTH-004).
 
 <a id="mth-006"></a>
 ### MTH-006 `DELETE` returns `204`
@@ -450,7 +455,7 @@ through the shared middleware. Keys are kept 24 hours, scoped by tenant and user
 ### HDR-005 `ETag` and `If-Match` (optimistic locking)
 Scan: CI + AI
 
-A resource with a `version` field SHOULD return `ETag: "<version>"` on `GET` and after every write except `DELETE`, and require
+A resource with a `version` field MUST return `ETag: "<version>"` on `GET` and after every write except `DELETE`, and require
 `If-Match` on `PATCH`, `PUT`, `DELETE`. `version` is an integer from 1, incremented on every write.
 
 | Situation | Server returns |
@@ -459,12 +464,23 @@ A resource with a `version` field SHOULD return `ETag: "<version>"` on `GET` and
 | `If-Match` does not match | `412`, `VERSION_CONFLICT` |
 | `If-Match` missing | `400`, `IF_MATCH_REQUIRED` |
 
+In the spec, on the path of a resource whose `GET` returns `version`: the `200` of `GET`, `PATCH` and `PUT` declares
+`ETag`; `PATCH`, `PUT` and `DELETE` declare the `If-Match` header with `required: true` and a `412` response.
+
+CI: the spec stage checks those declarations; `base.runtime` sends every operation that declares `If-Match` once
+without it (expects `400` `IF_MATCH_REQUIRED`) and once with the stale `If-Match: "0"` (expects `412`
+`VERSION_CONFLICT`). Review: that `version` grows by one on every write and the `ETag` carries it.
+
 <a id="hdr-006"></a>
 ### HDR-006 Do not cache user data
-Scan: AI
+Scan: CI + AI
 
-Responses of authenticated endpoints SHOULD have `Cache-Control: no-store`, unless the spec declares the data shared
-and non-sensitive.
+Every response of an operation that requires a session (its `security`, or the spec's, is not empty), error responses
+included, MUST have `Cache-Control: no-store`. The one exception is an operation the spec marks `x-shared-data: true`:
+data that is the same for every user and not sensitive.
+
+CI: `base.runtime` checks every response of its run. Review: that `x-shared-data` marks only shared, non-sensitive
+data.
 
 <a id="hdr-007"></a>
 ### HDR-007 `Location` and `Retry-After`
@@ -476,9 +492,12 @@ A `201` SHOULD have `Location`; a `429` or `503` SHOULD have `Retry-After` in se
 ### HDR-008 Custom headers
 Scan: CI + AI
 
-Headers outside the table above SHOULD NOT be used. Header names are `Kebab-Case`.
+Headers outside the table above MUST NOT be used. Header names are `Kebab-Case`.
 These standard HTTP headers are also allowed: `Content-Length`, `Content-Range`,
 `Content-Disposition`, `Content-Security-Policy`, `Accept-Language`, `Accept-Ranges`, `Range`, `Referrer-Policy`, `WWW-Authenticate`, `Allow`.
+
+CI: the spec stage checks every header the spec declares, on requests and responses. Review: headers the code reads or
+sends that the spec does not declare.
 
 ---
 

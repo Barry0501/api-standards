@@ -9,13 +9,19 @@ Rules checked (Group 1), with requests generated from the spec, nothing written 
              unknown enum values, overlong strings, bad query parameters, garbage path IDs
     ERR-005  on every 4xx/5xx response of the run, error.trace_id equals the X-Request-Id header
     ERR-004  on every 4xx/5xx response of the run, the body holds no stack trace, SQL, file path or raw library error
+    HDR-005  every operation that declares If-Match answers 400 IF_MATCH_REQUIRED without it and 412 VERSION_CONFLICT
+             to the stale If-Match: "0" (versions start at 1)
+    HDR-006  every response of an operation that requires a session has Cache-Control: no-store, unless the spec
+             marks the operation x-shared-data: true; each GET also gets one plain request, so a success is seen
+    MTH-005  a PUT body with one required field left out gets 422
 
 What it does not cover: the STS-003 case of a body ID that names another tenant's or a deleted object (needs test
 data the spec does not describe), and leaks on code paths the generated requests do not reach.
 
 A probe whose answer cannot say anything about the body (401, 403, 404, 412 ...) is "not reached". When every
-RES-006 probe of an operation is not reached, the stage reports ENG-001 for that operation: the check could not run
-there, which is never a pass. Give the run a session and runtime.path_params (IDs that exist) in
+RES-006, HDR-005 or MTH-005 probe of an operation is not reached, the stage reports ENG-001 for that operation: the
+check could not run there, which is never a pass. HDR-005 probes of DELETE operations run last: a service that
+ignores If-Match deletes the test object, which would stop every later probe on it. Give the run a session and runtime.path_params (IDs that exist) in
 api-standards.config.yaml. The session is a cookie (runtime.cookie_env), or a bearer token for a service that uses one
 (runtime.auth: bearer, runtime.bearer_env); runtime.login_command gets either from the started instance. Using a bearer
 token here does not make bearer auth compliant: HDR-003 still fails on the spec.
@@ -39,11 +45,15 @@ METHODS = ("get", "post", "put", "patch", "delete")
 WRITE_METHODS = ("post", "put", "patch")
 MAX_SHAPE_PROBES = 15      # per operation
 MAX_INPUT_PROBES = 20      # per operation
+MAX_PUT_PROBES = 5         # MTH-005: required fields left out, per operation
+STALE_IF_MATCH = '"0"'     # HDR-005: versions start at 1, so "0" is never current
 SNIPPET = 160
 
 # 4xx answers that stop before the body is read: they say nothing about RES-006.
 NOT_REACHED = {401, 403, 404, 405, 409, 412, 428, 429}
 AUTH_STOPPED = {401, 403}   # a GET probe stopped here never reached the parameter parsing STS-003 is about
+# HDR-005: answers that stop before the If-Match check, so they say nothing about it.
+IF_MATCH_NOT_REACHED = {401, 403, 404, 405, 409, 429}
 
 # Technical details that must never reach a client (ERR-004). Kept narrow, so a business message does not match:
 # "Please select a value from the list" is not SQL, "SELECT o.id FROM orders" is.
@@ -359,7 +369,10 @@ class Run:
         self.counts: dict = {}         # same key -> number of requests
         self.unreached: list[tuple[str, set]] = []       # (operation, statuses) whose probes never reached the body
         self.unreached_get: list[tuple[str, set]] = []   # GET operations whose probes all stopped at authentication
+        self.unreached_by: dict[str, list[tuple[str, set]]] = {"HDR-005": [], "MTH-005": []}
+        self.private: set[str] = set()   # targets whose responses must not be cached (HDR-006)
         self.errors_seen = 0
+        self.cache_checked = 0
 
     def add(self, rule: str, tool_id: str, target: str, location: str, message: str):
         key = (rule, tool_id, target)
@@ -391,9 +404,25 @@ class Run:
             self.add("ERR-004", "err-004", target, location,
                      f"{what}: the {r.status} response shows technical details ({m.group(0)[:80]!r}): {r.snippet()}")
 
-    def call(self, method, path, target, what, **kw) -> Response:
+    def no_store(self, r: Response, target: str, location: str, what: str):
+        """HDR-006 on every response of an operation that requires a session."""
+        if r.status == 0 or target not in self.private:
+            return
+        self.cache_checked += 1
+        value = r.headers.get("cache-control")
+        directives = {d.strip().split("=")[0].lower() for d in (value or "").split(",")}
+        if "no-store" not in directives:
+            self.add("HDR-006", "hdr-006", target, location,
+                     f"{what}: {r.status} with Cache-Control {value!r}; a response of an operation that requires a "
+                     "session must have Cache-Control: no-store (or the spec marks it x-shared-data: true)")
+
+    def call(self, method, path, target, what, sts: bool = True, **kw) -> Response:
         r = self.client.send(method, path, **kw)
         location = f"{method.upper()} {self.client.url(path)}"
+        self.no_store(r, target, location, what)
+        if not sts:
+            self.observe(r, target, location, what)
+            return r
         if r.status == 0:
             self.add("STS-003", "sts-003-no-answer", target, location,
                      f"{what}: no HTTP answer ({r.error}); bad input must get a 4xx")
@@ -432,6 +461,77 @@ def fill_path(path: str, params: list[dict], path_params: dict, override: dict |
     return re.sub(r"\{([^}]+)\}", lambda m: urllib.parse.quote(value(m.group(1)), safe=""), path)
 
 
+def needs_session(doc: dict, op: dict) -> bool:
+    """HDR-006: the operation requires a session (its security, or the spec's, names a scheme) and the spec does not
+    mark its data shared."""
+    if op.get("x-shared-data") is True:
+        return False
+    sec = op.get("security", doc.get("security"))
+    return isinstance(sec, list) and any(isinstance(r, dict) and r for r in sec)
+
+
+def declares_if_match(params: list[dict]) -> bool:
+    return any(p.get("in") == "header" and str(p.get("name", "")).lower() == "if-match" for p in params)
+
+
+def without_if_match(headers: dict) -> dict:
+    return {k: v for k, v in headers.items() if k.lower() != "if-match"}
+
+
+def if_match_probes(run: "Run", method: str, url_path: str, target: str, op_name: str, op: dict, params: list[dict]):
+    """HDR-005: once without If-Match, once with a stale one."""
+    schema = json_schema(op)
+    body = json.dumps(sample(schema)).encode() if schema is not None and method != "delete" else None
+    base = without_if_match(operation_headers(params))
+    cases = [("without If-Match", base, 400, "IF_MATCH_REQUIRED"),
+             (f"with the stale If-Match: {STALE_IF_MATCH}", {**base, "If-Match": STALE_IF_MATCH}, 412, "VERSION_CONFLICT")]
+    reached, statuses = 0, []
+    for what, headers, want_status, want_code in cases:
+        r = run.call(method, url_path, target, f"HDR-005 probe, {what}", body=body, headers=headers)
+        statuses.append(r.status)
+        code = (r.error_body() or {}).get("code")
+        if r.status == 0 or r.status >= 500:
+            reached += 1   # reported as STS-003
+        elif r.status in IF_MATCH_NOT_REACHED:
+            continue
+        else:
+            reached += 1
+            if (r.status, code) != (want_status, want_code):
+                got = f"{r.status} {code or ''}".strip()
+                run.add("HDR-005", "hdr-005", target, f"{method.upper()} {run.client.url(url_path)}",
+                        f"{op_name} {what}: got {got}, expected {want_status} {want_code}: {r.snippet()}")
+    if statuses and not reached:
+        run.unreached_by["HDR-005"].append((op_name, set(statuses)))
+
+
+def put_probes(run: "Run", url_path: str, target: str, op_name: str, schema, body, params: list[dict]):
+    """MTH-005: the documented PUT body with one required field left out must get 422."""
+    s = flatten(schema)
+    if not isinstance(body, dict) or "object" not in types_of(s):
+        return
+    fields = [k for k in s.get("required") or [] if k in body][:MAX_PUT_PROBES]
+    reached, statuses = 0, []
+    for k in fields:
+        partial = {n: v for n, v in body.items() if n != k}
+        r = run.call("put", url_path, target, f"MTH-005 probe, body.{k} left out", body=json.dumps(partial).encode(),
+                     headers=operation_headers(params))
+        statuses.append(r.status)
+        err = r.error_body() or {}
+        if r.status == 0 or r.status >= 500:
+            reached += 1   # reported as STS-003
+        elif r.status in NOT_REACHED or (r.status == 400 and err.get("code") == "IF_MATCH_REQUIRED"):
+            continue
+        else:
+            reached += 1
+            if r.status != 422:
+                got = f"{r.status} {err.get('code') or ''}".strip()
+                run.add("MTH-005", "mth-005", target, f"PUT {run.client.url(url_path)}",
+                        f"{op_name} with the required field body.{k} left out: got {got}, expected 422 "
+                        f"VALIDATION_FAILED; PUT replaces the whole resource: {r.snippet()}")
+    if statuses and not reached:
+        run.unreached_by["MTH-005"].append((op_name, set(statuses)))
+
+
 def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> tuple[list[dict], list[str]]:
     """All probes for one resolved spec. (findings, notes)."""
     run = Run(spec_name, client)
@@ -441,6 +541,7 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
     base = client.prefix + prefix
     notes = []
     shape_ok = shape_total = 0
+    deferred = []   # HDR-005 probes of DELETE operations, run last
     for path, item in (doc.get("paths") or {}).items():
         if not isinstance(item, dict):
             continue
@@ -452,12 +553,22 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
             target = engine.spec_target(spec_name, ["paths", path, method])
             url_path = base + fill_path(path, params, path_params)
             op_name = f"{method.upper()} {path}"
+            if needs_session(doc, op):
+                run.private.add(target)
+            if method in ("patch", "put", "delete") and declares_if_match(params):
+                probe = (run, method, url_path, target, op_name, op, params)
+                if method == "delete":
+                    deferred.append(probe)
+                else:
+                    if_match_probes(*probe)
 
             if method in WRITE_METHODS:
                 schema = json_schema(op)
                 if schema is None:
                     continue
                 body = sample(schema)
+                if method == "put":
+                    put_probes(run, url_path, target, op_name, schema, body, params)
                 reached, statuses = 0, []
                 for what, bad in shape_probes(schema, body):
                     r = run.call(method, url_path, target, f"RES-006 probe, {what}", body=json.dumps(bad).encode(),
@@ -484,7 +595,8 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
                     run.call(method, url_path, target, f"STS-003 probe, {what}", body=raw, content_type=ctype,
                              headers=operation_headers(params))
             elif method == "get":
-                statuses = []
+                statuses = [run.call("get", url_path, target, "a plain GET", sts=False,
+                                     headers=operation_headers(params)).status]
                 for what, query in query_probes(params):
                     statuses.append(run.call("get", f"{url_path}?{urllib.parse.urlencode(query)}", target,
                                              f"STS-003 probe, {what}", headers=operation_headers(params)).status)
@@ -498,7 +610,16 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
                 if statuses and all(s in AUTH_STOPPED for s in statuses):
                     run.unreached_get.append((op_name, set(statuses)))
 
+    for probe in deferred:
+        if_match_probes(*probe)
+
     out = run.findings()
+    for rule, stops in run.unreached_by.items():
+        if stops:
+            out.append(engine.engine_failure(
+                TOOL, f"not checked (the check did not reach the handler, the tool did not fail): {rule} on "
+                      f"{len(stops)} operation(s), every probe was answered before the rule could show: "
+                      f"{stop_list(stops)}. Why, and what lets the probes through: {stop_hint(stops)}", spec_name))
     if run.unreached:
         out.append(engine.engine_failure(
             TOOL, f"not checked (the check did not reach the handler, the tool did not fail): RES-006 on "
@@ -513,10 +634,11 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
                   f"{stop_hint(run.unreached_get)}", spec_name))
     if client.sent == 0:
         out.append(engine.engine_failure(TOOL, "the spec gave nothing to probe: no write operation with a JSON body and "
-                                               "no GET operation, so RES-006, STS-003, ERR-004 and ERR-005 checked nothing",
+                                               "no GET operation, so the runtime rules checked nothing",
                                          spec_name))
     notes.append(f"base.runtime ({spec_name}): {client.sent} request(s), {shape_total} RES-006 probe(s) "
-                 f"({shape_ok} answered 400), {run.errors_seen} error response(s) checked for ERR-004 and ERR-005. "
+                 f"({shape_ok} answered 400), {run.errors_seen} error response(s) checked for ERR-004 and ERR-005, "
+                 f"{run.cache_checked} response(s) checked for HDR-006. "
                  "Not covered: STS-003 for body IDs of another tenant or deleted objects")
     return out, notes
 
