@@ -4,6 +4,8 @@
 #     conventions → tier 1, docs/rules.md
 #     framework   → tier 2, the framework document's criteria (API-xx codes)
 #     engine      → failures of the checking kit itself; never waived
+#   A service's own rules (project_rules in its config, docs/purpose.md section 11) are not listed here: they join
+#   at run time from the service's project registry with policy "project", additive only (scripts/engine.py).
 #   Group 2 of conventions and framework share one waiver book, standards/waivers.yaml (at most 14 days each).
 # - Every conventions code must have a heading in docs/rules.md, and every heading a code here (scripts/test_engine.py).
 # - docs/rules.md carries no groups: this file is the only place a group is set.
@@ -95,9 +97,10 @@ rules:
   API-26: { group: 3, policy: framework, title: "SDKs for web and mobile are generated" }
   API-32: { group: 3, policy: framework, title: "OTel spans carry ontology.action_id" }
   # Engine codes: the checking kit itself. Group 1, never exempted.
-  ENG-001: { group: 1, policy: engine, title: "A check tool failed, or its output was missing, unreadable or unknown" }
+  ENG-001: { group: 1, policy: engine, title: "A check could not run or did not reach what it checks (a tool failed, its output was unusable, or its requests were stopped before the handler); the message says which" }
   # ENG-002 is reserved (not used yet).
   ENG-003: { group: 1, policy: engine, title: "A managed copy (AGENTS.md, PR template, CODEOWNERS) drifted from api-standards" }
+  ENG-004: { group: 1, policy: engine, title: "The project's rules and tier 1 do not hold together: the project's witness sample does not pass both" }
 
 # Tool-specific result ids → rule codes. A result whose id is not listed here becomes ENG-001 (fail-closed):
 # add the id here, with the rule it belongs to, in the same pull request that makes the tool emit it.

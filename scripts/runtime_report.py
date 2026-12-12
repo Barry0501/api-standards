@@ -48,7 +48,7 @@ T = {
                       "It only looks from outside and does not read the code. This report joins two sources: "
                       "<b>runtime</b> (the probe calling the real API) and <b>spec</b> (the check that reads the OpenAPI file)."),
         "overview": "Overview", "modules": "Modules", "module": "Module", "apis": "APIs",
-        "k_apis": "APIs in the spec", "k_modules": "modules", "k_ok": "APIs passed", "k_review": "to review", "k_bad": "failed at runtime",
+        "k_apis": "APIs in the spec", "k_modules": "modules", "k_ok": "APIs passed", "k_review": "to review", "k_bad": "failed",
         "k_untested": "not tested", "k_checks": "runtime checks", "k_pass": "passed", "k_fail": "failed", "k_suspect": "suspected",
         "k_skip": "could not test", "k_spec": "spec findings", "k_api": "API",
         "assess_h": "Summary",
@@ -61,11 +61,11 @@ T = {
         "a_rules_spec": "Rules with findings in the spec: {rules}.",
         "a_untested": "{n} APIs were never called: {list}.",
         "a_notrun": "Not checked by a probe (needs the code or the database): transactions, audit trail, tenant isolation, timeouts, DTOs.",
-        "by_module_h": "By module", "by_module_hint": "Click a row to see each API of the module.",
+        "by_module_h": "By module", "by_module_hint": "Open a module to see each of its APIs.",
         "th_module": "Module", "th_api": "APIs", "th_result": "Result by API", "th_rt": "Runtime checks", "th_spec": "Spec findings", "th_verdict": "Verdict",
         "n_failed": "{n} failed", "bar_line": "{ok} passed · {warn} to review · {bad} failed · {un} not tested",
         "heat_h": "Rule map by module",
-        "heat_hint": "One cell is one rule in one module. Green: passed. Yellow: a spec finding or a suspected case. Red: failed at runtime. Grey: the probe had no case. Hover a cell for the numbers.",
+        "heat_hint": "One cell is one rule in one module. Green: passed. Yellow: a suspected case. Red: failed (at runtime, in the spec or in the review). Grey: nothing checked it. Hover a cell for the numbers.",
         "t_passed": "{n} passed", "t_failed": "{n} failed", "t_spec": "{n} spec findings", "t_suspect": "suspected", "t_none": "no case",
         "fix_h": "What to fix ({n})", "fix_none": "Nothing to fix.",
         "p_runtime": "Runtime", "p_spec": "Spec", "p_where": "In", "p_module": "Module", "p_fix": "How to fix", "p_more": " and {n} more APIs",
@@ -76,8 +76,8 @@ T = {
         "by_rule_hint": "Runtime is the number of probe checks. Spec is the number of findings of the spec check. An asterisk on RES-006 marks cases that could not be tested because permission (403) is checked before the body is read.",
         "th_code": "Code", "th_rule": "Rule", "th_note": "Note",
         "r_pass": "{n} passed", "r_fail": "{n} failed", "r_suspect": "{n} suspected", "r_nocheck": "not checked", "r_points": "{n} findings",
-        "st_ok": "Passed", "st_review": "To review", "st_bad": "Failed at runtime", "st_untested": "Not tested", "st_partial": "Partly passed", "st_fail_short": "Failed",
-        "f_all": "All", "f_bad": "Failed at runtime", "f_review": "To review", "f_ok": "Passed", "f_untested": "Not tested",
+        "st_ok": "Passed", "st_review": "To review", "st_bad": "Failed", "st_untested": "Not tested", "st_partial": "Partly passed", "st_fail_short": "Failed",
+        "f_all": "All", "f_bad": "Failed", "f_review": "To review", "f_ok": "Passed", "f_untested": "Not tested",
         "mod_fix_h": "To fix in this module ({n})",
         "mod_apis_h": "APIs ({n})",
         "h_runtime": "Runtime checks (the running API)", "h_spec": "Spec checks (OpenAPI)", "calls": "Calls ({n})",
@@ -91,6 +91,13 @@ T = {
         "th_checks": "Rule", "th_what": "What", "th_res": "Result",
         "res_pass": "{n} passed", "res_fail": "{n} failed", "res_suspect": "{n} suspected", "res_skip": "{n} could not be tested",
         "outside_spec": "(route outside the spec)",
+        "h_review": "Independent review (reads the code)", "rv_cells": "Chapters graded FAIL: {list}.",
+        "rv_none": "The review did not list this API.", "rv_ok": "The review found nothing wrong here.",
+        "th_rv": "Review", "k_rv": "review findings", "t_review": "{n} review findings",
+        "as_noprobe": "No probe result in this run: the API was not called.",
+        "st_nospec": "No spec", "f_nospec": "No spec", "k_nospec": "routes without a spec",
+        "as_nospec": "The code serves this route, but no spec describes it, so nothing here checked it: write it in the spec first (GEN-001).",
+        "nospec_line": "{n} routes without a spec",
         "footer": "Generated {date} by scripts/runtime_report.py. The probe ran against a running instance; the spec check ran on {spec}.",
         "np": {
             "spec": "Only visible in the spec.", "code": "Needs the code.", "db": "Needs the database.",
@@ -111,7 +118,7 @@ T = {
                       "quy tắc trong <code>rules.md</code>. Nó chỉ nhìn từ bên ngoài, không đọc code. Báo cáo ghép hai nguồn: "
                       "<b>runtime</b> (probe gọi API thật) và <b>spec</b> (bộ kiểm đọc file OpenAPI)."),
         "overview": "Tổng quan", "modules": "Module", "module": "Module", "apis": "API",
-        "k_apis": "API trong spec", "k_modules": "module", "k_ok": "API đạt", "k_review": "cần xem", "k_bad": "sai ở runtime",
+        "k_apis": "API trong spec", "k_modules": "module", "k_ok": "API đạt", "k_review": "cần xem", "k_bad": "sai",
         "k_untested": "chưa kiểm", "k_checks": "kiểm tra runtime", "k_pass": "đạt", "k_fail": "sai", "k_suspect": "nghi ngờ",
         "k_skip": "chưa kiểm được", "k_spec": "điểm sai ở spec", "k_api": "API",
         "assess_h": "Đánh giá chung",
@@ -124,11 +131,11 @@ T = {
         "a_rules_spec": "Quy tắc có điểm sai ở spec: {rules}.",
         "a_untested": "{n} API chưa được gọi lần nào: {list}.",
         "a_notrun": "Probe không kiểm được (cần đọc code hoặc database): transaction, audit, tenant, timeout, DTO.",
-        "by_module_h": "Theo module", "by_module_hint": "Bấm vào một dòng để xem chi tiết từng API của module.",
+        "by_module_h": "Theo module", "by_module_hint": "Mở một module để xem từng API của nó.",
         "th_module": "Module", "th_api": "API", "th_result": "Kết quả theo API", "th_rt": "Kiểm tra runtime", "th_spec": "Điểm sai ở spec", "th_verdict": "Kết luận",
         "n_failed": "{n} sai", "bar_line": "{ok} đạt · {warn} cần xem · {bad} sai · {un} chưa kiểm",
         "heat_h": "Bản đồ quy tắc theo module",
-        "heat_hint": "Mỗi ô là một quy tắc ở một module. Xanh: đạt. Vàng: spec có điểm sai hoặc có ca nghi ngờ. Đỏ: sai ở runtime. Xám: probe không có ca nào. Rê chuột vào ô để xem số liệu.",
+        "heat_hint": "Mỗi ô là một quy tắc ở một module. Xanh: đạt. Vàng: có ca nghi ngờ. Đỏ: sai (ở runtime, trong spec hoặc trong review). Xám: chưa có gì kiểm. Rê chuột vào ô để xem số liệu.",
         "t_passed": "{n} đạt", "t_failed": "{n} sai", "t_spec": "{n} điểm ở spec", "t_suspect": "nghi ngờ", "t_none": "không có ca",
         "fix_h": "Những điều cần sửa ({n})", "fix_none": "Không có gì cần sửa.",
         "p_runtime": "Runtime", "p_spec": "Spec", "p_where": "Ở", "p_module": "Module", "p_fix": "Cách sửa", "p_more": " và {n} API khác",
@@ -139,8 +146,8 @@ T = {
         "by_rule_hint": "Runtime là số kiểm tra của probe. Spec là số điểm bộ kiểm spec báo. Dấu * ở RES-006 là ca chưa kiểm được vì quyền (403) được kiểm trước khi đọc body.",
         "th_code": "Mã", "th_rule": "Quy tắc", "th_note": "Ghi chú",
         "r_pass": "{n} đạt", "r_fail": "{n} sai", "r_suspect": "{n} nghi ngờ", "r_nocheck": "không kiểm", "r_points": "{n} điểm",
-        "st_ok": "Đạt", "st_review": "Cần xem", "st_bad": "Sai ở runtime", "st_untested": "Chưa kiểm", "st_partial": "Đạt một phần", "st_fail_short": "Sai",
-        "f_all": "Tất cả", "f_bad": "Sai ở runtime", "f_review": "Cần xem", "f_ok": "Đạt", "f_untested": "Chưa kiểm",
+        "st_ok": "Đạt", "st_review": "Cần xem", "st_bad": "Sai", "st_untested": "Chưa kiểm", "st_partial": "Đạt một phần", "st_fail_short": "Sai",
+        "f_all": "Tất cả", "f_bad": "Sai", "f_review": "Cần xem", "f_ok": "Đạt", "f_untested": "Chưa kiểm",
         "mod_fix_h": "Cần sửa trong module này ({n})",
         "mod_apis_h": "Các API ({n})",
         "h_runtime": "Kiểm tra runtime (API đang chạy)", "h_spec": "Kiểm spec (OpenAPI)", "calls": "Các lần gọi ({n})",
@@ -154,6 +161,13 @@ T = {
         "th_checks": "Quy tắc", "th_what": "Nội dung", "th_res": "Kết quả",
         "res_pass": "{n} đạt", "res_fail": "{n} sai", "res_suspect": "{n} nghi ngờ", "res_skip": "{n} chưa kiểm được",
         "outside_spec": "(route ngoài spec)",
+        "h_review": "Review độc lập (đọc code)", "rv_cells": "Các chương bị chấm FAIL: {list}.",
+        "rv_none": "Review không liệt kê API này.", "rv_ok": "Review không thấy lỗi nào ở đây.",
+        "th_rv": "Review", "k_rv": "lỗi từ review", "t_review": "{n} lỗi từ review",
+        "as_noprobe": "Lần chạy này không có kết quả probe: API chưa được gọi.",
+        "st_nospec": "Chưa có spec", "f_nospec": "Chưa có spec", "k_nospec": "route chưa có spec",
+        "as_nospec": "Code có phục vụ route này nhưng chưa spec nào mô tả nó, nên chưa có gì kiểm nó: viết nó vào spec trước (GEN-001).",
+        "nospec_line": "{n} route chưa có spec",
         "footer": "Sinh ngày {date} bằng scripts/runtime_report.py. Probe chạy vào một instance đang chạy; kiểm spec chạy trên {spec}.",
         "np": {
             "spec": "Chỉ nhìn thấy trong spec.", "code": "Cần đọc code.", "db": "Cần đọc database.",
@@ -232,20 +246,27 @@ td.h{width:22px;height:22px;border-radius:4px;padding:0;border:0}td.h.ok{backgro
 details.all>summary,details.ex>summary{cursor:pointer;padding:4px 0}details.ex{border-top:1px solid var(--line);padding:2px 0}.exbody{display:grid;grid-template-columns:1fr 1.4fr;gap:14px;padding:6px 0 10px}.hk{color:var(--mut)}
 pre{margin:4px 0;background:#f3f5f8;border-radius:6px;padding:8px 10px;overflow:auto;max-height:260px;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;word-break:break-word}
 .st{display:inline-block;min-width:34px;text-align:center;border-radius:4px;font:700 12px ui-monospace,Menlo,monospace;padding:0 4px}.st.s2{background:var(--okb);color:var(--ok)}.st.s4{background:var(--warnb);color:var(--warn)}.st.s5{background:var(--badb);color:var(--bad)}
-.filters{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.filters button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:3px 12px;cursor:pointer;font:inherit}.filters button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;align-items:center}
 code{font:12px ui-monospace,Menlo,monospace;background:var(--grayb);padding:0 4px;border-radius:4px}
+.pill.nospec{background:#f1e8fb;color:#6b3fa0}.dot.nospec{background:#b48ad8}.seg.nospec{background:#d3bdea}
+.card.nospec{border-left-color:#b48ad8;padding:8px 18px}.card.nospec .assess{color:var(--mut);margin:2px 0}.kpi.nospec b{color:#6b3fa0}
+.page+.page{margin-top:48px;padding-top:24px;border-top:2px solid var(--line)}
+.filters input{position:absolute;opacity:0;pointer-events:none}.filters label{border:1px solid var(--line);background:#fff;border-radius:99px;padding:3px 12px;cursor:pointer}
+.filters input:checked+label{background:var(--ink);color:#fff;border-color:var(--ink)}
+/* One page at a time only where the browser has :has(); elsewhere every page shows, one after the other, and the
+   navigation jumps to it. Never hide a page with a rule an older viewer would drop. */
+@supports selector(:has(a)){
+.page{display:none}.page+.page{margin-top:0;padding-top:0;border-top:0}
+.page:target,.page:has(:target){display:block}
+main:not(:has(.page:target)):not(:has(.page :target)) #p-overview{display:block}
+.page:has(.filters input[value=bad]:checked) section.card:not([data-k=bad]),.page:has(.filters input[value=review]:checked) section.card:not([data-k=review]),
+.page:has(.filters input[value=ok]:checked) section.card:not([data-k=ok]),.page:has(.filters input[value=untested]:checked) section.card:not([data-k=untested]),
+.page:has(.filters input[value=nospec]:checked) section.card:not([data-k=nospec]){display:none}
+}
+a.mod{color:var(--ink);text-decoration:none}a.mod:hover{text-decoration:underline}
+@media print{nav{display:none}.layout{display:block}.page{display:block!important}}
 @media(max-width:900px){.layout{grid-template-columns:1fr}nav{position:static;height:auto;max-height:260px}.exbody{grid-template-columns:1fr}}
 """
-
-JS = """
-function show(id){document.querySelectorAll('.page').forEach(p=>p.style.display=p.id==='p-'+id?'':'none');
- document.querySelectorAll('.ni').forEach(a=>a.classList.toggle('on',a.dataset.go===id));window.scrollTo(0,0);try{history.replaceState(null,'','#'+id)}catch(e){}}
-document.addEventListener('click',e=>{const t=e.target.closest('[data-go]');if(t){e.preventDefault();show(t.dataset.go);return}
- const b=e.target.closest('.filters button');if(b){const pg=b.closest('.page');pg.querySelectorAll('.filters button').forEach(x=>x.classList.toggle('on',x===b));
-  pg.querySelectorAll('section.card').forEach(c=>c.style.display=(b.dataset.f==='all'||c.dataset.k===b.dataset.f)?'':'none')}});
-const h=location.hash.slice(1);if(h&&document.getElementById('p-'+h))show(h);
-"""
-
 
 def E(s):
     return html.escape(str(s), quote=True)
@@ -287,10 +308,21 @@ def load_inputs(args):
 
 
 # ---------------------------------------------------------------------------------------------------- model
+def module_of(path: str) -> str:
+    """The module of an operation without a tag: the first path segment after the version (/v1/orders/{id} -> orders)."""
+    segs = [s for s in path.split("/") if s and s != "api" and not re.fullmatch(r"v\d+", s) and not s.startswith(("{", ":"))]
+    return segs[0] if segs else "other"
+
+
 class Model:
-    def __init__(self, probe, doc, findings, registry, fixes, lang, strip_prefix=""):
+    """Every API of the spec, by module, with what each source says about it: the spec check (always), a probe of the
+    running API and the independent review (when given). Without a probe or a review those parts are left out."""
+
+    def __init__(self, probe, doc, findings, registry, fixes, lang, strip_prefix="", review=None, unspecced=None):
         self.t = T[lang]
         self.lang, self.doc, self.registry, self.fixes = lang, doc, registry, fixes
+        self.has_probe = probe is not None
+        probe = probe if probe is not None else {"log": [], "results": [], "meta": {}}
         self.log, self.results = probe["log"], probe["results"]
         self.meta = probe.get("meta", {})
         self.strip_prefix = strip_prefix
@@ -300,16 +332,30 @@ class Model:
             for m in METHODS:
                 if isinstance(item, dict) and m in item:
                     self.ops.append((f"{m.upper()} {p}", m.upper(), p, item[m]))
+        # Routes the code serves that no spec has (route coverage, GEN-001): shown in their module as "no spec", so the
+        # report shows the whole API and how much of it was checked at all.
+        self.nospec = set()
+        for route in unspecced or []:
+            method, _, path = str(route).partition(" ")
+            path = re.sub(r"/:([A-Za-z0-9_]+)", r"/{\1}", path)
+            key = f"{method.upper()} {path}"
+            if path and key not in self.nospec:
+                self.nospec.add(key)
+                self.ops.append((key, method.upper(), path, {"summary": ""}))
         self.keys = [o[0] for o in self.ops]
         self.op_by_key = {o[0]: o for o in self.ops}
-        self.tag_of = {k: (op.get("tags") or ["other"])[0] for k, m, p, op in self.ops}
+        self.tag_of = {k: (op.get("tags") or [module_of(p)])[0] for k, m, p, op in self.ops}
+        tagged = {k: self.tag_of[k] for k in self.keys if k not in self.nospec}
+        for k in self.nospec:   # a route without a spec joins the module of its path, by tag name when they match
+            self.tag_of[k] = next((tg for kk, tg in tagged.items() if module_of(kk.split(" ", 1)[1]) == self.tag_of[k]), self.tag_of[k])
         self.tag_desc = {t["name"]: t.get("description", "") for t in (doc.get("tags") or []) if isinstance(t, dict)}
         self.modules = collections.OrderedDict()
-        for k in self.keys:
+        for k in [k for k in self.keys if k not in self.nospec] + sorted(self.nospec, key=lambda k: (k.split(" ", 1)[1], k)):
             self.modules.setdefault(self.tag_of[k], []).append(k)
         self._reach()
         self._spec_by_op()
         self._runtime()
+        self._review(review)
         self.status = {k: self._assess(k) for k in self.keys}
 
     # ---- helpers
@@ -330,6 +376,15 @@ class Model:
                 if best is None or score < best[0]:
                     best = (score, p)
         return best[1] if best else None
+
+    def key_of(self, method, path):
+        """The spec operation a review names, also when the review writes the path with its server prefix (/api/v1)."""
+        tries = [path, re.sub(r"^.*?/v\d+(?=/)", "", path)]
+        for t in tries:
+            p = self.match_path(t)
+            if p and f"{method.upper()} {p}" in self.op_by_key:
+                return f"{method.upper()} {p}"
+        return None
 
     def op_of(self, e):
         p = self.match_path(e["path"])
@@ -409,31 +464,64 @@ class Model:
             self.chk_by_op[self.op_of(self.log[r["xid"]])].append(r)
         self.n = collections.Counter(r["kind"] for r in self.results)
 
+    def _review(self, review):
+        """review.json of the independent review: per endpoint, the verdict of each chapter, and the violations."""
+        self.review = review
+        self.rv_by_op, self.rv_unattached = {}, []
+        if not review:
+            return
+        for ep in review.get("endpoints") or []:
+            k = self.key_of(str(ep.get("method", "")), str(ep.get("path", "")))
+            if k:
+                self.rv_by_op.setdefault(k, {"cells": {}, "violations": []})["cells"] = ep.get("cells") or {}
+        for v in review.get("violations") or []:
+            keys = []
+            for e in v.get("endpoints") or []:
+                parts = str(e).split(" ", 1)
+                k = self.key_of(*parts) if len(parts) == 2 else None
+                if k and k not in keys:
+                    keys.append(k)
+            for k in keys:
+                self.rv_by_op.setdefault(k, {"cells": {}, "violations": []})["violations"].append(v)
+            if not keys:
+                self.rv_unattached.append(v)
+
+    def rv_bad(self, key):
+        rv = self.rv_by_op.get(key)
+        return bool(rv and (rv["violations"] or any(str(c).lower() == "fail" for c in rv["cells"].values())))
+
     def _assess(self, key):
+        """Failed when any source says so: a runtime check, a spec finding (the gate) or the review."""
+        if key in self.nospec:
+            return "nospec"
         ch = self.chk_by_op.get(key, [])
-        if not ch:
-            return "untested"
-        if any(c["kind"] == "fail" for c in ch):
+        if any(c["kind"] == "fail" for c in ch) or self.spec_by_op.get(key) or self.rv_bad(key):
             return "bad"
-        if any(c["kind"] == "warn" for c in ch) or self.spec_by_op.get(key):
+        if any(c["kind"] == "warn" for c in ch):
             return "review"
-        return "ok"
+        if ch:
+            return "ok"
+        rv = self.rv_by_op.get(key)
+        return "ok" if rv and rv["cells"] else "untested"
 
     # ---- module level
     def mod_stats(self, keys):
         c = collections.Counter(self.status[k] for k in keys)
         chk = [r for k in keys for r in self.chk_by_op.get(k, [])]
         spec = {(s["rule"], s["msg"], s["loc"]) for k in keys for s in self.spec_by_op.get(k, [])}
-        return {"n": len(keys), "ok": c["ok"], "review": c["review"], "bad": c["bad"], "untested": c["untested"],
-                "checks": len(chk), "cfail": sum(1 for r in chk if r["kind"] == "fail"), "spec": len(spec)}
+        rv = {id(v) for k in keys for v in (self.rv_by_op.get(k) or {}).get("violations", [])}
+        return {"n": len(keys), "ok": c["ok"], "review": c["review"], "bad": c["bad"], "untested": c["untested"], "nospec": c["nospec"],
+                "checks": len(chk), "cfail": sum(1 for r in chk if r["kind"] == "fail"), "spec": len(spec), "rv": len(rv)}
 
     @staticmethod
     def mod_state(st):
+        if st.get("nospec") == st["n"]:
+            return "nospec"
         if st["bad"]:
             return "bad"
         if st["review"]:
             return "review"
-        if st["untested"] == st["n"]:
+        if st["untested"] == st["n"] - st.get("nospec", 0):
             return "untested"
         return "partial" if st["untested"] else "ok"
 
@@ -487,9 +575,11 @@ def pretty(rule, detail, lang):
 
 
 # ---------------------------------------------------------------------------------------------------- html
-def build(model, title, spec_name):
+def sections(model, merged=False):
+    """The parts of the page that come from the module model, shared by this script and the check report (report.py):
+    the module items of the navigation, the overview sections and one page per module. With merged=True the overview
+    leaves out what the check report already shows (its own fix list and rule table)."""
     t = model.t
-    now = datetime.date.today().isoformat()
     N = model.n
     total = len(model.results)
     problems = model.problems()
@@ -499,14 +589,14 @@ def build(model, title, spec_name):
         return f"<div class='kpi {cls}'><b>{v}</b><span>{E(label)}</span></div>"
 
     def pill(k):
-        text = {"ok": t["st_ok"], "review": t["st_review"], "bad": t["st_bad"], "untested": t["st_untested"], "partial": t["st_partial"]}[k]
+        text = {"ok": t["st_ok"], "review": t["st_review"], "bad": t["st_bad"], "untested": t["st_untested"], "partial": t["st_partial"], "nospec": t["st_nospec"]}[k]
         return f"<span class='pill {k}'>{E(text)}</span>"
 
     def bar(st):
         n = st["n"] or 1
         seg = lambda key, cls, label: f"<i class='seg {cls}' style='width:{100 * st[key] / n:.1f}%' title='{st[key]} {E(label)}'></i>" if st[key] else ""
         return ("<span class='bar'>" + seg("ok", "ok", t["st_ok"]) + seg("review", "review", t["st_review"]) + seg("bad", "bad", t["st_fail_short"])
-                + seg("untested", "gray", t["st_untested"]) + "</span>")
+                + seg("untested", "gray", t["st_untested"]) + seg("nospec", "nospec", t["st_nospec"]) + "</span>")
 
     mstats = {m: model.mod_stats(keys) for m, keys in model.modules.items()}
     cnt = collections.Counter(model.status.values())
@@ -541,30 +631,37 @@ def build(model, title, spec_name):
         if c["skip"]: parts.append(t["res_skip"].format(n=c["skip"]))
         rt_cell = ", ".join(parts) if parts else f"<span class='muted'>{t['r_nocheck']}</span>"
         sp_cell = f"<b class='o'>{t['r_points'].format(n=sp)}</b>" if sp else "<span class='muted'>—</span>"
-        v = "bad" if c["fail"] else "review" if (sp or c["warn"]) else "ok" if (c["pass"]) else "untested"
+        v = "bad" if (c["fail"] or sp) else "review" if c["warn"] else "ok" if (c["pass"]) else "untested"
         note = t["np"].get(np_keys.get(rule.rstrip("*"), ""), "") if not (c["pass"] or c["fail"]) else (t["np"].get(np_keys.get(rule, ""), "") if rule in ("HDR-004", "HDR-007", "ERR-006") else "")
         if rule.endswith("*"):
             note = t["skip_note"]
         rule_rows += (f"<tr><td class='code'>{E(rule)}</td><td>{E(model.rule_title(rule))}</td><td>{rt_cell}</td><td>{sp_cell}</td>"
                       f"<td>{pill(v)}</td><td class='muted'>{E(note)}</td></tr>")
 
-    heat_rules = [r for r in conv if rt_by_rule.get(r) and (rt_by_rule[r]["pass"] + rt_by_rule[r]["fail"] + rt_by_rule[r]["warn"]) or spec_by_rule.get(r)]
+    rv_rules = {v.get("rule") for k in model.keys for v in (model.rv_by_op.get(k) or {}).get("violations", [])}
+    heat_rules = [r for r in conv if rt_by_rule.get(r) and (rt_by_rule[r]["pass"] + rt_by_rule[r]["fail"] + rt_by_rule[r]["warn"])
+                  or spec_by_rule.get(r) or r in rv_rules]
 
     def cell(mod, rule):
         keys = model.modules[mod]
         ch = [c for k in keys for c in model.chk_by_op.get(k, []) if c["rule"] == rule and c["kind"] != "skip"]
         sp = [s for k in keys for s in model.spec_by_op.get(k, []) if s["rule"] == rule]
-        if any(c["kind"] == "fail" for c in ch):
-            return "bad", t["t_failed"].format(n=sum(1 for c in ch if c["kind"] == "fail"))
-        if sp or any(c["kind"] == "warn" for c in ch):
-            return "review", t["t_spec"].format(n=len(sp)) if sp else t["t_suspect"]
+        rv = [v for k in keys for v in (model.rv_by_op.get(k) or {}).get("violations", []) if v.get("rule") == rule]
+        if any(c["kind"] == "fail" for c in ch) or sp or rv:
+            n_rt = sum(1 for c in ch if c["kind"] == "fail")
+            tip = [t["t_failed"].format(n=n_rt)] if n_rt else []
+            tip += [t["t_spec"].format(n=len(sp))] if sp else []
+            tip += [t["t_review"].format(n=len(rv))] if rv else []
+            return "bad", ", ".join(tip)
+        if any(c["kind"] == "warn" for c in ch):
+            return "review", t["t_suspect"]
         if ch:
             return "ok", t["t_passed"].format(n=len(ch))
         return "none", t["t_none"]
 
     heat = "<table class='heat'><tr><th></th>" + "".join(f"<th class='rot'><span title='{E(model.rule_title(r))}'>{E(r)}</span></th>" for r in heat_rules) + "</tr>"
     for m in model.modules:
-        heat += f"<tr><th class='rl'><a href='#' data-go='m-{E(slug(m))}'>{E(model.mod_name(m))}</a></th>"
+        heat += f"<tr><th class='rl'><a href='#p-m-{E(slug(m))}'>{E(model.mod_name(m))}</a></th>"
         for r in heat_rules:
             k, tip = cell(m, r)
             heat += f"<td class='h {k}' title='{E(r)}: {E(tip)}'></td>"
@@ -577,7 +674,7 @@ def build(model, title, spec_name):
         ops_txt = ", ".join(f"<code>{E(o)}</code>" for o in ops[:8]) + (t["p_more"].format(n=len(ops) - 8) if len(ops) > 8 else "")
         layers = [name for name, v in (("runtime", p["runtime"]), ("spec", p["spec"])) if v]
         mods = sorted({op_meta[o] for o in p["ops"] if o in op_meta})
-        links = " ".join(f"<a class='tag lnk' href='#' data-go='m-{E(slug(m))}'>{E(model.mod_name(m))}</a>" for m in mods)
+        links = " ".join(f"<a class='tag lnk' href='#p-m-{E(slug(m))}'>{E(model.mod_name(m))}</a>" for m in mods)
         return ("<div class='prob'><div class='ph'><span class='code'>" + E(p["rule"]) + "</span><b>" + E(p["title"]) + "</b>"
                 + "".join(f"<span class='tag'>{l}</span>" for l in layers) + "</div>"
                 + (f"<div class='ln'><b>{t['p_runtime']}:</b> {E(p['runtime'])}</div>" if p["runtime"] else "")
@@ -608,6 +705,9 @@ def build(model, title, spec_name):
     def card(key):
         _, method, path, op = model.op_by_key[key]
         k = model.status[key]
+        if k == "nospec":
+            return (f"<section class='card nospec' data-k='nospec'><header><span class='m {method.lower()}'>{method}</span>"
+                    f"<span class='path'>{E(path)}</span>{pill(k)}</header><p class='assess'>{E(t['as_nospec'])}</p></section>")
         ch = model.chk_by_op.get(key, [])
         sp = model.spec_by_op.get(key, [])
         ex = model.ex_by_op.get(key, [])
@@ -648,12 +748,32 @@ def build(model, title, spec_name):
                 sentence += " " + t["as_bad"].format(list="; ".join(sorted({f"{c['rule']} ({c['where']})" for c in bad}))[:300])
         if sp:
             sentence += " " + t["as_spec"].format(n=len({(s['rule'], s['msg'], s['loc']) for s in sp}))
+        if not model.has_probe:
+            sentence = t["as_noprobe"] + (" " + t["as_spec"].format(n=len({(s['rule'], s['msg'], s['loc']) for s in sp})) if sp else "")
         ex_html = "".join(exchange(e) for e in ex) or f"<div class='muted'>{t['no_calls']}</div>"
+        runtime_html = ""
+        if model.has_probe:
+            runtime_html = (f"<h4>{t['h_runtime']}</h4>"
+                            + (f"<table><tr><th>{t['th_checks']}</th><th>{t['th_what']}</th><th>{t['th_res']}</th></tr>{rows}</table>" if rows else f"<div class='muted'>{t['none_yet']}</div>"))
+        review_html = ""
+        if model.review:
+            rv = model.rv_by_op.get(key)
+            if not rv:
+                review_html = f"<div class='muted'>{t['rv_none']}</div>"
+            else:
+                bad_cells = sorted(c for c, v in rv["cells"].items() if str(v).lower() == "fail")
+                review_html = f"<div class='where fail'>{E(t['rv_cells'].format(list=', '.join(bad_cells)))}</div>" if bad_cells else ""
+                for v in rv["violations"]:
+                    where = ", ".join(str(w) for w in v.get("where") or [])
+                    review_html += (f"<div class='where fail'><b>{E(v.get('rule', ''))}</b> {E(v.get('what', ''))}"
+                                    + (f" <span class='muted'>{E(where)}</span>" if where else "")
+                                    + (f"<div class='muted'>{E(v.get('fix', ''))}</div>" if v.get("fix") else "") + "</div>")
+                review_html = review_html or f"<div class='muted'>{t['rv_ok']}</div>"
+            review_html = f"<h4>{t['h_review']}</h4>{review_html}"
+        calls_html = f"<details class='all'><summary>{t['calls'].format(n=len(ex))}</summary>{ex_html}</details>" if model.has_probe else ""
         return (f"<section class='card {k}' data-k='{k}'><header><span class='m {method.lower()}'>{method}</span><span class='path'>{E(path)}</span>{pill(k)}</header>"
                 f"<div class='desc'>{E(op.get('summary') or '')}</div><p class='assess'>{E(sentence)}</p>"
-                f"<h4>{t['h_runtime']}</h4>"
-                + (f"<table><tr><th>{t['th_checks']}</th><th>{t['th_what']}</th><th>{t['th_res']}</th></tr>{rows}</table>" if rows else f"<div class='muted'>{t['none_yet']}</div>")
-                + f"<h4>{t['h_spec']}</h4>{spec_html}<details class='all'><summary>{t['calls'].format(n=len(ex))}</summary>{ex_html}</details></section>")
+                + runtime_html + f"<h4>{t['h_spec']}</h4>{spec_html}" + review_html + calls_html + "</section>")
 
     # ---- overview
     bullets = []
@@ -683,45 +803,73 @@ def build(model, title, spec_name):
     for m, keys in model.modules.items():
         st = mstats[m]
         desc = first_sentence(model.tag_desc.get(m, ""))
-        mod_rows += (f"<tr class='clk' data-go='m-{E(slug(m))}'><td><b>{E(model.mod_name(m))}</b><div class='muted'>{E(desc)}</div></td><td>{st['n']}</td>"
-                     f"<td>{bar(st)}<div class='muted'>{t['bar_line'].format(ok=st['ok'], warn=st['review'], bad=st['bad'], un=st['untested'])}</div></td>"
-                     f"<td>{st['checks']}<div class='muted'>{t['n_failed'].format(n=st['cfail'])}</div></td><td>{st['spec']}</td><td>{pill(model.mod_state(st))}</td></tr>")
+        mod_rows += (f"<tr><td><a class='mod' href='#p-m-{E(slug(m))}'><b>{E(model.mod_name(m))}</b></a><div class='muted'>{E(desc)}</div></td><td>{st['n']}</td>"
+                     f"<td>{bar(st)}<div class='muted'>{t['bar_line'].format(ok=st['ok'], warn=st['review'], bad=st['bad'], un=st['untested'])}"
+                     + (" · " + t['nospec_line'].format(n=st['nospec']) if st['nospec'] else "") + "</div></td>"
+                     + (f"<td>{st['checks']}<div class='muted'>{t['n_failed'].format(n=st['cfail'])}</div></td>" if model.has_probe else "")
+                     + f"<td>{st['spec']}</td>" + (f"<td>{st['rv']}</td>" if model.review else "") + f"<td>{pill(model.mod_state(st))}</td></tr>")
 
-    overview = (f"<div class='page' id='p-overview'><h1>{E(title)}</h1>"
-                f"<div class='sub'>{E(t['generated'].format(date=now, requests=len(model.log), checks=total))}</div>"
-                f"<div class='box'>{t['probe_box']}</div>"
-                f"<div class='kpis'>{kpi(len(model.ops), t['k_apis'])}{kpi(len(model.modules), t['k_modules'])}{kpi(cnt['ok'], t['k_ok'], 'ok')}"
-                f"{kpi(cnt['review'], t['k_review'], 'review')}{kpi(cnt['bad'], t['k_bad'], 'bad')}{kpi(cnt['untested'], t['k_untested'])}</div>"
-                f"<div class='kpis'>{kpi(total, t['k_checks'])}{kpi(N['pass'], t['k_pass'], 'ok')}{kpi(N['fail'], t['k_fail'], 'bad')}"
-                f"{kpi(N['warn'], t['k_suspect'], 'review')}{kpi(N['skip'], t['k_skip'])}{kpi(len(model.fails), t['k_spec'], 'bad')}</div>"
-                f"<h2>{t['assess_h']}</h2><div class='box'><p>{lead}</p><ul>{''.join(f'<li>{b}</li>' for b in bullets)}</ul></div>"
-                f"<h2>{t['by_module_h']}</h2><div class='sub'>{t['by_module_hint']}</div>"
-                f"<table class='mods'><tr><th>{t['th_module']}</th><th>{t['th_api']}</th><th>{t['th_result']}</th><th>{t['th_rt']}</th><th>{t['th_spec']}</th><th>{t['th_verdict']}</th></tr>{mod_rows}</table>"
-                f"<h2>{t['heat_h']}</h2><div class='sub'>{t['heat_hint']}</div>{heat}"
-                f"<h2>{t['fix_h'].format(n=len(problems))}</h2>{''.join(prob_card(p) for p in problems) or '<div class=muted>' + t['fix_none'] + '</div>'}"
-                f"<h2>{t['by_rule_h']}</h2><div class='sub'>{t['by_rule_hint']}</div>"
-                f"<table><tr><th>{t['th_code']}</th><th>{t['th_rule']}</th><th>Runtime</th><th>Spec</th><th>{t['th_verdict']}</th><th>{t['th_note']}</th></tr>{rule_rows}</table>"
-                f"<p class='muted' style='margin-top:30px'>{E(t['footer'].format(date=now, spec=spec_name))}</p></div>")
+    kpis = (f"<div class='kpis'>{kpi(len(model.ops) - len(model.nospec), t['k_apis'])}{kpi(len(model.modules), t['k_modules'])}{kpi(cnt['ok'], t['k_ok'], 'ok')}"
+            f"{kpi(cnt['review'], t['k_review'], 'review')}{kpi(cnt['bad'], t['k_bad'], 'bad')}{kpi(cnt['untested'], t['k_untested'])}"
+            + (kpi(cnt['nospec'], t['k_nospec'], 'nospec') if cnt['nospec'] else "") + "</div>")
+    if model.has_probe:
+        kpis += (f"<div class='kpis'>{kpi(total, t['k_checks'])}{kpi(N['pass'], t['k_pass'], 'ok')}{kpi(N['fail'], t['k_fail'], 'bad')}"
+                 f"{kpi(N['warn'], t['k_suspect'], 'review')}{kpi(N['skip'], t['k_skip'])}{kpi(len(model.fails), t['k_spec'], 'bad')}</div>")
+    assess = (f"<h2>{t['assess_h']}</h2><div class='box'><p>{lead}</p><ul>{''.join(f'<li>{b}</li>' for b in bullets)}</ul></div>"
+              if model.has_probe else "")
+    mod_head = (f"<tr><th>{t['th_module']}</th><th>{t['th_api']}</th><th>{t['th_result']}</th>"
+                + (f"<th>{t['th_rt']}</th>" if model.has_probe else "") + f"<th>{t['th_spec']}</th>"
+                + (f"<th>{t['th_rv']}</th>" if model.review else "") + f"<th>{t['th_verdict']}</th></tr>")
+    modules_html = (f"<h2 id='modules'>{t['by_module_h']}</h2><div class='sub'>{t['by_module_hint']}</div>"
+                    f"<table class='mods'>{mod_head}{mod_rows}</table>"
+                    + (f"<h2>{t['heat_h']}</h2><div class='sub'>{t['heat_hint']}</div>{heat}" if heat_rules else ""))
+    overview = kpis + assess + modules_html
+    if not merged:
+        overview += (f"<h2>{t['fix_h'].format(n=len(problems))}</h2>{''.join(prob_card(p) for p in problems) or '<div class=muted>' + t['fix_none'] + '</div>'}"
+                     f"<h2>{t['by_rule_h']}</h2><div class='sub'>{t['by_rule_hint']}</div>"
+                     f"<table><tr><th>{t['th_code']}</th><th>{t['th_rule']}</th><th>Runtime</th><th>Spec</th><th>{t['th_verdict']}</th><th>{t['th_note']}</th></tr>{rule_rows}</table>")
 
     pages = ""
     for m, keys in model.modules.items():
         st = mstats[m]
         keyset = set(keys)
         probs = [p for p in problems if any(o in keyset for o in p["ops"])]
-        filters = "".join(f"<button data-f='{f}'{' class=on' if f == 'all' else ''}>{E(t['f_' + f])}</button>" for f in ("all", "bad", "review", "ok", "untested"))
-        pages += (f"<div class='page' id='p-m-{E(slug(m))}' style='display:none'><div class='crumb'><a href='#' data-go='overview'>{t['overview']}</a> › {E(model.mod_name(m))}</div>"
+        fid = f"f-{slug(m)}"
+        filters = "".join(f"<input type='radio' name='{fid}' id='{fid}-{f}' value='{f}'{' checked' if f == 'all' else ''}>"
+                          f"<label for='{fid}-{f}'>{E(t['f_' + f])}</label>" for f in ("all", "bad", "review", "ok", "untested") + (("nospec",) if st["nospec"] else ()))
+        pages += (f"<div class='page' id='p-m-{E(slug(m))}'><div class='crumb'><a href='#p-overview'>{t['overview']}</a> › {E(model.mod_name(m))}</div>"
                   f"<h1>{E(model.mod_name(m))}</h1><div class='sub'>{E(first_sentence(model.tag_desc.get(m, ''), 300))}</div>"
                   f"<div class='kpis'>{kpi(st['n'], t['k_api'])}{kpi(st['ok'], t['k_pass'], 'ok')}{kpi(st['review'], t['k_review'], 'review')}{kpi(st['bad'], t['k_bad'], 'bad')}"
-                  f"{kpi(st['untested'], t['k_untested'])}{kpi(st['checks'], t['k_checks'])}{kpi(st['spec'], t['k_spec'], 'bad')}</div>"
+                  f"{kpi(st['untested'], t['k_untested'])}" + (kpi(st['checks'], t['k_checks']) if model.has_probe else "")
+                  + f"{kpi(st['spec'], t['k_spec'], 'bad')}" + (kpi(st['rv'], t['k_rv'], 'bad') if model.review else "") + "</div>"
                   f"<h2>{t['mod_fix_h'].format(n=len(probs))}</h2>{''.join(prob_card(p, keyset) for p in probs) or '<div class=muted>' + t['fix_none'] + '</div>'}"
                   f"<h2>{t['mod_apis_h'].format(n=len(keys))}</h2><div class='filters'>{filters}</div>{''.join(card(k) for k in keys)}</div>")
 
-    nav = f"<a class='ni on' href='#' data-go='overview'><b>{t['overview']}</b></a><h3>{t['modules']}</h3>"
+    nav = f"<h3>{t['modules']}</h3>"
     for m, keys in model.modules.items():
-        nav += f"<a class='ni' href='#' data-go='m-{E(slug(m))}'><i class='dot {model.mod_state(mstats[m])}'></i>{E(model.mod_name(m))}<span class='cnt'>{len(keys)}</span></a>"
+        nav += f"<a class='ni' href='#p-m-{E(slug(m))}'><i class='dot {model.mod_state(mstats[m])}'></i>{E(model.mod_name(m))}<span class='cnt'>{len(keys)}</span></a>"
+    return {"nav": nav, "overview": overview, "pages": pages, "problems": problems, "stats": mstats}
 
-    return (f"<!doctype html><html lang='{t['lang']}'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-            f"<title>{E(title)}</title><style>{CSS}</style></head><body><div class='layout'><nav>{nav}</nav><main>{overview}{pages}</main></div><script>{JS}</script></body></html>")
+
+def shell(title, lang, nav, main, extra_css=""):
+    """The page: a navigation on the left and one page shown at a time. No script: the page in the URL fragment is
+    shown (CSS :target), the overview when there is none; printing shows every page."""
+    return (f'<!DOCTYPE html>\n<html lang="{E(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f"<title>{E(title)}</title><style>{CSS}{extra_css}</style></head><body><div class='layout'><nav>{nav}</nav><main>{main}</main></div></body></html>\n")
+
+
+def build(model, title, spec_name):
+    """The standalone runtime report (probe + spec, no check run). `local_check.py --probe` gives the same pages inside
+    the check report."""
+    t = model.t
+    now = datetime.date.today().isoformat()
+    s = sections(model)
+    head = (f"<div class='page' id='p-overview'><h1>{E(title)}</h1>"
+            f"<div class='sub'>{E(t['generated'].format(date=now, requests=len(model.log), checks=len(model.results)))}</div>"
+            f"<div class='box'>{t['probe_box']}</div>")
+    foot = f"<p class='muted' style='margin-top:30px'>{E(t['footer'].format(date=now, spec=spec_name))}</p></div>"
+    nav = f"<a class='ni' href='#p-overview'><b>{t['overview']}</b></a>" + s["nav"]
+    return shell(title, t["lang"], nav, head + s["overview"] + foot + s["pages"])
 
 
 def main(argv=None):

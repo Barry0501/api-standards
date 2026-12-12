@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RULES = ROOT / "docs" / "rules.md"
 CODE = re.compile(r"\b(GEN|URL|MTH|STS|RES|DAT|ERR|COL|HDR|VER|REL)-(\d{3})\b")
-LINK = re.compile(r"rules\.md#([a-z0-9-]+)")
+LINK = re.compile(r"(?<![\w-])rules\.md#([a-z0-9-]+)")  # not project-rules.md (a service's own rules)
 SKIP_DIRS = {".git", "target", "node_modules", ".pytest_cache", "__pycache__"}
 TEXT_SUFFIXES = {".md", ".mjs", ".js", ".py", ".yml", ".yaml", ".txt", ".toml", ".example"}
 

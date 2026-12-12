@@ -1,0 +1,48 @@
+# Route recipes
+
+The stage `base.coverage` compares the routes a service's code serves with its OpenAPI specs (GEN-001, both ways). It
+needs `service.routes_command` in `api-standards.config.yaml`: a command that prints every route as JSON.
+
+```json
+[{"method": "GET", "path": "/v1/orders/{order_id}", "location": "handler.(*OrderHandler).Get"}]
+```
+
+`path` is the full path a client calls, server URL path included (`/v1/...`, or `/api/v1/...` if that is the server
+URL). `:id`, `{id}` and `<int:id>`-style placeholders are all accepted. `location` is free text that the report shows
+(a handler name or `file:line`). The command must exit 0 and print a non-empty list.
+
+Each recipe asks the framework itself for its route table, so nested routers, groups and prefixes come out as the
+framework sees them. `scripts/init.py` detects the framework and prints which recipe to copy.
+
+| Framework | Recipe | Copy to | `routes_command` | What to change |
+|---|---|---|---|---|
+| Echo v4 | [go-echo/main.go](go-echo/main.go) | `cmd/print-routes/main.go` | `go run ./cmd/print-routes` | `buildRouter`: register your routes as `main` does, with zero-value deps |
+| Gin | [go-gin/main.go](go-gin/main.go) | `cmd/print-routes/main.go` | `go run ./cmd/print-routes` | `buildRouter`, same |
+| chi v5 | [go-chi/main.go](go-chi/main.go) | `cmd/print-routes/main.go` | `go run ./cmd/print-routes` | `buildRouter`, same |
+| Express 4 and 5 | [express.mjs](express.mjs) | `scripts/print-routes.mjs` | `node scripts/print-routes.mjs ./src/app.js` | the argument: the module that exports the app (`module:export`, `module:factory()`) |
+| FastAPI | [fastapi_routes.py](fastapi_routes.py) | `scripts/print_routes.py` | `python3 scripts/print_routes.py app.main:app` | the argument |
+| Flask | [flask_routes.py](flask_routes.py) | `scripts/print_routes.py` | `python3 scripts/print_routes.py app:create_app()` | the argument |
+| Django (and DRF) | [django_routes.py](django_routes.py) | `scripts/print_routes.py` | `DJANGO_SETTINGS_MODULE=project.settings python3 scripts/print_routes.py` | the settings module |
+
+Tested against small apps with: Echo 4.16 (and a real 199-route Echo service), Gin 1.12, chi 5.5 (mounted
+sub-routers), Express 4.22 and 5.3 (nested routers, mount paths with parameters, sub-apps), FastAPI 0.109 and 0.167
+(nested `include_router`, mounted sub-apps), Flask 3.1 (blueprints, factories), Django 6.1 with DRF 3.18 (view sets,
+`APIView`, `re_path`).
+
+## Things to know
+
+- **Build the router without starting the service.** The Go recipes call the same registration functions as `main`
+  with zero-value deps: registering a route stores it and never calls the handler. The Node and Python recipes import
+  the app; importing it must not open a database connection or call `listen()`. If it does, split the app factory
+  from the server start first: that also makes the app testable.
+- **Turn on every optional route.** Routes behind a feature flag are part of the API: register them in the recipe so
+  the spec must describe them.
+- **Keep the Go copy in step with `main`.** A `Register*` function added to `main` but not to `buildRouter` is missed.
+  Add a test that every registration function is called by `buildRouter` (a worked example: `go/ast` over the router
+  package, failing on a `Register*` that `buildRouter` does not call).
+- **Django function views** report every method, because Django cannot tell which ones a plain function accepts. Use
+  class-based views (or DRF), or list the route in `service.infra_routes` if it is not a client API.
+- **Not a client API** (health probes, metrics, protocol endpoints such as MCP, docs pages): list it in
+  `service.infra_routes` (`/healthz`, `GET /metrics`, `/docs/*`) instead of writing it in the spec.
+- **No recipe yet:** NestJS, Fastify, Fiber, Spring Boot. Write a command that prints the JSON above; for Spring Boot,
+  `/actuator/mappings` of a running instance has the data.

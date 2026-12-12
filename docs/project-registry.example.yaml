@@ -1,0 +1,18 @@
+# Place in the service repo inside project_rules.dir, e.g. standards/project/registry.yaml, and name it in
+# project_rules.registry of api-standards.config.yaml. The service's own rules, added to the api-standards registry with policy "project".
+# - Every code is <prefix>-NNN (prefix: project_rules.prefix) and has a heading in project_rules.doc, and the reverse.
+# - group: 1 always fails, 2 fails unless the waiver book (standards/waivers.yaml) has a waiver, 3 is printed.
+# - scan: CI, AI or CI + AI. A Group 1 rule needs CI and a machine check shown to fire: a Spectral id below whose
+#   code is in project_rules.bad_expected, or a check in project_rules.checks with a canary that lists it in its rules.
+# - There is no policy key: a project rule can only add to the conventions, never replace or relax one.
+# CODEOWNERS protects project_rules.dir, this file included (sync_copies.py --write adds it).
+version: 1
+rules:
+  ACM-001: { group: 1, scan: CI, title: "Every operation has a summary" }
+  ACM-002: { group: 2, scan: AI, title: "A list endpoint states its default sort order" }
+
+# Result ids of the project's Spectral ruleset (project_rules.spectral_ruleset) → project codes. A result whose id is
+# not listed here fails the check (ENG-001).
+tool_ids:
+  spectral:
+    acm-001: ACM-001

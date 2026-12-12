@@ -1,0 +1,19 @@
+# Place in the service repo inside project_rules.dir, e.g. standards/project/spectral.yaml, and name it in
+# project_rules.spectral_ruleset of api-standards.config.yaml. The project's own spec rules, run on every spec in stage
+# project.spec. YAML or JSON only; custom functions (functionsDir, default functions/ next to this file) and local
+# rulesets it extends must be inside project_rules.dir too.
+# - Every rule name must be in tool_ids.spectral of the project registry, mapped to a project code.
+# - Write only rules that ADD to the api-standards conventions. project_rules.sample (start from a copy of
+#   examples/orders.openapi.yaml in api-standards) must pass both this ruleset and the conventions: if it cannot, a rule
+#   here contradicts the conventions and the check exits 2 (ENG-004).
+# - project_rules.bad_sample must make this ruleset report exactly the codes in project_rules.bad_expected, every
+#   Group 1 code among them: proof that each rule still fires (else ENG-001).
+# - Do not `extends` spectral:oas here: the conventions already check the OpenAPI structure.
+rules:
+  acm-001:
+    description: Every operation has a summary (ACM-001)
+    severity: error
+    given: "$.paths[*][get,put,post,delete,patch]"
+    then:
+      field: summary
+      function: truthy

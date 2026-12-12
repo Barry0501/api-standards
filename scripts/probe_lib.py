@@ -43,6 +43,8 @@ class Probe:
     def __init__(self, host, port, base="", origin=None, title="API runtime report", timeout=15):
         self.host, self.port, self.base, self.origin, self.title, self.timeout = host, port, base, origin, title, timeout
         self.cookie = None          # "name=value" of the session cookie; set it after login
+        self.bearer = None          # or a bearer token, for a service that authenticates with `Authorization` (HDR-003
+                                    # fails it, but the probe still has to get past the login to test the rest)
         self.log = []
         self.results = []
 
@@ -56,6 +58,8 @@ class Probe:
             h["Origin"] = org
         if use_cookie and self.cookie:
             h["Cookie"] = self.cookie
+        if use_cookie and self.bearer:
+            h["Authorization"] = f"Bearer {self.bearer}"
         data = raw
         if data is None and body is not None:
             data = json.dumps(body).encode()
@@ -75,11 +79,11 @@ class Probe:
             j = None
         hdrs = {k.lower(): v for k, v in r.getheaders()}
         self.log.append({
-            "i": len(self.log), "method": method, "path": path, "origin": org, "session": bool(use_cookie and self.cookie),
+            "i": len(self.log), "method": method, "path": path, "origin": org, "session": bool(use_cookie and (self.cookie or self.bearer)),
             "req_ct": h.get("Content-Type"),
             "extra": {k: v for k, v in (headers or {}).items() if k.lower() in ("if-match", "idempotency-key")},
             "req_body": self._show_request(data), "status": r.status, "resp_headers": self._show_headers(hdrs),
-            "resp_body": b.decode("utf-8", "replace")[:600] if b else "",
+            "resp_body": self._show_response(j, b),
         })
         return r.status, hdrs, j, b
 
@@ -94,6 +98,22 @@ class Probe:
             return json.dumps(x, ensure_ascii=False)[:400]
         except ValueError:
             return data.decode("utf-8", "replace")[:400]
+
+    @staticmethod
+    def _show_response(j, b):
+        """The response body as recorded: a token, secret or password anywhere in it is hidden."""
+        if not b:
+            return ""
+        if j is None:
+            return b.decode("utf-8", "replace")[:600]
+
+        def hide(v):
+            if isinstance(v, dict):
+                return {k: ("***" if re.search(r"token|secret|password", k, re.I) else hide(x)) for k, x in v.items()}
+            if isinstance(v, list):
+                return [hide(x) for x in v]
+            return v
+        return json.dumps(hide(j), ensure_ascii=False)[:600]
 
     @staticmethod
     def _show_headers(hdrs):
@@ -172,10 +192,26 @@ class Probe:
                 self.rec(rule, True, where, "")
 
     # ---------------------------------------------------------------- output
-    def save(self, path):
-        data = {"version": 1, "meta": {"title": self.title, "base_path": self.base,
+    def save(self, path, append=False):
+        """Write the result file. With append=True, add to the file another probe wrote (one probe per module, one
+        file for the report): its log and results are kept, this probe's come after them."""
+        log, results = list(self.log), list(self.results)
+        title = self.title
+        if append:
+            try:
+                with open(path, encoding="utf-8") as f:
+                    old = json.load(f)
+            except (OSError, ValueError):
+                old = None
+            if isinstance(old, dict) and old.get("version") == 1:
+                n = len(old["log"])
+                log = old["log"] + [{**e, "i": e["i"] + n} for e in log]
+                results = old["results"] + [{**r, "xid": r["xid"] + n} for r in results]
+                if old.get("meta", {}).get("title") and old["meta"]["title"] != title:
+                    title = f'{old["meta"]["title"]} + {title}'
+        data = {"version": 1, "meta": {"title": title, "base_path": self.base,
                                        "generated_at": datetime.datetime.now().isoformat(timespec="seconds")},
-                "log": self.log, "results": self.results}
+                "log": log, "results": results}
         with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
         return data

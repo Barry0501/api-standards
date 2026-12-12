@@ -9,6 +9,7 @@ in `docs/rules.md` of the api-standards repo, at the version your CI uses. Mark 
 
 ### Independent review
 - [ ] The three-step review (`/api-standards:review`) ran on this change, by an agent or person who did not write the code; its verdict (`PASS`, `FAIL` or `UNCLEAR`) and every cell it could not determine are pasted below
+- [ ] If the service has its own rules (`project_rules` in `api-standards.config.yaml`), the review graded them too, and nothing in `project_rules.dir` (rule text, registry, Spectral ruleset, samples, check scripts) was changed to make this PR pass
 
 ### Group 1 — do not approve if any item fails
 - [ ] [URL-003](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#url-003): new resources are plural nouns (Spectral only checks that the segment ends in "s")

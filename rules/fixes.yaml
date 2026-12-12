@@ -5,12 +5,32 @@
 # Every code must exist in rules/registry.yaml (scripts/test_report.py). A rule without an entry still gets a report row,
 # only without a hint; add an entry when a rule starts to show up in real specs.
 version: 1
+
+# Where the fix of each conventions rule lands, for an API that clients already use. The report groups its fix list by
+# these kinds, so a team sees what it can fix now and what needs a decision first. Every conventions rule is in exactly
+# one list (scripts/test_report.py); a rule of the framework (API-xx) or of the project falls under "other".
+# - central:  one shared place fixes every endpoint (middleware, error handler, request binder, client or pool
+#             config), and clients see no breaking change (an added field is not breaking).
+# - local:    each endpoint, module, table or spec entry is fixed where it is; no breaking change for clients.
+# - contract: the fix changes what existing clients send or receive (paths, methods, status codes, field names and
+#             formats, response shape, pagination, auth). Decide it with the clients first, and ship it as a new
+#             major version (/v2) or a planned migration. A spec finding of this kind on a new, unreleased API is
+#             just a local edit.
+kinds:
+  central: [ERR-001, ERR-004, ERR-005, ERR-006, HDR-001, HDR-002, HDR-006, RES-006, REL-007]
+  local: [GEN-001, GEN-002, GEN-003, STS-003, RES-005, DAT-008, ERR-002, HDR-007, REL-001, REL-002, REL-003]
+  contract: [URL-001, URL-002, URL-003, URL-004, URL-005, URL-006, URL-007, URL-008, MTH-001, MTH-002, MTH-003,
+             MTH-004, MTH-005, MTH-006, STS-001, STS-002, RES-001, RES-002, RES-004, DAT-001, DAT-002, DAT-003,
+             DAT-004, DAT-005, DAT-006, DAT-007, ERR-003, COL-001, COL-002, COL-003, COL-004, COL-005, HDR-003,
+             HDR-004, HDR-005, HDR-008, REL-006]
 fixes:
   GEN-001:
     how: >-
-      The file is not valid OpenAPI 3.1; read the location in the finding. A common cause in YAML is text with a comma,
-      colon or `#` inside a one-line `{ ... }` mapping: the parser splits it into extra keys. Put the text in quotes, or
-      write the mapping in block style.
+      Make the spec and the code describe the same API; each finding says which case it is. A route the code serves but
+      no spec has: write the operation in the spec (or list a health, metrics or protocol route in
+      `service.infra_routes`). A spec operation the code does not serve: fix its path or method, or remove it. A spec
+      that is not OpenAPI 3.1 or does not parse: set `openapi: 3.1.0` and read the location; in YAML, text with a comma,
+      colon or `#` inside a one-line `{ ... }` mapping is split into extra keys, so quote it or use block style.
     example: |
       tags:
         - { name: users, description: "Account management. Needs ACCOUNTS_MANAGE (ADMIN, MANAGER, COACH)." }
@@ -210,3 +230,10 @@ fixes:
       A file copied from api-standards (`api/common.yaml`, `AGENTS.md`, the PR template, CODEOWNERS) differs from the
       version this service uses. Run `sync_copies.py --write --repo <owner>/api-standards --ref <version>` from the service
       root, review the change and commit it. Never edit a managed block by hand.
+  ENG-004:
+    decision: true
+    how: >-
+      The project's own rules (`project_rules` in the config) and tier 1 must both accept the witness sample
+      (`project_rules.sample`). Fix the sample if it is just wrong. If no spec can pass both, a project rule contradicts
+      a tier 1 rule: drop or change the project rule, or propose the change to `docs/rules.md` for every service. Never
+      weaken the sample check or edit tier 1 files to get through; this is a decision for the backend leads.

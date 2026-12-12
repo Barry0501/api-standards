@@ -16,7 +16,9 @@
    |         | one book for both tiers; a waiver lasts at most 14 days and names a compensating control        |
    | Group 3 | printed                                       | printed (ratchet: framework phase 3)            |
 
-   policy engine (ENG-*): always fails, never exempted, and the exit code is 2.
+   policy project (a service's own rules, docs/purpose.md section 11): the same three groups and the same waiver book.
+   policy engine (ENG-*): always fails, never exempted; ENG-001 (a check could not run) and ENG-004 (the project's
+   rules contradict tier 1) make the exit code 2.
 
 4. The old tier 1 register (api/exceptions.yaml, before v1.4.0) is no longer read: an entry left in it is a
    configuration error (exit 2) that says to move it to the waiver book.
@@ -44,7 +46,8 @@ import project_config  # noqa: E402
 
 WAIVER_FIELDS = ["id", "rule", "target", "reason", "compensating", "approved_by", "created", "expires"]
 WAIVER_MAX_DAYS = 14
-EXEMPT_POLICIES = ("conventions", "framework")
+EXEMPT_POLICIES = ("conventions", "framework", "project")
+ENGINE_ERRORS = ("ENG-001", "ENG-004")   # the check itself cannot be trusted: exit 2
 ACTION_ID = re.compile(r"^[A-Z][A-Z0-9]*(-[A-Z0-9]+)+$")
 GROUP_TITLE = {1: "Group 1 · MUST", 2: "Group 2 · SHOULD (needs an approved waiver)", 3: "Group 3 · recommendations"}
 
@@ -139,14 +142,14 @@ def judge(findings: list[dict], registry: engine.Registry, waivers: list[dict], 
         item = {**f}
         if rule is None:
             item.update(rule_title="(unknown rule code)", group=1, policy="engine", status="fail",
-                        note=f"rule {f['rule']} is not in rules/registry.yaml: treated as ENG-001")
+                        note=f"rule {f['rule']} is not in rules/registry.yaml or the project's registry: treated as ENG-001")
             item["engine_error"] = True
             items.append(item)
             continue
         item.update(rule_title=rule.title, group=rule.group, policy=rule.policy, note="")
         if rule.policy == "engine":
             item["status"] = "fail"
-            item["engine_error"] = rule.code == "ENG-001"
+            item["engine_error"] = rule.code in ENGINE_ERRORS
         elif rule.group == 1:
             item["status"] = "fail"
         elif rule.group == 3:
@@ -173,8 +176,12 @@ def judge(findings: list[dict], registry: engine.Registry, waivers: list[dict], 
 
 def evaluate(root: Path, cfg: dict, findings_dir: Path, today: dt.date, run_info: dict | None = None) -> dict:
     """The full gate result as a dict (also the --format json output)."""
-    registry = engine.load_registry()
     problems: list[str] = []   # configuration or tool errors → exit 2
+    try:
+        registry = engine.load_registry_for(cfg, root)
+    except engine.ProjectRulesError as e:
+        problems.append(f"project rules: {e}")
+        registry = engine.load_registry()
     notes: list[str] = []
 
     if run_info is None:
@@ -229,8 +236,9 @@ def evaluate(root: Path, cfg: dict, findings_dir: Path, today: dt.date, run_info
 
     repo = run_info.get("standards_repo") or cfg["standards_repo"]
     version = toolchain.version()
+    project_doc = (cfg.get("project_rules") or {}).get("doc")
     for it in items:
-        it["link"] = engine.rule_link(it["rule"], it["policy"], repo, version)
+        it["link"] = engine.rule_link(it["rule"], it["policy"], repo, version, project_doc)
 
     engine_errors = any(it.get("engine_error") for it in items)
     fails = [it for it in items if it["status"] == "fail"]

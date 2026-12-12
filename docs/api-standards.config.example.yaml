@@ -6,7 +6,7 @@
 version: 2
 
 # The api-standards version this service uses (its VERSION file / git tag). check.py exits 2 when the checkout differs.
-standards_version: v1.4.0
+standards_version: v1.5.0
 # The api-standards repository, owner/name: used in rule links and in the managed copies (AGENTS.md, PR template).
 standards_repo: my-org/api-standards
 
@@ -54,11 +54,53 @@ plural_allowlist:
 #   start_command: docker compose up api    # optional: check.py starts it, waits for base_url, stops it afterwards
 #   start_timeout_seconds: 60
 #   cookie_env: API_STANDARDS_SESSION_COOKIE  # environment variable holding "name=value" of a test session cookie
+#   # A service that still takes a bearer token (an HDR-003 violation the spec stage reports either way) can give the
+#   # run a session too, so the stage reaches the handlers instead of stopping at 401:
+#   auth: cookie                            # or bearer: send the session as "Authorization: Bearer <token>"
+#   bearer_env: API_STANDARDS_BEARER_TOKEN  # with auth: bearer, the environment variable holding a test token
+#   # Optional: log in to the instance once it answers (after start_command). The last line it prints is the session:
+#   # "name=value" for a cookie, the token for bearer. Test credentials come from the environment, never this file.
+#   login_command: ./scripts/test-login.sh
 #   path_params: { order_id: ord_1 }        # IDs that exist in the test data, so body checks reach the handler
 #   origin: http://localhost:3000           # Origin sent with every request; default: the base_url origin
 #   allow_non_local: false                  # true only for a disposable instance on a non-local host (CI service)
 #   timeout_seconds: 10
+#   # The service's own scenario probes (scripts/probe_lib.py; examples/probe_example.py), run by local_check.py while
+#   # the instance is up, after the stage's own requests. Their result is a layer of the report, never part of the
+#   # verdict, and CI does not run them. The command gets API_STANDARDS_BASE_URL, API_STANDARDS_ORIGIN and
+#   # API_STANDARDS_PROBE_OUT (the file to write; one probe per module appends with Probe.save(path, append=True)).
+#   # Test accounts come from the developer's environment, never from this file.
+#   probe_command: ./test/api-probe/run.sh
+#   probe_timeout_seconds: 600
 
 # Commands of the service, in any language (optional).
 # service:
 #   error_codes_command: ./scripts/print-error-codes   # prints [{"code": "ORDER_NOT_PAYABLE", "location": "src/x.ts:42"}]
+#   # Stage base.coverage: every route the code serves is in a spec, and every spec operation is served (GEN-001).
+#   # Without it nothing compares the code with the spec. Full paths, as a client calls them; {id} and :id both work.
+#   routes_command: ./scripts/print-routes            # prints [{"method": "GET", "path": "/v1/orders/{order_id}", "location": "src/routes.ts:12"}]
+#   infra_routes: [/healthz, GET /metrics, /docs/*]   # routes that are not a client API
+
+# The service's own API rules, added to the conventions (docs/purpose.md, section 11). Optional. They can only add or
+# tighten: they never replace, relax or turn off an api-standards rule. Templates: docs/project-rules.example.md,
+# docs/project-registry.example.yaml, docs/project.spectral.example.yaml. Every project stage is required: a project
+# check that does not run fails the gate. Every file below lives in `dir`, which sync_copies.py --write gives an owner in
+# CODEOWNERS: an edit to any of them can turn a project rule off, so the backend leads review it.
+# project_rules:
+#   prefix: ACM                                   # three capital letters; codes are ACM-001, ACM-002, ...
+#   dir: standards/project                        # the one protected directory; every path below is inside it
+#   doc: standards/project/rules.md               # one heading per code, like docs/rules.md
+#   registry: standards/project/registry.yaml     # group, scan and title of each code; Spectral ids
+#   # Optional, all four together: stage project.spec runs the ruleset on every spec.
+#   spectral_ruleset: standards/project/spectral.yaml   # YAML or JSON; custom functions in standards/project/functions/
+#   sample: standards/project/sample.openapi.yaml       # the witness: passes both the conventions and the project
+#                                                       # ruleset (else ENG-004, exit 2)
+#   bad_sample: standards/project/bad.openapi.yaml      # the canary: the project ruleset must report on it exactly
+#   bad_expected: standards/project/bad.expected-rules.txt  # these codes, every Group 1 one included (else ENG-001)
+#   checks:                                       # optional: other checks, in any language
+#     - stage: project.lint                       # findings/project.lint.jsonl
+#       command: standards/project/lint-api --json    # prints [{"rule", "target", "location", "message"}], exits 0 or 1
+#       canary: standards/project/lint-api --json standards/project/lint-bad   # required for its Group 1 rules: the
+#                                                 # same check on a known-bad fixture must report each of them
+#       rules: [ACM-003]                          # the codes it may report; anything else is ENG-001
+#       files: [standards/project/lint-api]       # what it runs, inside dir

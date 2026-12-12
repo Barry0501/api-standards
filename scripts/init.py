@@ -28,6 +28,7 @@ from pathlib import Path
 
 STANDARDS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import route_recipes  # noqa: E402
 
 BEGIN = "<!-- api-standards-setup:begin -->"
 END = "<!-- api-standards-setup:end -->"
@@ -213,6 +214,18 @@ def main() -> int:
     print(f"  - errors/catalog.yaml: add this service's business error codes when you define them")
     print(f"  - generate {args.spec} from the ontology, or write it by hand first; commit on the base branch (the full check compares with it), "
           f"then run: python3 {STANDARDS / 'scripts' / 'local_check.py'}")
+    if not (root / "src").is_dir():
+        print("  - .github/CODEOWNERS: this repo has no src/, so the template's code areas were left out; add a line "
+              "with the backend leads for your auth, repository, transaction and audit code")
+    for line in route_recipes.advice(root):
+        print(f"  - {line}")
+    print("  - api-standards.config.yaml: set service.error_codes_command (prints the error codes your code returns); "
+          "without it and without routes_command, ERR-002 and route coverage are left to the independent review")
+    tables = [f for f in (root / "migrations").glob("*.sql")] if (root / "migrations").is_dir() else []
+    if tables:
+        print(f"  - migrations/ already has {len(tables)} SQL file(s): on an existing service expect the first run to "
+              "fail (REL-002 on tables without the audit columns, spec rules on an older spec). See the README, "
+              "'Adopting on an existing service'")
     if args.ci:
         print("  - CI: add the secret API_STANDARDS_TOKEN used by .github/workflows/api-standards.yml; "
               "make the jobs required checks")

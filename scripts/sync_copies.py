@@ -13,7 +13,7 @@ Run it from the service repo root (or pass --root). <api-standards> must be a ch
 | api/common.yaml | schemas/v1/common.yaml | identical (GEN-002) |
 | AGENTS.md (or CLAUDE.md) | AGENTS.md | managed block: identical between the begin/end markers; anything outside is the project's own |
 | .github/pull_request_template.md | docs/pull_request_template.md | managed block, links point to --repo at --ref |
-| .github/CODEOWNERS | docs/CODEOWNERS.example | every protected path, and every spec in the config, is listed with an owner; owners are the project's own |
+| .github/CODEOWNERS | docs/CODEOWNERS.example | every protected path, every spec and every project rule file in the config, is listed with an owner; owners are the project's own |
 
 The shared error codes are not copied at all: check_error_codes.py reads them from api-standards.
 """
@@ -63,9 +63,10 @@ def exact(name, source: Path, target: Path, ref, write):
     if target.exists() and target.read_text(encoding="utf-8") == want:
         return []
     if write:
+        existed = target.exists()
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(want, encoding="utf-8")
-        return [f"updated {target}"]
+        return [f"{'updated' if existed else 'created'} {target}"]
     state = "is missing" if not target.exists() else f"differs from api-standards at {ref}"
     return [f"GEN-002: {target} {state} ({name})"]
 
@@ -120,19 +121,37 @@ def patterns(text: str) -> dict[str, list[str]]:
 
 
 SPEC_OWNERS_FROM = "/errors/catalog.yaml"  # a spec is the API contract: same reviewers as the error catalog
+LEAD_OWNERS_FROM = "/standards/waivers.yaml"  # project rules can block merges: same reviewers as the waiver book
+CODE_AREA = "/src/"  # the template's code areas (auth, repository, transaction, audit) assume a src/ layout
 
 
-def protected_paths(name, source: Path, target: Path, repo, ref, write, spec_paths=()):
-    """Every protected path of the template, plus every spec file of the service (spec_paths, repo-relative),
-    must have an owner. The template does not name a spec file: where the specs are is the service's choice."""
+def drop_code_areas(template: str) -> str:
+    """For a service without src/: the template's /src/ lines would protect nothing, so they are left out, with a
+    note to give owners to the service's own auth, repository, transaction and audit code instead."""
+    lines = [line for line in template.splitlines() if not line.startswith(CODE_AREA)]
+    out = "\n".join(lines).replace(
+        "# Areas that scripts can only partially check (Group 1)",
+        "# Areas that scripts can only partially check (Group 1): this repo has no src/, so add a line with the\n"
+        "# backend leads for each place that holds authentication, repositories, transactions and audit (e.g. internal/...)")
+    return out + "\n"
+
+
+def protected_paths(name, source: Path, target: Path, repo, ref, write, spec_paths=(), project_paths=(), root=None):
+    """Every protected path of the template, plus every spec file of the service (spec_paths, repo-relative) and every
+    file of its project rules (project_paths), must have an owner. The template names neither: where they are is the
+    service's choice. The template's /src/ code areas apply only to a service that has src/ (root given)."""
     template = render(source.read_text(encoding="utf-8"), repo, ref)
+    if root is not None and not (Path(root) / CODE_AREA.strip("/")).is_dir():
+        template = drop_code_areas(template)
     want = patterns(template)
-    owners = " ".join(want.get(SPEC_OWNERS_FROM) or [])
-    extra = [f"/{p.lstrip('/')}" for p in spec_paths if f"/{p.lstrip('/')}" not in want]
-    spec_lines = [f"{p:<33} {owners}" for p in extra]
-    if extra:
-        template = template.rstrip("\n") + "\n\n# The service's OpenAPI specs (api-standards.config.yaml `specs`)\n" + "\n".join(spec_lines) + "\n"
-        want = patterns(template)
+    for paths, owners_from, heading in (
+            (spec_paths, SPEC_OWNERS_FROM, "The service's OpenAPI specs (api-standards.config.yaml `specs`)"),
+            (project_paths, LEAD_OWNERS_FROM, "The service's own rules (api-standards.config.yaml `project_rules`)")):
+        owners = " ".join(want.get(owners_from) or [])
+        extra = list(dict.fromkeys(f"/{p.lstrip('/')}" for p in paths if f"/{p.lstrip('/')}" not in want))
+        if extra:
+            template = template.rstrip("\n") + f"\n\n# {heading}\n" + "\n".join(f"{p:<33} {owners}" for p in extra) + "\n"
+            want = patterns(template)
     have = patterns(target.read_text(encoding="utf-8")) if target.exists() else {}
     missing = [p for p in want if not have.get(p)]
     if not missing:
@@ -161,14 +180,16 @@ def main() -> int:
     ap.add_argument("--config", type=Path, help="service config, for the spec paths that need an owner "
                                                 "(default: <root>/api-standards.config.yaml if it exists)")
     args = ap.parse_args()
-    spec_paths = []
+    spec_paths, project_paths = [], []
     config = args.config or args.root / "api-standards.config.yaml"
     if config.exists():
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import project_config
 
         try:
-            spec_paths = [s["path"] for s in project_config.load_full(config)[0]["specs"]]
+            cfg = project_config.load_full(config)[0]
+            spec_paths = [s["path"] for s in cfg["specs"]]
+            project_paths = project_config.project_files(cfg)
         except project_config.ConfigError as e:
             print(f"api-standards config error: {e}")
             return 1
@@ -184,7 +205,7 @@ def main() -> int:
     results += managed_block("guide for AI agents and developers", STANDARDS / "AGENTS.md", agents, args.repo, args.ref, args.write)
     results += managed_block("PR checklist", STANDARDS / "docs/pull_request_template.md", template, args.repo, args.ref, args.write)
     results += protected_paths("review gate", STANDARDS / "docs/CODEOWNERS.example", codeowners, args.repo, args.ref, args.write,
-                               spec_paths)
+                               spec_paths, project_paths, root)
 
     for r in results:
         print(r)
