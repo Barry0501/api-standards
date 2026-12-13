@@ -93,7 +93,7 @@ The old reason for not trusting the spec checker was "the spec is not tied to th
 | 2 | Version prefix (API-28) | Use `/v1`. The repo has no rule for it yet |
 | 3 | Cursor pagination (API-30) | Follow the repo: `page`/`page_size` by default, cursors only for infinite-scroll lists (COL-004) |
 | 4 | `ETag` caching for GET (API-31) | Use `Cache-Control: no-store` for user data (HDR-006) |
-| 5 | Group of timeouts and idempotency | `Idempotency-Key` for critical writes (HDR-004) is Group 1. Timeouts (REL-007) were made Group 1, then moved back to Group 2 the same day: no machine check here can see them (condition 3, section 6) |
+| 5 | Group of timeouts and idempotency | `Idempotency-Key` for critical writes (HDR-004) is Group 1. Timeouts (REL-007) were made Group 1, then moved back to Group 2 the same day: no machine check here can see them (condition 3, section 6). They move to Group 1 when a Semgrep rule for them runs in a gated stage with a canary; the full condition is next to `REL-007` in `rules/registry.yaml` |
 | 6 | "Token" in the framework | Means the session cookie of HDR-003 |
 
 **Owner of each overlap.** Each rule belongs to one tier only, so that one violation does not give two findings with two groups and two exemption books:

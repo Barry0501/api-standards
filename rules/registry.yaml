@@ -67,6 +67,11 @@ rules:
   REL-002: { group: 1, policy: conventions, title: "Audit trail for writes" }
   REL-003: { group: 2, policy: conventions, title: "Soft delete by default" }
   REL-006: { group: 2, policy: conventions, title: "Long-running tasks use 202 + job" }
+  # REL-007 moves to Group 1 (SHOULD → MUST in rules.md) once all of these hold (decided 2026-12-11; plan of
+  # 2026-12-13, decision 7): a Semgrep rule finds an HTTP, database, cache or queue client created or called without
+  # an explicit timeout, for the backend stack of the first module; it runs in a check.py stage that writes REL-007
+  # findings; a deliberately wrong fixture makes it fire (canary, as for every Group 1 rule); that stage is in the
+  # service's required_stages. Until then a violation needs a waiver (docs/purpose.md, section 5; docs/framework.md).
   REL-007: { group: 2, policy: conventions, title: "Timeouts on every outbound call" }
 
   # Tier 2: the framework document's criteria (API-01 to API-32), only what tier 1 does not own (docs/purpose.md,
