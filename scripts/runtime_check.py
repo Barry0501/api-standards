@@ -14,6 +14,8 @@ Rules checked (Group 1), with requests generated from the spec, nothing written 
     HDR-006  every response of an operation that requires a session has Cache-Control: no-store, unless the spec
              marks the operation x-shared-data: true; each GET also gets one plain request, so a success is seen
     MTH-005  a PUT body with one required field left out gets 422
+    ERR-006  on every 422 response of the run, error.details lists entries with a field and an issue from the issue
+             list (errors/catalog.yaml); when the probe broke known fields, every one of them is named
 
 What it does not cover: the STS-003 case of a body ID that names another tenant's or a deleted object (needs test
 data the spec does not describe), and leaks on code paths the generated requests do not reach.
@@ -39,6 +41,7 @@ import urllib.parse
 import uuid
 
 import engine
+import yaml
 
 TOOL = "runtime"
 METHODS = ("get", "post", "put", "patch", "delete")
@@ -48,6 +51,9 @@ MAX_INPUT_PROBES = 20      # per operation
 MAX_PUT_PROBES = 5         # MTH-005: required fields left out, per operation
 STALE_IF_MATCH = '"0"'     # HDR-005: versions start at 1, so "0" is never current
 SNIPPET = 160
+# ERR-006: the issue codes of error.details, shared with docs/rules.md#error-catalog.
+FIELD_PATH = re.compile(r"[a-z][a-z0-9_]*(\[\d+\]|\.[a-z][a-z0-9_]*)*")   # items[0].quantity
+ISSUES = frozenset(yaml.safe_load((engine.STANDARDS / "errors" / "catalog.yaml").read_text(encoding="utf-8"))["issues"])
 
 # 4xx answers that stop before the body is read: they say nothing about RES-006.
 NOT_REACHED = {401, 403, 404, 405, 409, 412, 428, 429}
@@ -307,15 +313,15 @@ def wrong_scalar(s):
     return {"string": 12345, "integer": "not-a-number", "number": "not-a-number", "boolean": "not-a-boolean"}.get(t)
 
 
-def input_probes(schema, body) -> list[tuple[str, bytes, str]]:
-    """STS-003: bad input in the body. (description, raw bytes, content type)."""
+def input_probes(schema, body) -> list[tuple[str, bytes, str, tuple]]:
+    """STS-003: bad input in the body. (description, raw bytes, content type, the body fields it makes invalid)."""
     j = "application/json; charset=utf-8"
     enc = lambda v: json.dumps(v).encode()  # noqa: E731
-    out = [("broken JSON", b'{"probe": ', j), ("an empty body", b"", j), ("a text/plain body", b"probe", "text/plain")]
+    out = [("broken JSON", b'{"probe": ', j, ()), ("an empty body", b"", j, ()), ("a text/plain body", b"probe", "text/plain", ())]
     s = flatten(schema)
     if isinstance(body, dict) and "object" in types_of(s):
         if s.get("required"):
-            out.append(("an empty object (required fields missing)", b"{}", j))
+            out.append(("an empty object (required fields missing)", b"{}", j, tuple(s["required"])))
         for k, sub in (s.get("properties") or {}).items():
             if k not in body:
                 continue
@@ -323,16 +329,23 @@ def input_probes(schema, body) -> list[tuple[str, bytes, str]]:
             t = (types_of(sub) or [None])[0]
             bad = wrong_scalar(sub)
             if t in ("string", "integer", "number", "boolean") and bad is not None:
-                out.append((f"a wrong type for body.{k}", enc({**body, k: bad}), j))
+                out.append((f"a wrong type for body.{k}", enc({**body, k: bad}), j, (k,)))
+            # ERR-006 expects body.k named only where the schema forbids the value: elsewhere the probe is valid input
+            # and a 422 may be about something else (a sample ID that does not exist, STS-003).
+            only = lambda forbidden: (k,) if forbidden else ()  # noqa: E731
             if t in ("integer", "number"):
-                out.append((f"a number too large for body.{k}", enc({**body, k: 10 ** 30}), j))
-                out.append((f"a negative number for body.{k}", enc({**body, k: -1}), j))
+                out.append((f"a number too large for body.{k}", enc({**body, k: 10 ** 30}), j,
+                            only("maximum" in sub or "exclusiveMaximum" in sub)))
+                out.append((f"a negative number for body.{k}", enc({**body, k: -1}), j,
+                            only(sub.get("minimum", -1) >= 0 or sub.get("exclusiveMinimum", -2) >= -1)))
             if t == "string":
                 if sub.get("enum"):
-                    out.append((f"a value outside the enum of body.{k}", enc({**body, k: "NOT_AN_ALLOWED_VALUE"}), j))
+                    out.append((f"a value outside the enum of body.{k}", enc({**body, k: "NOT_AN_ALLOWED_VALUE"}), j, (k,)))
                 elif sub.get("format") or sub.get("pattern"):
-                    out.append((f"a value that breaks the format of body.{k}", enc({**body, k: "%%not-valid%%"}), j))
-                out.append((f"a 100000-character string for body.{k}", enc({**body, k: "x" * 100_000}), j))
+                    out.append((f"a value that breaks the format of body.{k}", enc({**body, k: "%%not-valid%%"}), j,
+                                only(sub.get("pattern"))))
+                out.append((f"a 100000-character string for body.{k}", enc({**body, k: "x" * 100_000}), j,
+                            only(sub.get("maxLength", 100_000) < 100_000)))
     return out[:MAX_INPUT_PROBES]
 
 
@@ -373,6 +386,7 @@ class Run:
         self.private: set[str] = set()   # targets whose responses must not be cached (HDR-006)
         self.errors_seen = 0
         self.cache_checked = 0
+        self.details_checked = 0
 
     def add(self, rule: str, tool_id: str, target: str, location: str, message: str):
         key = (rule, tool_id, target)
@@ -404,6 +418,31 @@ class Run:
             self.add("ERR-004", "err-004", target, location,
                      f"{what}: the {r.status} response shows technical details ({m.group(0)[:80]!r}): {r.snippet()}")
 
+    def details(self, r: Response, target: str, location: str, what: str, fields: tuple):
+        """ERR-006 on every 422 of the run; fields are the body fields the probe made invalid."""
+        if r.status != 422:
+            return
+        self.details_checked += 1
+        err = r.error_body()
+        d = err.get("details") if err else None
+        problem = None
+        if not isinstance(d, list) or not d:
+            problem = (f"error.details is {json.dumps(d)[:60]}; a 422 must list one entry per invalid field")
+        else:
+            bad = [e for e in d if not (isinstance(e, dict) and isinstance(e.get("field"), str)
+                                        and FIELD_PATH.fullmatch(e["field"]) and e.get("issue") in ISSUES)]
+            if bad:
+                problem = (f"the details entry {json.dumps(bad[0], ensure_ascii=False)[:100]} needs field (the path "
+                           f"in the body, like items[0].quantity) and an issue from the issue list ({', '.join(sorted(ISSUES))})")
+            else:
+                named = [e["field"] for e in d]
+                missing = [k for k in fields if not any(n == k or n.startswith((k + ".", k + "[")) for n in named)]
+                if missing:
+                    problem = (f"error.details names {', '.join(named)} but not the invalid field(s) "
+                               f"{', '.join(missing)}; a 422 lists one entry per invalid field")
+        if problem:
+            self.add("ERR-006", "err-006", target, location, f"{what}: {problem}")
+
     def no_store(self, r: Response, target: str, location: str, what: str):
         """HDR-006 on every response of an operation that requires a session."""
         if r.status == 0 or target not in self.private:
@@ -416,10 +455,11 @@ class Run:
                      f"{what}: {r.status} with Cache-Control {value!r}; a response of an operation that requires a "
                      "session must have Cache-Control: no-store (or the spec marks it x-shared-data: true)")
 
-    def call(self, method, path, target, what, sts: bool = True, **kw) -> Response:
+    def call(self, method, path, target, what, sts: bool = True, fields: tuple = (), **kw) -> Response:
         r = self.client.send(method, path, **kw)
         location = f"{method.upper()} {self.client.url(path)}"
         self.no_store(r, target, location, what)
+        self.details(r, target, location, what, fields)
         if not sts:
             self.observe(r, target, location, what)
             return r
@@ -514,7 +554,7 @@ def put_probes(run: "Run", url_path: str, target: str, op_name: str, schema, bod
     for k in fields:
         partial = {n: v for n, v in body.items() if n != k}
         r = run.call("put", url_path, target, f"MTH-005 probe, body.{k} left out", body=json.dumps(partial).encode(),
-                     headers=operation_headers(params))
+                     fields=(k,), headers=operation_headers(params))
         statuses.append(r.status)
         err = r.error_body() or {}
         if r.status == 0 or r.status >= 500:
@@ -591,9 +631,9 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
                                 f"{op_name} accepted {what}: got {got}, expected {expected}: {r.snippet()}")
                 if statuses and not reached:
                     run.unreached.append((op_name, set(statuses)))
-                for what, raw, ctype in input_probes(schema, body):
+                for what, raw, ctype, fields in input_probes(schema, body):
                     run.call(method, url_path, target, f"STS-003 probe, {what}", body=raw, content_type=ctype,
-                             headers=operation_headers(params))
+                             fields=fields, headers=operation_headers(params))
             elif method == "get":
                 statuses = [run.call("get", url_path, target, "a plain GET", sts=False,
                                      headers=operation_headers(params)).status]
@@ -638,7 +678,8 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
                                          spec_name))
     notes.append(f"base.runtime ({spec_name}): {client.sent} request(s), {shape_total} RES-006 probe(s) "
                  f"({shape_ok} answered 400), {run.errors_seen} error response(s) checked for ERR-004 and ERR-005, "
-                 f"{run.cache_checked} response(s) checked for HDR-006. "
+                 f"{run.cache_checked} response(s) checked for HDR-006, {run.details_checked} 422 response(s) "
+                 "checked for ERR-006. "
                  "Not covered: STS-003 for body IDs of another tenant or deleted objects")
     return out, notes
 

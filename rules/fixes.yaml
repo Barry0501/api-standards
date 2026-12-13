@@ -114,6 +114,16 @@ fixes:
       Set `X-Request-Id` in the first middleware (reuse a valid client UUID, otherwise generate one), keep it in the
       request context, and have the shared error handler copy it into `error.trace_id`. Errors raised before your
       middleware (framework 404/405, body parser errors) must go through the same handler.
+  ERR-006:
+    how: >-
+      Build every `422` in the shared validation handler from the validator's full error list, not its first error:
+      one `details` entry per invalid field, `field` the path in the body (`items[0].quantity`), `issue` a code of
+      the issue list (`REQUIRED`, `INVALID_FORMAT`, `TOO_SHORT`, `TOO_LONG`, `OUT_OF_RANGE`, `MUST_BE_POSITIVE`,
+      `NOT_ALLOWED_VALUE`, `INVALID_STATE_TRANSITION`). A `422` raised by business code names the field it is about.
+    example: |
+      { "error": { "code": "VALIDATION_FAILED", "message": "The request has invalid fields",
+                   "details": [ { "field": "items[0].quantity", "issue": "OUT_OF_RANGE" },
+                                { "field": "note", "issue": "TOO_LONG" } ], "trace_id": "..." } }
   HDR-001:
     how: Declare `X-Request-Id` on every response, including errors.
     example: |

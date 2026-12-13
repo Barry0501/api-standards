@@ -16,3 +16,8 @@ codes:
   RATE_LIMITED: { http: 429, meaning: "Rate limit exceeded" }
   INTERNAL_ERROR: { http: 500, meaning: "Unexpected server error" }
   SERVICE_UNAVAILABLE: { http: 503, meaning: "Overload, maintenance, or failing external dependency" }
+
+# The issue codes of error.details (ERR-006): every details entry has a field (the path in the body) and one of these.
+# Like the codes above, released issue codes are never removed and never change meaning.
+issues: [REQUIRED, INVALID_FORMAT, TOO_SHORT, TOO_LONG, OUT_OF_RANGE, MUST_BE_POSITIVE, NOT_ALLOWED_VALUE,
+         INVALID_STATE_TRANSITION]
