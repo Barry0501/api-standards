@@ -32,7 +32,7 @@ This file is a summary. The rule text of every rule, with who scans it (`Scan: C
 Responses go through a DTO, never a database entity (GEN-003) · multi-step writes in one transaction, with no calls to external systems inside it (REL-001) · an explicit timeout on every outbound call (HTTP, database, cache, queue), a failing dependency returns `503` (REL-007) · non-CRUD actions: `POST /<resource>/{id}/<verb>` · partial updates use `PATCH` (JSON Merge Patch) · filter with parameters named after the field, ranges use `_from`/`_to` · soft delete · jobs over 10 seconds return `202` + a job.
 
 ## Group 3 — recommendations
-Nest at most 2 levels · return the full object after a write · `_at` / `_date` suffixes · `Location` on `201`, `Retry-After` on `429`/`503`.
+Nest at most 2 levels · return the full object after a write · `_at` / `_date` suffixes · `Location` on `201`, `Retry-After` on `429`/`503`, `Deprecation` + `Sunset` on a deprecated operation (HDR-007).
 
 ## Check before opening a PR
 Run from the service repo root, with api-standards checked out at the `standards_version` the config declares:

@@ -190,7 +190,7 @@ Under the framework, tier 2 is meant to cover most of the rest: comparing routes
 
 ## Place in the ontology framework
 
-APIs are built from an ontology, as set out in the "API criteria control framework" document (criteria `API-01` to `API-32`). This repo is **tier 1** of that model; the framework is **tier 2**.
+APIs are built from an ontology, as set out in the "API criteria control framework" document ([framework.md](framework.md), criteria `API-01` to `API-32`). This repo is **tier 1** of that model; the framework is **tier 2**.
 
 | | Tier 1: this repo | Tier 2: the framework |
 |---|---|---|

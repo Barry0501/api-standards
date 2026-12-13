@@ -203,7 +203,7 @@ VI_RULES = {
     "COL-004": "Phân trang cursor", "COL-005": "Lọc bằng tham số đặt theo tên field",
     "HDR-001": "X-Request-Id trên mọi response", "HDR-002": "Content-Type JSON UTF-8", "HDR-003": "Đăng nhập bằng cookie phiên HttpOnly",
     "HDR-004": "Idempotency-Key cho ghi quan trọng", "HDR-005": "ETag và If-Match (khóa lạc quan)", "HDR-006": "Không cache dữ liệu người dùng",
-    "HDR-007": "Location và Retry-After", "HDR-008": "Header tùy biến",
+    "HDR-007": "Location, Retry-After, Deprecation và Sunset", "HDR-008": "Header tùy biến",
     "REL-001": "Transaction cho ghi nhiều bước", "REL-002": "Audit trail cho ghi", "REL-003": "Xóa mềm", "REL-006": "Tác vụ dài trả 202 + job",
     "REL-007": "Timeout cho mọi lời gọi ra ngoài",
 }

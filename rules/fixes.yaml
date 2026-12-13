@@ -166,7 +166,9 @@ fixes:
       the shared response middleware. Data that is the same for every user and not sensitive: mark the operation
       `x-shared-data: true` in the spec.
   HDR-007:
-    how: Add a `Location` header to `201` responses and `Retry-After` (seconds) to `429` and `503`.
+    how: >-
+      Add a `Location` header to `201` responses and `Retry-After` (seconds) to `429` and `503`. On an operation
+      marked `deprecated: true`, declare and send `Deprecation` and `Sunset` on its `2xx` responses.
   HDR-008:
     how: Remove the custom header or use a standard one. Header names are `Kebab-Case`.
   MTH-001:

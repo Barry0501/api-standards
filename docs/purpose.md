@@ -1,6 +1,6 @@
 # api-standards: purpose, role, next steps
 
-Updated 2026-12-11. This is the repo's only design document; the other design documents were dropped (see section 10).
+Updated 2026-12-13. This is the repo's only design document; the other design documents were dropped (see section 10).
 
 ## 1. Purpose
 
@@ -8,7 +8,7 @@ Updated 2026-12-11. This is the repo's only design document; the other design do
 
 What is graded is the API a client really calls, not the documents or the steps that led to it.
 
-Since 2026-12-11, APIs are built the ontology way set out in the "API criteria control framework" document (from here on the **framework**, 32 criteria `API-01` to `API-32`). This repo is **tier 1** of that model; the framework is **tier 2** (section 2).
+Since 2026-12-11, APIs are built the ontology way set out in the "API criteria control framework" document ([framework.md](framework.md), from here on the **framework**, 32 criteria `API-01` to `API-32`). This repo is **tier 1** of that model; the framework is **tier 2** (section 2).
 
 The question for judging a new feature of the repo:
 
@@ -93,7 +93,7 @@ The old reason for not trusting the spec checker was "the spec is not tied to th
 | 2 | Version prefix (API-28) | Use `/v1`. The repo has no rule for it yet |
 | 3 | Cursor pagination (API-30) | Follow the repo: `page`/`page_size` by default, cursors only for infinite-scroll lists (COL-004) |
 | 4 | `ETag` caching for GET (API-31) | Use `Cache-Control: no-store` for user data (HDR-006) |
-| 5 | Group of timeouts and idempotency | `Idempotency-Key` for critical writes (HDR-004) is Group 1. Timeouts (REL-007) were made Group 1, then moved back to Group 2 the same day: no machine check here can see them (condition 3, section 6) |
+| 5 | Group of timeouts and idempotency | `Idempotency-Key` for critical writes (HDR-004) is Group 1. Timeouts (REL-007) were made Group 1, then moved back to Group 2 the same day: no machine check here can see them (condition 3, section 6). They move to Group 1 when a Semgrep rule for them runs in a gated stage with a canary; the full condition is next to `REL-007` in `rules/registry.yaml` |
 | 6 | "Token" in the framework | Means the session cookie of HDR-003 |
 
 **Owner of each overlap.** Each rule belongs to one tier only, so that one violation does not give two findings with two groups and two exemption books:
@@ -101,7 +101,7 @@ The old reason for not trusting the spec checker was "the spec is not tied to th
 | Framework criterion | Belongs to |
 |---|---|
 | API-27 | ERR-001 (tier 1) |
-| API-28 | New URL rule (tier 1) |
+| API-28 | New URL rule `URL-001` (tier 1); `Deprecation`/`Sunset` headers: `HDR-007` (tier 1, Group 3, 2026-12-13) |
 | API-30 | COL-001, COL-004 (tier 1) |
 | API-31 | HDR-006 (tier 1); response compression is left to the gateway |
 | API-13 | HDR-004 (tier 1, Group 1) |
@@ -110,7 +110,7 @@ The old reason for not trusting the spec checker was "the spec is not tied to th
 | API-14 | Pagination: COL-001 (tier 1). `maxLength`, `maxItems`, body size limit: tier 2 |
 | API-11 | Error codes: ERR-003 (tier 1). Breaking changes in the spec (oasdiff): tier 2 |
 
-After the split, the framework keeps about 20 criteria on the ontology, security and operations. The framework document must be updated by whoever owns it to match the decisions above; this repo does not change it.
+After the split, the framework keeps 22 criteria on the ontology, security and operations. The framework document was updated to match on 2026-12-13, when it moved into the repo as [framework.md](framework.md) (section 12): its catalogue has an Owner column, and `scripts/test_repo_boundaries.py` keeps its owners and groups equal to `registry.yaml`.
 
 Not confirmed: API-18 (idempotency for ordinary creates) stays in Group 2.
 
@@ -213,7 +213,7 @@ Proposed order:
 
 1. ~~**Put the decisions of section 5 into the repo.**~~ Done 2026-12-11 (section 5), released as `v1.4.0`.
 2. ~~**Decide the exemption book**~~ Done 2026-12-11: one waiver book for both tiers (condition 2, section 6). Next, with the framework's owner: machine checks for the waiver rules the gate does not check yet.
-3. ~~**Add tier 2's API-xx codes to `registry.yaml`**~~ Done 2026-12-11: 22 criteria (condition 1, section 6). The framework document must be updated by its owner to match: API-10 and API-24 report as `ERR-004` and `STS-003`, and the waiver format is the one in `docs/waivers.example.yaml`.
+3. ~~**Add tier 2's API-xx codes to `registry.yaml`**~~ Done 2026-12-11: 22 criteria (condition 1, section 6). The framework document was updated to match on 2026-12-13 ([framework.md](framework.md)): API-10 and API-24 report as `ERR-004` and `STS-003`, and the waiver format is the one in `docs/waivers.example.yaml`.
 4. ~~**Replace the "write the spec by hand first" workflow.**~~ Done 2026-12-11 for the guidance and the skills (problem 2, section 8); to try on the first generated module.
 5. ~~**Machine checks for the Group 1 rules that only AI checked.**~~ Done 2026-12-11 (condition 3, section 6). Next: run the runtime stage on a real service, with `runtime.start_command` in its CI, and compare with the 2026-12-09 probe of the same backend.
 6. **Run tier 1 on the specs the generator produces** for the golden path module; each violation is a generator bug.
@@ -275,3 +275,19 @@ The first proposal ran the project ruleset on `examples/orders.openapi.yaml` and
 - A project rule that contradicts tier 1 only in prose: the witness cannot see it; the review and the CODEOWNERS approval are the controls.
 - Code outside `dir` that a check script imports or calls (a shared library, a tool on the `PATH`), or a check `command` that runs a script outside `dir`: the config cannot see inside a shell command. The canaries limit the damage, since a rule that stops firing on its known-bad fixture fails, but a change that skips only real code is not caught.
 - Group 2 and 3 rules of a check need no canary: one that stops firing is not caught.
+
+## 12. One repo for both tiers (2026-12-13)
+
+**Decision.** `api-standards` will hold tier 2's ontology parts as well as tier 1: the ontology meta-schema, the `base` ontology shared by every organisation, and the generator, in their own directories `ontology/` and `generator/`. Services receive all of it the same way they receive tier 1 today: the Claude Code plugin, the reusable CI workflow and the project template, pinned by `standards_version`. Two repos (one per tier) is postponed, not rejected. Organisation-specific content stays in that organisation's repos.
+
+**What it costs.**
+
+| Cost | How it is limited |
+|---|---|
+| `VERSION` moves for ontology and generator changes too, so a service that uses only tier 1 sees releases that do not concern it | Release notes say which parts each release touches: tier 1 rules, checking tools, ontology, generator, gate |
+| The two tiers change at different speeds (section 2), now in one history | The boundary below keeps them apart in the code, so a later split is a move of two directories |
+| One set of owners for two kinds of change | CODEOWNERS can give `ontology/` and `generator/` their own owners when there are people for them |
+
+**Boundary: tier 1 never imports tier 2.** Dependencies go one way (section 2). `generator/` may read tier 1 files (`schemas/v1/common.yaml`, `errors/catalog.yaml`, `rules.md`); tier 1 code (`scripts/`, `spectral/`) never imports code from `ontology/` or `generator/`, and never puts them on its import path. `gate.py` is the shared evaluator: it may read ontology **data** (the `critical` flag, sensitive DataFields, to raise Group 2 and 3 to Group 1), but imports no code from either directory. Machine check: `scripts/test_repo_boundaries.py`. The rule holds from the first file in `ontology/`, so the boundary exists before anything can cross it.
+
+**Owners.** The framework document is in the repo since 2026-12-13, as [framework.md](framework.md) (English translation of the 2026-12-02 original), so that CODEOWNERS can protect it. `.github/CODEOWNERS` names three roles: the framework owner (`docs/framework.md`), the G4 signer (`rules/registry.yaml`: lowering a group) and the waiver approver (`scripts/gate.py`, `docs/waivers.example.yaml`). Until the roles are staffed one person holds all three, so the framework's "owner differs from approver" cannot hold yet and "Require review from Code Owners" stays off. In a service repo the waiver approver is the owner of `standards/waivers.yaml` in that service's CODEOWNERS (`docs/CODEOWNERS.example`).

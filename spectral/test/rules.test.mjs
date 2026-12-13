@@ -141,6 +141,19 @@ test("HDR-008: allowed standard headers pass, custom headers do not", () => {
   assert.equal(run("X-Custom").length, 1);
 });
 
+test("HDR-007: a deprecated operation returns Deprecation and Sunset; HDR-008 allows both", () => {
+  const rule = RULE_FUNCTIONS.find((r) => r.id === "hdr-007");
+  const custom = makeRuleFunctions().find((r) => r.id === "hdr-008");
+  const doc = (deprecated, headers) => ({ openapi: "3.1.0", paths: { "/v1/orders": { get: { ...(deprecated ? { deprecated: true } : {}),
+    responses: { "200": { headers }, "404": {} } } } } });
+  const both = { Deprecation: {}, Sunset: {} };
+  assert.deepEqual(rule.fn(doc(true, both)), [], "both headers on the 2xx");
+  assert.deepEqual(rule.fn(doc(false, {})), [], "not deprecated: nothing asked");
+  assert.deepEqual(rule.fn(doc(true, { Deprecation: {} })).map((r) => r.message), ["Response 200 of a deprecated operation should have the Sunset header"]);
+  assert.equal(rule.fn(doc(true, {})).length, 2, "the 404 is not asked");
+  assert.deepEqual(custom.fn(doc(true, both), custom.options), [], "HDR-008 allows Deprecation and Sunset");
+});
+
 test("URL-001: the major version is on every path or at the end of every server URL, not both and not neither", () => {
   const rule = RULE_FUNCTIONS.find((r) => r.id === "url-001");
   const run = (servers, paths) =>

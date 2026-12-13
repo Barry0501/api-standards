@@ -9,7 +9,7 @@ const ALLOWED_STATUS = ["200", "201", "202", "204", "400", "401", "403", "404", 
 const ALLOWED_TOP_LEVEL = ["data", "pagination", "error", "meta"];
 const ALLOWED_HEADERS = [
   "x-request-id", "content-type", "cookie", "set-cookie", "origin", "idempotency-key", "etag", "if-match",
-  "cache-control", "location", "retry-after", "accept-language",
+  "cache-control", "location", "retry-after", "deprecation", "sunset", "accept-language",
   // standard HTTP headers allowed by HDR-008
   "content-length", "accept-ranges", "referrer-policy",
   "content-range", "content-disposition", "content-security-policy", "range", "www-authenticate", "allow",
@@ -859,6 +859,11 @@ export function hdr007LocationRetryAfter(doc) {
     const h = headerNames(r.response.headers);
     if (r.code === "201" && !h.includes("location")) out.push(res("Response 201 should have the Location header", r.rpath));
     if ((r.code === "429" || r.code === "503") && !h.includes("retry-after")) out.push(res(`Response ${r.code} should have the Retry-After header`, r.rpath));
+    if (r.op.deprecated === true && /^2\d\d$/.test(r.code)) {
+      for (const [name, key] of [["Deprecation", "deprecation"], ["Sunset", "sunset"]]) {
+        if (!h.includes(key)) out.push(res(`Response ${r.code} of a deprecated operation should have the ${name} header`, r.rpath));
+      }
+    }
   }
   return out;
 }

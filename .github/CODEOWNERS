@@ -1,0 +1,33 @@
+# Owners of api-standards itself. Not the template for service repos: that is docs/CODEOWNERS.example.
+# The three roles the framework needs (docs/framework.md, "Handling by group" and "Waivers for Group 2"):
+#   framework owner  keeps docs/framework.md in step with the repo's decisions (docs/purpose.md, section 5)
+#   G4 signer        approves lowering a criterion's or a rule's group (rules/registry.yaml, docs/framework.md)
+#   waiver approver  approves the waiver rules: the gate that checks them and the waiver book template
+# Placeholder until the roles are staffed (2026-12-13): one person holds all three. While one person holds them,
+# the framework's "owner differs from approver" cannot hold, and GitHub does not let an author approve their own PR,
+# so "Require review from Code Owners" stays off in branch protection. Replace the handle per role when people join.
+# The last matching line wins, so the role lines come after the broad ones.
+
+# Default owner
+*                                 @Barry0501
+
+# The checking tools and shared files a service pins (loosening one loosens every service)
+/spectral/                        @Barry0501
+/schemas/                         @Barry0501
+/errors/                          @Barry0501
+/scripts/                         @Barry0501
+/.github/                         @Barry0501
+/AGENTS.md                        @Barry0501
+/CLAUDE.md                        @Barry0501
+
+# Framework owner
+/docs/framework.md                @Barry0501
+/docs/purpose.md                  @Barry0501
+
+# G4 signer: groups live in the registry; lowering one needs this owner's approval
+/rules/registry.yaml              @Barry0501
+/docs/rules.md                    @Barry0501
+
+# Waiver approver: the waiver rules and the template of the waiver book
+/scripts/gate.py                  @Barry0501
+/docs/waivers.example.yaml        @Barry0501
