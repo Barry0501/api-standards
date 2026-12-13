@@ -12,6 +12,8 @@ Faults:
     no-if-match ignores If-Match: writes without it and with a stale one                           (HDR-005)
     cache       sends no Cache-Control: no-store                                                   (HDR-006)
     put-partial a PUT body missing a required field is accepted, the field filled in               (MTH-005)
+    no-details  a 422 has an empty details list                                                    (ERR-006)
+    first-only  a 422 names only the first invalid field                                           (ERR-006)
 
 Run on its own (a demo of the runtime stage, or a stand-in service in tests):
     python3 scripts/runtime_canary.py examples/orders.openapi.yaml 8000 [fault ...]
@@ -27,50 +29,48 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import runtime_check as rc
 
-FAULTS = ("positional", "crash", "leak", "trace-id", "no-if-match", "cache", "put-partial")
-CANARY_RULES = {"RES-006", "STS-003", "ERR-004", "ERR-005", "HDR-005", "HDR-006", "MTH-005"}
+FAULTS = ("positional", "crash", "leak", "trace-id", "no-if-match", "cache", "put-partial", "no-details", "first-only")
+CANARY_RULES = {"RES-006", "STS-003", "ERR-004", "ERR-005", "HDR-005", "HDR-006", "MTH-005", "ERR-006"}
 CURRENT_VERSION = '"1"'   # the ETag of every object of the fake service
 LEAK = 'Traceback (most recent call last):\n  File "/app/orders/views.py", line 42, in create\npsycopg2.errors.DataError'
 
 
-def problem(schema, value, path="body"):
-    """None when value fits schema; else ('400', why) for a wrong JSON type, ('422', why) for a broken constraint."""
+def problems(schema, value, path=""):
+    """Every way value breaks schema: (status, field, issue, why). '400' for a wrong JSON type, '422' for a broken
+    constraint; field is the path in the body (ERR-006), issue a code of the issue list."""
     s = rc.flatten(schema)
+    where = path or "the body"
     if value is None:
-        return None if rc.nullable(s) or not rc.types_of(s) else ("400", f"{path} is null")
+        return [] if rc.nullable(s) or not rc.types_of(s) else [("400", path, None, f"{where} is null")]
     t = (rc.types_of(s) or [None])[0]
     ok = {"object": isinstance(value, dict), "array": isinstance(value, list), "string": isinstance(value, str),
           "boolean": isinstance(value, bool), "integer": isinstance(value, int) and not isinstance(value, bool),
           "number": isinstance(value, (int, float)) and not isinstance(value, bool)}.get(t, True)
     if not ok:
-        return ("400", f"{path} must be {t}")
+        return [("400", path, None, f"{where} must be {t}")]
+    out = []
+    child = lambda k: f"{path}.{k}" if path else k  # noqa: E731
     if t == "object":
         for k in s.get("required") or []:
             if k not in value:
-                return ("422", f"{path}.{k} is required")
+                out.append(("422", child(k), "REQUIRED", f"{child(k)} is required"))
         for k, sub in (s.get("properties") or {}).items():
             if k in value:
-                p = problem(sub, value[k], f"{path}.{k}")
-                if p:
-                    return p
+                out += problems(sub, value[k], child(k))
     if t == "array":
         for i, item in enumerate(value):
-            p = problem(s.get("items") or {}, item, f"{path}[{i}]")
-            if p:
-                return p
+            out += problems(s.get("items") or {}, item, f"{path}[{i}]")
     if t == "string":
         if "maxLength" in s and len(value) > s["maxLength"]:
-            return ("422", f"{path} is too long")
+            out.append(("422", path, "TOO_LONG", f"{where} is too long"))
         if s.get("enum") and value not in s["enum"]:
-            return ("422", f"{path} is not an allowed value")
+            out.append(("422", path, "NOT_ALLOWED_VALUE", f"{where} is not an allowed value"))
         if s.get("pattern") and not re.search(s["pattern"], value):
-            return ("422", f"{path} has the wrong format")
+            out.append(("422", path, "INVALID_FORMAT", f"{where} has the wrong format"))
     if t in ("integer", "number"):
-        if "minimum" in s and value < s["minimum"]:
-            return ("422", f"{path} is too small")
-        if "maximum" in s and value > s["maximum"]:
-            return ("422", f"{path} is too large")
-    return None
+        if ("minimum" in s and value < s["minimum"]) or ("maximum" in s and value > s["maximum"]):
+            out.append(("422", path, "OUT_OF_RANGE", f"{where} is out of range"))
+    return out
 
 
 class FakeService:
@@ -140,11 +140,12 @@ class FakeService:
         h.end_headers()
         h.wfile.write(body)
 
-    def error(self, h, status, code, message, rid):
+    def error(self, h, status, code, message, rid, details=()):
         if "leak" in self.faults:
             message = f"{message}: {LEAK}"
         trace = str(uuid.uuid4()) if "trace-id" in self.faults else rid
-        self.send(h, status, {"error": {"code": code, "message": message, "details": [], "trace_id": trace}}, rid)
+        details = [] if "no-details" in self.faults else list(details)[:1] if "first-only" in self.faults else list(details)
+        self.send(h, status, {"error": {"code": code, "message": message, "details": details, "trace_id": trace}}, rid)
 
     def handle(self, h, method):
         rid = str(uuid.uuid4())
@@ -222,12 +223,13 @@ class FakeService:
         if method == "put" and "put-partial" in self.faults and isinstance(body, dict):
             s = rc.flatten(schema)
             body = {**{k: rc.sample((s.get("properties") or {}).get(k, {})) for k in s.get("required") or []}, **body}
-        p = problem(schema, body)
-        if p:
-            status, why = p
-            if status == "400":
-                return self.error(h, 400, "INVALID_REQUEST", why, rid)
-            return self.error(h, 422, "VALIDATION_FAILED", why, rid)
+        found = problems(schema, body)
+        syntax = [why for status, _, _, why in found if status == "400"]
+        if syntax:
+            return self.error(h, 400, "INVALID_REQUEST", syntax[0], rid)
+        if found:
+            return self.error(h, 422, "VALIDATION_FAILED", "; ".join(why for *_, why in found), rid,
+                              [{"field": f, "issue": i} for _, f, i, _ in found])
         return self.send(h, 201 if method == "post" else 200, {"data": body}, rid)
 
     def positional(self, schema, value):

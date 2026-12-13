@@ -49,7 +49,7 @@ rules:
   ERR-003: { group: 1, policy: conventions, title: "Error codes never change meaning and are never removed" }
   ERR-004: { group: 1, policy: conventions, title: "message contains no technical details" }
   ERR-005: { group: 1, policy: conventions, title: "trace_id equals X-Request-Id" }
-  ERR-006: { group: 3, policy: conventions, title: "details pinpoints the invalid field" }
+  ERR-006: { group: 1, policy: conventions, title: "details pinpoints the invalid field" }
   COL-001: { group: 1, policy: conventions, title: "Every list must be paginated" }
   COL-002: { group: 1, policy: conventions, title: "Structure of pagination" }
   COL-003: { group: 1, policy: conventions, title: "Sorting via the sort parameter" }

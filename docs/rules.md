@@ -1,7 +1,7 @@
 # API Conventions — rule text
 
 > Rule text only (the version of the conventions is in the `VERSION` file); the reasons live in the source document "Conventions v1.0".
-> `Scan:` **CI** = `scripts/check.py` or the framework's tests; for `STS-003`, `RES-006`, `ERR-004`, `ERR-005`, `HDR-006` that is
+> `Scan:` **CI** = `scripts/check.py` or the framework's tests; for `STS-003`, `RES-006`, `ERR-004`, `ERR-005`, `ERR-006`, `HDR-006` that is
 > the stage `base.runtime`, which probes a running, disposable instance · **AI** = an agent reviewing the service's spec and code.
 > Groups and exemptions are set in `rules/registry.yaml`, not here.
 
@@ -349,10 +349,15 @@ response of its run.
 
 <a id="err-006"></a>
 ### ERR-006 `details` pinpoints the invalid field
-Scan: AI
+Scan: CI + AI
 
-A `422` SHOULD have one `details` entry per invalid field: `field` is the path in the body, `issue` an
-`UPPER_SNAKE_CASE` code from the [issue list](#error-catalog).
+A `422` MUST have one `details` entry per invalid field: `field` is the path in the body (`items[0].quantity`),
+`issue` a code from the [issue list](#error-catalog) (machine-readable: `issues` in `errors/catalog.yaml`).
+
+CI: `base.runtime` checks every `422` of its run: `details` is not empty, every entry has a `field` and an `issue` from
+the list, and when the probe broke known body fields (a required field left out, a value out of range, a value outside
+an enum ...), each of them is named. Review: `422` answers the run does not reach (business rules, nested fields) and
+that the handler reports every invalid field, not only the first.
 
 ---
 

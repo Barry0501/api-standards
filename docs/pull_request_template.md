@@ -16,6 +16,7 @@ in `docs/rules.md` of the api-standards repo, at the version your CI uses. Mark 
 - [ ] [MTH-002](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#mth-002): GET endpoints do not modify data
 - [ ] [STS-002](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#sts-002): status codes are used with the correct meaning (400/422, 409/412, 403/404)
 - [ ] [ERR-004](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#err-004): error messages do not expose technical details
+- [ ] [ERR-006](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#err-006): every 422 lists one `details` entry per invalid field, not only the first (CI checks only the 422s its probes reach)
 - [ ] [HDR-003](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#hdr-003): the session cookie has `HttpOnly; Secure; SameSite=Lax; Path=/` and no `Domain`; logout invalidates it; writes reject a missing or foreign `Origin`
 - [ ] [REL-002](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#rel-002): new write operations are audited
 - [ ] [tenant_id](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#no-code) comes only from the authenticated session; new queries are filtered by it
@@ -34,6 +35,3 @@ in `docs/rules.md` of the api-standards repo, at the version your CI uses. Mark 
 ### Group 2 waivers
 - [ ] Every remaining Group 2 warning or review finding has a waiver in `standards/waivers.yaml` (rule code, target, reason, compensating control, at most 14 days)
 - [ ] A backend lead has approved those waivers
-
-### Group 3 — recommendations (reviewer points out, author decides)
-- [ ] [ERR-006](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#err-006): 422 errors list one `details` entry per invalid field

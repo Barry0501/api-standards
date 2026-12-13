@@ -43,7 +43,7 @@ def test_a_correct_service_gets_no_finding(doc):
 
 @pytest.mark.parametrize("fault, rule", [("positional", "RES-006"), ("crash", "STS-003"), ("leak", "ERR-004"),
                                          ("trace-id", "ERR-005"), ("no-if-match", "HDR-005"), ("cache", "HDR-006"),
-                                         ("put-partial", "MTH-005")])
+                                         ("put-partial", "MTH-005"), ("no-details", "ERR-006"), ("first-only", "ERR-006")])
 def test_each_planted_fault_gives_exactly_its_rule(doc, fault, rule):
     found, _ = run_against(doc, [fault])
     assert rules(found) == {rule}, [f["message"] for f in found]
@@ -159,6 +159,64 @@ def test_mth005_probes_leave_out_each_required_field(doc):
     found, _ = run_against(doc, ["put-partial"])
     msgs = [f["message"] for f in found if f["rule"] == "MTH-005"]
     assert len(msgs) == 1 and "left out" in msgs[0] and "more request(s) like it" in msgs[0]
+
+
+def err006(status, details, fields=()):
+    run = rc.Run("api", None)
+    body = json.dumps({"error": {"code": "VALIDATION_FAILED", "message": "x", "details": details, "trace_id": "r"}})
+    run.details(rc.Response(status, {}, body.encode()), "t", "POST /x", "probe", fields)
+    return [f["message"] for f in run.findings()]
+
+
+@pytest.mark.parametrize("details, fields, match", [
+    ([], (), "a 422 must list one entry per invalid field"),
+    (None, (), "a 422 must list one entry per invalid field"),
+    ([{"field": "note"}], (), "an issue from the issue list"),
+    ([{"field": "note", "issue": "BAD_NOTE"}], (), "an issue from the issue list"),
+    ([{"field": "", "issue": "REQUIRED"}], (), "needs field"),
+    ([{"field": "/note", "issue": "REQUIRED"}], (), "needs field"),
+    ([{"field": "note", "issue": "TOO_LONG"}], ("items",), "not the invalid field(s) items"),
+    ([{"field": "items_count", "issue": "REQUIRED"}], ("items",), "not the invalid field(s) items"),
+])
+def test_err006_a_422_must_name_each_invalid_field(details, fields, match):
+    msgs = err006(422, details, fields)
+    assert len(msgs) == 1 and match in msgs[0], msgs
+
+
+@pytest.mark.parametrize("status, details, fields", [
+    (422, [{"field": "items[0].quantity", "issue": "OUT_OF_RANGE"}, {"field": "note", "issue": "TOO_LONG"}],
+     ("items", "note")),
+    (422, [{"field": "shipping_address.city", "issue": "REQUIRED"}], ("shipping_address",)),
+    (400, [], ("items",)),   # only 422 answers are graded
+])
+def test_err006_passes_when_every_invalid_field_is_named(status, details, fields):
+    assert err006(status, details, fields) == []
+
+
+def test_err006_probes_say_which_fields_they_break(doc):
+    schema = rc.json_schema(doc["paths"]["/orders"]["post"])
+    probes = {w: f for w, _, _, f in rc.input_probes(schema, rc.sample(schema))}
+    assert probes["an empty object (required fields missing)"] == tuple(rc.flatten(schema)["required"])
+    assert probes["broken JSON"] == ()
+    named = {w: f for w, f in probes.items() if f and "body." in w}
+    assert named and all(f == (w.rsplit("body.", 1)[1],) for w, f in named.items())
+
+
+def test_err006_does_not_expect_a_field_the_schema_allows():
+    schema = {"type": "object", "required": ["customer_id"], "properties": {
+        "customer_id": {"type": "string"}, "note": {"type": "string"}, "count": {"type": "integer"},
+        "qty": {"type": "integer", "minimum": 1, "maximum": 99}, "code": {"type": "string", "pattern": "^[A-Z]+$"},
+        "name": {"type": "string", "maxLength": 80}}}
+    body = {"customer_id": "c1", "note": "n", "count": 1, "qty": 1, "code": "AB", "name": "x"}
+    probes = {w: f for w, _, _, f in rc.input_probes(schema, body)}
+    for w in ["a 100000-character string for body.note", "a number too large for body.count",
+              "a negative number for body.count"]:
+        assert probes[w] == (), w
+    for w, k in [("a number too large for body.qty", "qty"), ("a negative number for body.qty", "qty"),
+                 ("a value that breaks the format of body.code", "code"), ("a 100000-character string for body.name", "name")]:
+        assert probes[w] == (k,), w
+    # a compliant service that also rejects the unknown sample ID is not flagged
+    assert err006(422, [{"field": "customer_id", "issue": "NOT_ALLOWED_VALUE"}], probes["a negative number for body.count"]) == []
 
 
 @pytest.mark.parametrize("text", [
