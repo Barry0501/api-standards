@@ -31,7 +31,7 @@ The earlier (further left) a fault is caught, the cheaper it is. Every fault tha
 
 ## API criteria catalogue
 
-Group 1 is invariant, Group 2 is blocked unless waived, Group 3 is a ratchet. Of the 32 criteria, 22 are owned by this document (13 Group 1, 7 Group 2, 2 Group 3) and 10 by a tier 1 rule of [rules.md](rules.md) (column Owner); for those 10 the group is the tier 1 rule's, set in `rules/registry.yaml`, and a tool that finds a violation reports the tier 1 code. Check level: **A** is a complete static check; **B** is a check by tests generated from the ontology, whose coverage equals the ontology's completeness; **C** is a partial check that also relies on runtime guards. Criterion codes are used the same way in `standards/api-standards.yaml`, waivers, baselines and reports.
+Group 1 is invariant, Group 2 is blocked unless waived, Group 3 is a ratchet. Of the 32 criteria, 22 are owned by this document (13 Group 1, 7 Group 2, 2 Group 3) and 10 by a tier 1 rule of [rules.md](rules.md) (column Owner); for those 10 the group is the tier 1 rule's, set in `rules/registry.yaml`, and a tool that finds a violation reports the tier 1 code. Check level: **A** is a complete static check; **B** is a check by tests generated from the ontology, whose coverage equals the ontology's completeness; **C** is a partial check that also relies on runtime guards. Criterion codes are used the same way in `rules/registry.yaml`, waivers, baselines and reports.
 
 | Code | Criterion | Group | Owner | Level | CI gate | Runtime guard |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -46,7 +46,7 @@ Group 1 is invariant, Group 2 is blocked unless waived, Group 3 is a ratchet. Of
 | API-09 | Reading or writing sensitive data emits an audit event | 1 | framework | B | Tests generated from sensitive DataFields | The repository writes the audit record itself when a sensitive field is accessed |
 | API-10 | Errors leak no stack trace, SQL or internal path | 1 | ERR-004 | C | Tier 1 runtime stage scans every error response; Schemathesis + leak pattern scan for paths it does not reach, reported as `ERR-004`; Semgrep forbids returning raw errors | One global error handler |
 | API-11 | No unapproved breaking change in the spec (error codes: `ERR-003`) | 1 | framework | A (once API-01 holds) | oasdiff | — |
-| API-12 | Authorization, tenant and G3 tests exist and pass | 1 | framework | A | `check-ontology.py` + CI | — |
+| API-12 | Authorization, tenant and G3 tests exist and pass | 1 | framework | A | `check_ontology.py` + CI | — |
 | API-13 | `Idempotency-Key` for critical writes (`x-critical-write: true`) | 1 | HDR-004 | A | Spectral; a test sends twice | Middleware refuses a request without a key |
 | API-14 | `maxLength`, `maxItems`, body size limit (pagination: `COL-001`) | 1 | framework | A | Spectral | Body limit at the gateway; upper bound on page size |
 | API-15 | Rate limit per tenant + subject (timeouts on downstream calls: `REL-007`, tier 1, Group 2) | 1 | framework | B | Test over the limit → 429 | Rate limiter at the gateway |
@@ -55,14 +55,14 @@ Group 1 is invariant, Group 2 is blocked unless waived, Group 3 is a ratchet. Of
 | API-18 | `Idempotency-Key` for ordinary creates | 2 | framework | A | Spectral | Idempotency middleware |
 | API-19 | `ETag` on reads and writes of a resource with `version`; `If-Match` required on its `PATCH`/`PUT`/`DELETE` (missing → 400, stale → 412) | 1 | HDR-005 | A | Spectral; tier 1 runtime stage sends missing and stale `If-Match` | Version column in the database |
 | API-20 | Events are published through an outbox | 2 | framework | A | Semgrep forbids publishing directly in a use case | — |
-| API-21 | Export and erasure endpoints for the data subject | 2 | framework | B | `check-ontology.py`: every entity with PII has a DSR handler | — |
+| API-21 | Export and erasure endpoints for the data subject | 2 | framework | B | `check_ontology.py`: every entity with PII has a DSR handler | — |
 | API-22 | No N+1; main-path queries have an index | 2 | framework | B | Count queries per request in tests; EXPLAIN | Slow query alert |
 | API-23 | k6 thresholds from each action's NFR are met | 2 | framework | B | k6 (release gate) | SLO alert |
 | API-24 | Fuzzing produces no 500 | 1 | STS-003 | C | Tier 1 runtime stage; Schemathesis, a 500 reported as `STS-003` | Global error handler |
 | API-25 | Only the status codes of the table are declared (`STS-002`); `Retry-After` on 429/503 and `Location` on 201 (`HDR-007`) | 1, 3 | STS-002, HDR-007 | A | Spectral | — |
 | API-26 | SDKs for web and mobile are generated | 3 | framework | A | CI generates the SDK when the OpenAPI changes | — |
 | API-27 | Errors use the format `{ "error": { code, message, details, trace_id } }`; `code` comes from `errors/catalog.yaml`, `trace_id` equals `X-Request-Id` | 1 | ERR-001 | A | Spectral; tier 1 runtime stage | Global error handler |
-| API-28 | The major version `/v1` is set once, in every server URL or at the start of every path (`Deprecation`/`Sunset` headers: open question) | 1 | URL-001 | A | Spectral | Router |
+| API-28 | The major version `/v1` is set once, in every server URL or at the start of every path (`URL-001`); a deprecated operation returns `Deprecation` and `Sunset` (`HDR-007`) | 1, 3 | URL-001, HDR-007 | A | Spectral | Router |
 | API-29 | Work over 10 seconds returns `202` + a job | 2 | REL-006 | B | Test by NFR flag `async` | — |
 | API-30 | Every list is paginated with `page`/`page_size` by default; cursor pagination only for infinite-scroll lists | 1 | COL-001, COL-004 | A | Spectral | Upper bound on page size |
 | API-31 | User data is not cached: `Cache-Control: no-store` on every response of an operation that needs a session (`x-shared-data: true` marks shared data); response compression is left to the gateway and is not a criterion | 1 | HDR-006 | A | Tier 1 runtime stage | Shared middleware |
@@ -72,7 +72,7 @@ Raising the group by context: when an action has the `critical` flag in its NFR,
 
 ### Criteria owned by tier 1
 
-Each rule belongs to one tier only, so one violation never gives two findings with two groups and two waiver books ([purpose.md](purpose.md), sections 5 and 6). Ten criteria are owned by a tier 1 rule: API-10 (`ERR-004`), API-13 (`HDR-004`), API-19 (`HDR-005`), API-24 (`STS-003`), API-25 (`STS-002`, `HDR-007`), API-27 (`ERR-001`), API-28 (`URL-001`), API-29 (`REL-006`), API-30 (`COL-001`, `COL-004`) and API-31 (`HDR-006`). They are not in `rules/registry.yaml` as `API-xx`; their group is the tier 1 rule's. A tier 2 tool that finds one of them writes the tier 1 code: Schemathesis reports a 500 as `STS-003` (API-24) and a leak as `ERR-004` (API-10).
+Each rule belongs to one tier only, so one violation never gives two findings with two groups and two waiver books ([purpose.md](purpose.md), sections 5 and 6). Ten criteria are owned by a tier 1 rule: API-10 (`ERR-004`), API-13 (`HDR-004`), API-19 (`HDR-005`), API-24 (`STS-003`), API-25 (`STS-002`, `HDR-007`), API-27 (`ERR-001`), API-28 (`URL-001`, `HDR-007`), API-29 (`REL-006`), API-30 (`COL-001`, `COL-004`) and API-31 (`HDR-006`). They are not in `rules/registry.yaml` as `API-xx`; their group is the tier 1 rule's. A tier 2 tool that finds one of them writes the tier 1 code: Schemathesis reports a 500 as `STS-003` (API-24) and a leak as `ERR-004` (API-10).
 
 Four criteria are narrowed to the part tier 1 does not cover: API-06 (the allowlist and response validation; entities in responses: `GEN-003`), API-11 (oasdiff; error codes: `ERR-003`), API-14 (`maxLength`, `maxItems`, body size; pagination: `COL-001`) and API-15 (rate limiting; timeouts: `REL-007`).
 
@@ -84,12 +84,14 @@ Changes from the original criteria (decisions of 2026-12-11 and the releases sin
 | API-30 | Cursor pagination | `page`/`page_size` by default; cursor only for infinite-scroll lists (`COL-004`) |
 | API-31 | `ETag` caching for GET, compression | `Cache-Control: no-store` for user data (`HDR-006`); compression left to the gateway |
 | API-15 | Timeouts part of a Group 1 criterion | `REL-007`, Group 2 until a Semgrep rule that finds an outbound call without a timeout runs on a service's code and has a deliberately wrong fixture; then it moves to Group 1 |
-| API-28 | `/v1` prefix, Group 3 | `URL-001`, Group 1 |
+| API-28 | `/v1` prefix and `Deprecation`/`Sunset` headers, Group 3 | Version: `URL-001`, Group 1. Headers: `HDR-007`, Group 3 (2026-12-13) |
 | API-19 | Group 2 | `HDR-005`, Group 1 since `v1.6.0` (machine-checked) |
 
 ## Handling by group
 
 All three groups share one set of check scripts. The only difference is what `make verify` does when it finds a violation.
+
+`make verify` is the service's one command, the same locally and in CI: tier 1's `check.py --emit-only`, the tier 2 checks, then the standards evaluator `gate.py` ([purpose.md](purpose.md), section 2). Until tier 2 has checks, tier 1's `check.py` is the whole of it. `check_ontology.py`, named below, is planned with the ontology: it checks the ontology itself.
 
 | Situation | Group 1 | Group 2 | Group 3 |
 | --- | --- | --- | --- |
@@ -198,24 +200,21 @@ The prevention layer lowers how often the gate has to block. Rules and skills on
 
 ## Hard gate pipeline
 
-Every gate reads one configuration file. It is the source of truth for each criterion's group, check tools and compensating controls:
+Every gate reads one file, `rules/registry.yaml` in api-standards, pinned by the service's `standards_version`. It is the source of truth for the group of every code: tier 1 rules (`policy: conventions`), this document's criteria (`policy: framework`), the toolkit's own errors (`ENG-xxx`) and, with `project_rules`, a service's own rules. Its `tool_ids` map each tool's result ids (Spectral rule names) to codes. Lowering a group there needs the G4 signer's approval (`.github/CODEOWNERS`):
 
 ```yaml
-# standards/api-standards.yaml  (CODEOWNERS: tech-lead; lowering a group needs G4)
+# rules/registry.yaml  (CODEOWNERS: the G4 signer)
 version: 1
-criteria:
-  - id: API-05
-    group: 1
-    level: B
-    checks: [test:tenant-isolation, test:bola]
-    runtime: [rls]
-  - id: API-22
-    group: 2
-    level: B
-    checks: [test:query-count, sql:explain]
-    compensating_allowed: [alert:slow-query]
-    escalate_if: [nfr.critical, data.sensitive]
+rules:
+  API-05: { group: 1, policy: framework, title: "Object-level authorization (BOLA) and tenant isolation" }
+  API-22: { group: 2, policy: framework, title: "No N+1 queries; main-path queries use an index" }
+  REL-007: { group: 2, policy: conventions, title: "Timeouts on every outbound call" }
+tool_ids:
+  spectral:
+    hdr-005: HDR-005
 ```
+
+Not in the registry yet: each criterion's check level, its check tools and runtime guards (the catalogue above holds them), its accepted compensating controls ("Waivers for Group 2") and the raise for `critical` actions and sensitive data. They are added to the registry when `gate.py` checks them.
 
 The last step of every pipeline is the **standards evaluator**. It gathers the tools' results by criterion code, matches them against the groups, waivers and baselines, and decides pass or fail. The check tools therefore need not know the group rules.
 
@@ -223,7 +222,7 @@ The last step of every pipeline is the **standards evaluator**. It gathers the t
 | --- | --- | --- | --- | --- |
 | 1. Pre-commit | Every commit | gitleaks, format, Spectral on changed OpenAPI, quick Semgrep on changed files | 01, 02, 03, 06, 08 (URL), 14 | ≤ 30 seconds |
 | 2. Local `make verify` | Before opening a PR; the agent must run it | The same as CI stages 3–6, except long fuzzing | All except 23 | ≤ 10 minutes |
-| 3. CI – contract | Every PR | Full Spectral, oasdiff, `check-ontology.py` (G0–G2), routes compared with the ontology | 01, 02, 11, 13, 14, 18, 19, 25, 28, 30 |  |
+| 3. CI – contract | Every PR | Full Spectral, oasdiff, `check_ontology.py` (G0–G2), routes compared with the ontology | 01, 02, 11, 13, 14, 18, 19, 25, 28, 30 |  |
 | 4. CI – static code | Every PR | Semgrep, import lint, strict typecheck, complexity | 03, 04, 06, 10, 15, 16, 17, 20 |  |
 | 5. CI – tests | Every PR | Unit, contract, permission matrix, tenant isolation, audit, log canary, query count, G3 | 04, 05, 07, 08, 09, 12, 15, 21, 22, 27, 29, 32 |  |
 | 6. CI – fuzz | Every PR (time-boxed) | Schemathesis on changed operations + leak pattern scan | 10, 24 | ≤ 5 minutes |
@@ -264,7 +263,7 @@ The cheapest "fix" for a gate failure is to loosen the gate. This layer closes t
 | Risk | Control | Checked by |
 | --- | --- | --- |
 | Loosening rules, thresholds, baselines, waivers | CODEOWNERS for `standards/`, `.semgrep/`, `.spectral.yaml`, `.github/workflows/`, `CLAUDE.md`, `AGENTS.md`, self-test files | Branch protection requires code owner review |
-| Deleting or skipping tests | Semgrep forbids `.skip`, `.only`, `xit`, `@pytest.mark.skip` without a waiver code; `check-ontology.py` reports tests missing compared with the ontology | CI |
+| Deleting or skipping tests | Semgrep forbids `.skip`, `.only`, `xit`, `@pytest.mark.skip` without a waiver code; `check_ontology.py` reports tests missing compared with the ontology | CI |
 | Silencing warnings in place | Semgrep forbids `nosemgrep`, `eslint-disable`, `# type: ignore` without a waiver code | CI |
 | A broken gate reporting green | Every gate has a **deliberately wrong fixture**; the self-test runs the gate on it and requires it to fail | Self-test job required on every PR that changes `standards/`, and nightly |
 | Merging around the checks | Required status checks, no bypass even for admins, no force push to `main` | Repo settings, checked periodically by script |
@@ -307,10 +306,10 @@ The order puts protecting the control system first, then the highest-risk criter
 
 **Phase 0 – Control frame**
 
-- [ ] `standards/api-standards.yaml` with all 32 criteria; the standards evaluator reads groups, waivers, baselines
-- [ ] CODEOWNERS, required status checks, bypass turned off, the agent token's rights limited
-- [ ] Self-test frame with deliberately wrong fixtures
-- [ ] One `make verify`, shared by local and CI
+- [x] `rules/registry.yaml` with all 32 criteria (22 as `API-xx`, 10 through their tier 1 rules); `gate.py` reads groups and waivers. Baselines: not yet
+- [ ] CODEOWNERS (done for api-standards, one person for now), required status checks, bypass turned off, the agent token's rights limited
+- [x] Self-test frame with deliberately wrong fixtures (`examples/bad.openapi.yaml`, the runtime canary, `self-test.yml`)
+- [ ] One `make verify`, shared by local and CI (tier 1: `check.py`, the same command locally and in CI)
 
 **Phase 1 – Level A gates and the base library**
 
@@ -337,8 +336,7 @@ The order puts protecting the control system first, then the highest-risk criter
 
 - The backend stack (language, framework, ORM), to write the Semgrep rules, the router guard and `RequestContext` concretely.
 - Who approves waivers and who signs G4 for lowering a criterion's group. For now one person holds both roles and the framework owner's (`.github/CODEOWNERS`); the roles still need people.
-- `Deprecation`/`Sunset` headers (part of the original API-28): no tier 1 rule has them yet, and `HDR-008` forbids headers outside the conventions' list. Adding them to `rules.md` is a tier 1 change.
 - The list of actions with the `critical` flag in the 6 pilot modules.
 - Whether the independent review tool stays as it is (Cursor reviews code written by Claude Code) or changes.
 
-Standard references: OWASP API Security Top 10 (2023), RFC 8594 (Sunset header). RFC 9457 (Problem Details) is not used: errors follow `ERR-001`.
+Standard references: OWASP API Security Top 10 (2023), RFC 8594 (Sunset header), RFC 9745 (Deprecation header). RFC 9457 (Problem Details) is not used: errors follow `ERR-001`.

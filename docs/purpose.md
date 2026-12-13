@@ -101,7 +101,7 @@ The old reason for not trusting the spec checker was "the spec is not tied to th
 | Framework criterion | Belongs to |
 |---|---|
 | API-27 | ERR-001 (tier 1) |
-| API-28 | New URL rule (tier 1) |
+| API-28 | New URL rule `URL-001` (tier 1); `Deprecation`/`Sunset` headers: `HDR-007` (tier 1, Group 3, 2026-12-13) |
 | API-30 | COL-001, COL-004 (tier 1) |
 | API-31 | HDR-006 (tier 1); response compression is left to the gateway |
 | API-13 | HDR-004 (tier 1, Group 1) |
