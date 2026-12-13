@@ -8,7 +8,7 @@ Updated 2026-12-13. This is the repo's only design document; the other design do
 
 What is graded is the API a client really calls, not the documents or the steps that led to it.
 
-Since 2026-12-11, APIs are built the ontology way set out in the "API criteria control framework" document (from here on the **framework**, 32 criteria `API-01` to `API-32`). This repo is **tier 1** of that model; the framework is **tier 2** (section 2).
+Since 2026-12-11, APIs are built the ontology way set out in the "API criteria control framework" document ([framework.md](framework.md), from here on the **framework**, 32 criteria `API-01` to `API-32`). This repo is **tier 1** of that model; the framework is **tier 2** (section 2).
 
 The question for judging a new feature of the repo:
 
@@ -110,7 +110,7 @@ The old reason for not trusting the spec checker was "the spec is not tied to th
 | API-14 | Pagination: COL-001 (tier 1). `maxLength`, `maxItems`, body size limit: tier 2 |
 | API-11 | Error codes: ERR-003 (tier 1). Breaking changes in the spec (oasdiff): tier 2 |
 
-After the split, the framework keeps about 20 criteria on the ontology, security and operations. The framework document must be updated by whoever owns it to match the decisions above; this repo does not change it.
+After the split, the framework keeps 22 criteria on the ontology, security and operations. The framework document was updated to match on 2026-12-13, when it moved into the repo as [framework.md](framework.md) (section 12): its catalogue has an Owner column, and `scripts/test_repo_boundaries.py` keeps its owners and groups equal to `registry.yaml`.
 
 Not confirmed: API-18 (idempotency for ordinary creates) stays in Group 2.
 
@@ -213,7 +213,7 @@ Proposed order:
 
 1. ~~**Put the decisions of section 5 into the repo.**~~ Done 2026-12-11 (section 5), released as `v1.4.0`.
 2. ~~**Decide the exemption book**~~ Done 2026-12-11: one waiver book for both tiers (condition 2, section 6). Next, with the framework's owner: machine checks for the waiver rules the gate does not check yet.
-3. ~~**Add tier 2's API-xx codes to `registry.yaml`**~~ Done 2026-12-11: 22 criteria (condition 1, section 6). The framework document must be updated by its owner to match: API-10 and API-24 report as `ERR-004` and `STS-003`, and the waiver format is the one in `docs/waivers.example.yaml`.
+3. ~~**Add tier 2's API-xx codes to `registry.yaml`**~~ Done 2026-12-11: 22 criteria (condition 1, section 6). The framework document was updated to match on 2026-12-13 ([framework.md](framework.md)): API-10 and API-24 report as `ERR-004` and `STS-003`, and the waiver format is the one in `docs/waivers.example.yaml`.
 4. ~~**Replace the "write the spec by hand first" workflow.**~~ Done 2026-12-11 for the guidance and the skills (problem 2, section 8); to try on the first generated module.
 5. ~~**Machine checks for the Group 1 rules that only AI checked.**~~ Done 2026-12-11 (condition 3, section 6). Next: run the runtime stage on a real service, with `runtime.start_command` in its CI, and compare with the 2026-12-09 probe of the same backend.
 6. **Run tier 1 on the specs the generator produces** for the golden path module; each violation is a generator bug.

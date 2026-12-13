@@ -63,3 +63,39 @@ def test_tier1_never_imports_the_ontology_or_the_generator():
                 if TIER2_DIRS & set(Path(target).parts):
                     bad.append(f"spectral/{path.relative_to(ROOT / 'spectral')} imports {target}")
     assert bad == [], "tier 1 must not depend on tier 2 code:\n" + "\n".join(bad)
+
+
+def test_framework_catalogue_matches_the_registry():
+    """docs/framework.md and rules/registry.yaml give every API-xx the same owner and group (docs/purpose.md, section 6,
+    condition 1): a criterion owned by the framework is in the registry with its group; one owned by tier 1 is not,
+    and its group is that of its tier 1 rules."""
+    import re
+    import yaml
+    rules = yaml.safe_load((ROOT / "rules" / "registry.yaml").read_text(encoding="utf-8"))["rules"]
+    rows = {}
+    for line in (ROOT / "docs" / "framework.md").read_text(encoding="utf-8").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) == 7 and re.fullmatch(r"API-\d\d", cells[0]):
+            assert cells[0] not in rows, f"{cells[0]} appears twice in the catalogue"
+            rows[cells[0]] = cells
+    assert sorted(rows) == [f"API-{n:02d}" for n in range(1, 33)], "the catalogue must list API-01 to API-32 once each"
+    problems = []
+    for code, (_, _, group, owner, *_rest) in rows.items():
+        groups = {int(g) for g in group.split(",")}
+        if owner == "framework":
+            r = rules.get(code)
+            if not r or r["policy"] != "framework":
+                problems.append(f"{code}: owner framework, but not in the registry as policy: framework")
+            elif groups != {r["group"]}:
+                problems.append(f"{code}: Group {group} in framework.md, {r['group']} in the registry")
+        else:
+            owners = [o.strip() for o in owner.split(",")]
+            if code in rules:
+                problems.append(f"{code}: owned by {owner}, so it must not be in the registry")
+            missing = [o for o in owners if rules.get(o, {}).get("policy") != "conventions"]
+            if missing:
+                problems.append(f"{code}: owner {missing} is not a tier 1 rule")
+            elif groups != {rules[o]["group"] for o in owners}:
+                problems.append(f"{code}: Group {group} in framework.md, {[rules[o]['group'] for o in owners]} "
+                                f"for {owner} in the registry")
+    assert problems == [], "\n".join(problems)
