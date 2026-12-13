@@ -61,7 +61,7 @@ rules:
   HDR-004: { group: 1, policy: conventions, title: "Idempotency-Key for critical writes" }
   HDR-005: { group: 1, policy: conventions, title: "ETag and If-Match (optimistic locking)" }
   HDR-006: { group: 1, policy: conventions, title: "Do not cache user data" }
-  HDR-007: { group: 3, policy: conventions, title: "Location and Retry-After" }
+  HDR-007: { group: 3, policy: conventions, title: "Location, Retry-After, Deprecation and Sunset" }
   HDR-008: { group: 1, policy: conventions, title: "Custom headers" }
   REL-001: { group: 2, policy: conventions, title: "Transactions for multi-step writes" }
   REL-002: { group: 1, policy: conventions, title: "Audit trail for writes" }
@@ -77,7 +77,7 @@ rules:
   # Tier 2: the framework document's criteria (API-01 to API-32), only what tier 1 does not own (docs/purpose.md,
   # section 5). Group as the framework sets it; a narrowed title says which part is tier 2's. Left out, because a
   # tier 1 rule owns them: API-10 (ERR-004), API-13 (HDR-004), API-19 (HDR-005), API-24 (STS-003), API-25 (STS-002,
-  # HDR-007), API-27 (ERR-001), API-28 (URL-001), API-29 (REL-006), API-30 (COL-001, COL-004), API-31 (HDR-006).
+  # HDR-007), API-27 (ERR-001), API-28 (URL-001, HDR-007), API-29 (REL-006), API-30 (COL-001, COL-004), API-31 (HDR-006).
   # A tier 2 tool that finds one of those writes the tier 1 code (e.g. Schemathesis: a 500 is STS-003).
   API-01: { group: 1, policy: framework, title: "Every operation has x-ontology-id; no route outside the ontology's exposure" }
   API-02: { group: 1, policy: framework, title: "Every operation has security and x-permission" }

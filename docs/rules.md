@@ -411,7 +411,7 @@ A filter SHOULD be a query parameter named after the field; several values are c
 | `Idempotency-Key` | HDR-004 |
 | `ETag` / `If-Match` | HDR-005 |
 | `Cache-Control` | HDR-006 |
-| `Location`, `Retry-After` | HDR-007 |
+| `Location`, `Retry-After`, `Deprecation`, `Sunset` | HDR-007 |
 
 <a id="hdr-001"></a>
 ### HDR-001 `X-Request-Id` on every response
@@ -488,10 +488,13 @@ CI: `base.runtime` checks every response of its run. Review: that `x-shared-data
 data.
 
 <a id="hdr-007"></a>
-### HDR-007 `Location` and `Retry-After`
+### HDR-007 `Location`, `Retry-After`, `Deprecation` and `Sunset`
 Scan: CI
 
 A `201` SHOULD have `Location`; a `429` or `503` SHOULD have `Retry-After` in seconds.
+An operation marked `deprecated: true` in the spec SHOULD return `Deprecation` (RFC 9745, the date it was
+deprecated, e.g. `@1767225600`) and `Sunset` (RFC 8594, the HTTP date it stops working) on its `2xx` responses.
+A deprecated operation keeps working until its `Sunset` date; a breaking change gets a new major version (`URL-001`).
 
 <a id="hdr-008"></a>
 ### HDR-008 Custom headers

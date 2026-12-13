@@ -59,7 +59,7 @@ const RULES = [
   ["hdr-003", "Authentication via an HttpOnly session cookie", G1, f.hdr003SessionCookie],
   ["hdr-004", "Idempotency-Key for critical writes", G1, f.hdr004IdempotencyKey],
   ["hdr-005", "ETag and If-Match for resources with a version", G1, f.hdr005EtagIfMatch],
-  ["hdr-007", "Location and Retry-After", G3, f.hdr007LocationRetryAfter],
+  ["hdr-007", "Location, Retry-After, Deprecation and Sunset", G3, f.hdr007LocationRetryAfter],
   ["hdr-008", "Custom headers", G1, f.hdr008CustomHeaders],
 
   ["rel-006", "Long-running jobs use 202 + job", G2, f.rel006AsyncJob],
