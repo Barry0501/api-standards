@@ -6,7 +6,7 @@ layer: base
 module:
   code: BASE
   name: base
-  description: Types, data classes, system fields, action kinds and channels that every module uses.
+  description: Types, data classes, system fields, action kinds, auth schemes and channels that every module uses.
 
 # Scalar field types. "schema" is the shared schema of schemas/v1/common.yaml the generator $refs (GEN-002);
 # "json" is a plain JSON type. "limits" are the keys a field of that type may carry. list and object are
@@ -68,7 +68,14 @@ scopes:
   all: { description: "Every item of the tenant" }
   own: { description: "Only items whose owner field is the caller; another's item answers 404 (API-05)" }
 
-# Where an action is exposed. Both adapters call the same use case (API-04).
+# How a caller proves who it is (HDR-003). An action that is not public lists the schemes it accepts in auth; the
+# generator turns each into one security requirement of the operation.
+auth_schemes:
+  cookie: { description: "The HttpOnly session cookie; the only scheme a browser uses" }
+  bearer: { description: "A bearer token in Authorization, for clients that are not browsers: an MCP server, a mobile app, another service" }
+
+# Where an action is exposed. Both adapters call the same use case (API-04). auth: the schemes a caller on that
+# channel can send; an MCP server is not a browser, so it has no cookie.
 channels:
-  rest: { description: "The REST API, shaped by docs/rules.md" }
-  mcp: { description: "An MCP server tool; a write asks the user first (mcp_confirmation)" }
+  rest: { auth: [cookie, bearer], description: "The REST API, shaped by docs/rules.md" }
+  mcp: { auth: [bearer], description: "An MCP server tool; a write asks the user first (mcp_confirmation)" }

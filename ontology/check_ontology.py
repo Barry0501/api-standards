@@ -417,6 +417,30 @@ def check_action(doc, aid, a, base, tenancy, entities, purposes, perms, errors, 
     writes = bool(kind and kind["writes"])
     if writes and "mcp" in a["exposure"] and a.get("mcp_confirmation") is not True:
         fx.add("ONT-004", doc, p, "a write exposed on mcp sets mcp_confirmation: true")
+    # ONT-004: the auth schemes the action accepts (HDR-003)
+    schemes = base["auth_schemes"]
+    auth = a.get("auth")
+    if public:
+        if auth is not None:
+            fx.add("ONT-004", doc, p + ("auth",), "a public action needs no session, so it declares no auth")
+    elif auth is None:
+        fx.add("ONT-004", doc, p, f"an action that is not public declares auth, the schemes it accepts ({', '.join(schemes)}) (HDR-003)")
+    else:
+        for i, s in enumerate(auth):
+            if s not in schemes:
+                fx.add("ONT-004", doc, p + ("auth", i), f"auth scheme {s!r} is not a base auth scheme ({', '.join(schemes)})")
+            elif s in auth[:i]:
+                fx.add("ONT-004", doc, p + ("auth", i), f"auth scheme {s!r} is listed twice")
+        exposed = [ch for ch in dict.fromkeys(a["exposure"]) if ch in channels]
+        unserved = [ch for ch in exposed if not set(channels[ch]["auth"]) & set(auth)]
+        if all(s in schemes for s in auth):   # an unknown scheme is reported once, above
+            for ch in unserved:
+                fx.add("ONT-004", doc, p + ("auth",),
+                       f"an action exposed on {ch} must accept one of: {', '.join(channels[ch]['auth'])}")
+            for i, s in enumerate(auth):   # a channel left without a scheme already says what is wrong
+                if not unserved and exposed and s not in auth[:i] and not any(s in channels[ch]["auth"] for ch in exposed):
+                    fx.add("ONT-004", doc, p + ("auth", i),
+                           f"no exposed channel ({', '.join(exposed)}) can send auth scheme {s!r}")
 
     # ONT-005: purposes for personal data, secrets kept in
     reached = {}   # by name: a field both sent and returned is judged once
@@ -558,6 +582,11 @@ def run(paths: list[Path]) -> tuple[list[dict], int]:
     if problems:
         return [engine.engine_failure(TOOL, f"the base ontology breaks the meta-schema at {'.'.join(map(str, p))}: {m}")
                 for p, m in problems], 2
+    unknown = [f"channels.{ch}.auth: {s!r}" for ch, c in base_data["channels"].items() for s in c["auth"]
+               if s not in base_data["auth_schemes"]]
+    if unknown:
+        return [engine.engine_failure(TOOL, f"the base ontology names an auth scheme it does not declare in auth_schemes ({u})")
+                for u in unknown], 2
 
     files = find_files(paths)
     if not files:

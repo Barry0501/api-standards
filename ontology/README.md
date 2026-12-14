@@ -5,7 +5,7 @@ The ontology says what an API does, who may call it and which data it may expose
 | File | What it is |
 | --- | --- |
 | [meta-schema.yaml](meta-schema.yaml) | The shape of every ontology file, version 1 (`$defs.base`, `$defs.module`) |
-| [base/base.ontology.yaml](base/base.ontology.yaml) | The `base` layer: types (mapped to `schemas/v1/common.yaml`), data classes, system fields, action kinds, access scopes, channels. Nothing specific to one organisation |
+| [base/base.ontology.yaml](base/base.ontology.yaml) | The `base` layer: types (mapped to `schemas/v1/common.yaml`), data classes, system fields, action kinds, access scopes, auth schemes, channels. Nothing specific to one organisation |
 | [rules.md](rules.md) | Rules `ONT-001` to `ONT-007` on the ontology itself, all Group 1 |
 | [check_ontology.py](check_ontology.py) | Checks a project's ontology files against the meta-schema and the seven rules |
 | [examples/orders.ontology.yaml](examples/orders.ontology.yaml) | Sample module, the ontology counterpart of `examples/orders.openapi.yaml` |
@@ -42,6 +42,7 @@ actions:
     output: [id, status, ...]
     errors: [ORDER_ALREADY_SHIPPED]
     exposure: [rest, mcp]
+    auth: [cookie, bearer]      # the schemes it accepts (HDR-003); mcp needs bearer; a public action has none
     mcp_confirmation: true
     nfr: { critical: true }     # explicit on every action
 ```
@@ -63,7 +64,7 @@ This is tier 2 code. It may use tier 1 (`scripts/engine.py`, `errors/catalog.yam
 
 - The generator, and wiring `check_ontology.py` into `check.py`, `api-checks.yml` and `init.py` (an `ontology` key in `api-standards.config.yaml`).
 - `gate.py` reading `critical` and `sensitive` from the ontology to raise Group 2 and 3 to Group 1.
-- The authentication channel of each action (plan decision 8: bearer token for MCP, mobile and service calls). HDR-003 allows the bearer scheme now; the meta-schema does not declare which scheme an action accepts yet, `exposure` names only the channel.
+- The generator turning an action's `auth` into the operation's `security` (one requirement per scheme, HDR-003) and marking token issuers (`x-token-issuer`); login, refresh and logout are not actions of a module yet.
 - Cross-field rules (`color_name` exactly when `main_color` is `OTHER`), state machines (which status allows which command) and computed values stay in prose (`condition`, `description`); the generator does not produce them.
 
 ## Trial on a real module (2026-12-14)

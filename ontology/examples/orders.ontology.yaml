@@ -71,6 +71,7 @@ actions:
     filters: [status, created_at]
     sort: [created_at, order_number]
     exposure: [rest, mcp]
+    auth: [cookie, bearer]
     nfr: { critical: false, p95_ms: 300, rate_per_minute: 120 }
     description: List the tenant's orders.
 
@@ -84,6 +85,7 @@ actions:
     purposes: [ORDER_FULFILMENT]
     output: [id, order_number, customer_id, status, items, shipping_address_id, total_amount, note, created_at, updated_at, version]
     exposure: [rest, mcp]
+    auth: [cookie, bearer]
     nfr: { critical: false, p95_ms: 200 }
     description: Get one order.
 
@@ -96,6 +98,7 @@ actions:
     input: [items, shipping_address_id, note]
     output: [id, order_number, customer_id, status, items, shipping_address_id, total_amount, note, created_at, updated_at, version]
     exposure: [rest]
+    auth: [cookie, bearer]
     nfr: { critical: true, p95_ms: 500, rate_per_minute: 30 }
     description: Place an order. Critical, so it takes an Idempotency-Key (HDR-004).
 
@@ -108,6 +111,7 @@ actions:
     input: [note]
     output: [id, order_number, customer_id, status, items, shipping_address_id, total_amount, note, created_at, updated_at, version]
     exposure: [rest]
+    auth: [cookie, bearer]
     nfr: { critical: false }
     description: Change the order note.
 
@@ -120,6 +124,7 @@ actions:
     input: [items, shipping_address_id, note]
     output: [id, order_number, customer_id, status, items, shipping_address_id, total_amount, note, created_at, updated_at, version]
     exposure: [rest]
+    auth: [cookie, bearer]
     nfr: { critical: false }
     description: Replace every writable field of the order.
 
@@ -129,6 +134,7 @@ actions:
     entity: Order
     access: [{ permission: orders.delete, scope: all }]
     exposure: [rest]
+    auth: [cookie, bearer]
     nfr: { critical: false }
     description: Soft-delete an order.
 
@@ -143,6 +149,7 @@ actions:
     output: [id, order_number, customer_id, status, items, shipping_address_id, total_amount, note, created_at, updated_at, version]
     errors: [ORDER_ALREADY_SHIPPED]
     exposure: [rest, mcp]
+    auth: [cookie, bearer]
     mcp_confirmation: true
     nfr: { critical: true }
     description: Cancel an order that has not shipped.
