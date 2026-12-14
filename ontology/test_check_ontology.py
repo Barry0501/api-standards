@@ -1,0 +1,290 @@
+"""Tests for ontology/check_ontology.py and the ontology files (draft, phase 1).
+
+Run: python3 -m pytest ontology/ -q
+"""
+import copy
+import datetime as dt
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "scripts"))
+import check_ontology as co  # noqa: E402
+import engine  # noqa: E402
+import gate  # noqa: E402
+
+ORDERS = HERE / "examples" / "orders.ontology.yaml"
+BAD = HERE / "examples" / "bad"
+EXPECTED = HERE / "examples" / "bad.expected-rules.txt"
+
+
+def rules_of(findings):
+    return {f["rule"] for f in findings}
+
+
+def run_data(tmp_path, data, name="m.ontology.yaml"):
+    p = tmp_path / name
+    p.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    return co.run([p])
+
+
+def orders():
+    return yaml.safe_load(ORDERS.read_text(encoding="utf-8"))
+
+
+def test_the_orders_sample_passes():
+    findings, code = co.run([ORDERS])
+    assert (findings, code) == ([], 0)
+
+
+def test_the_wrong_fixture_raises_every_rule():
+    """Self-test canary: a checker that stops finding one of the rules fails here."""
+    expected = {l.strip() for l in EXPECTED.read_text().splitlines() if l.strip() and not l.startswith("#")}
+    findings, code = co.run([BAD])
+    assert code == 1
+    assert rules_of(findings) == expected
+
+
+def test_every_ont_code_has_rule_text_and_a_registry_entry():
+    text = (HERE / "rules.md").read_text(encoding="utf-8")
+    headings = set(re.findall(r"^### (ONT-\d{3}) ", text, re.M))
+    anchors = set(re.findall(r'<a id="(ont-\d{3})"></a>', text))
+    reg = engine.load_registry()
+    in_registry = {c for c, r in reg.rules.items() if r.policy == "ontology"}
+    assert headings == in_registry == {f"ONT-00{n}" for n in range(1, 8)}
+    assert anchors == {h.lower() for h in headings}
+    assert all(reg.rules[c].group == 1 for c in in_registry)
+    assert "ontology" not in gate.EXEMPT_POLICIES   # never waived
+
+
+def test_findings_go_through_the_gate_and_fail(tmp_path):
+    out = tmp_path / "framework.ontology.jsonl"
+    assert co.main([str(BAD), "--emit", str(out), "--format", "json"]) == 1
+    findings, problems = engine.read_findings(out)
+    assert problems == [] and findings
+    verdict = gate.judge(findings, engine.load_registry(), [], dt.date(2026, 12, 13))
+    assert {v["status"] for v in verdict} == {"fail"}
+    assert not any(v.get("engine_error") for v in verdict)
+
+
+def test_an_empty_path_is_incomplete_not_a_pass(tmp_path):
+    findings, code = co.run([tmp_path])
+    assert code == 2 and rules_of(findings) == {"ENG-001"}
+
+
+def test_the_base_holds_nothing_of_one_organisation():
+    base = yaml.safe_load(co.BASE.read_text(encoding="utf-8"))
+    assert not {"purposes", "permissions", "errors", "entities", "actions"} & set(base)
+    meta = yaml.safe_load(co.META_SCHEMA.read_text(encoding="utf-8"))
+    assert co.validate(base, meta["$defs"]["base"], meta) == []
+    base["entities"] = {"Order": {}}
+    assert co.validate(base, meta["$defs"]["base"], meta)
+
+
+def test_an_unsupported_meta_schema_keyword_fails_closed():
+    with pytest.raises(ValueError):
+        co.validate({}, {"oneOf": []}, {})
+
+
+def test_a_file_breaking_the_meta_schema_is_not_checked_further(tmp_path):
+    data = orders()
+    data["actions"]["ORD-ACT-001"]["access"] = [{"permission": "nobody.declared", "scope": "all"}]   # ONT-004 if checked
+    del data["actions"]["ORD-ACT-002"]["nfr"]                          # ONT-001
+    findings, code = run_data(tmp_path, data)
+    assert code == 1 and rules_of(findings) == {"ONT-001"}
+
+
+@pytest.mark.parametrize("change, rule, words", [
+    (lambda d: d["actions"]["ORD-ACT-005"]["input"].remove("note"), "ONT-007", "every writable field"),
+    (lambda d: d["entities"]["Order"]["fields"]["note"].pop("max_length"), "ONT-007", "max_length"),
+    (lambda d: d["actions"]["ORD-ACT-002"].pop("purposes"), "ONT-005", "declares purposes"),
+    (lambda d: d["entities"]["OrderItem"]["fields"].update(
+        {"gift_message": {"type": "string", "class": "PII", "purposes": ["CUSTOMER_SUPPORT"], "max_length": 200}}),
+     "ONT-005", "'items.gift_message'"),
+    (lambda d: d["actions"]["ORD-ACT-007"].pop("mcp_confirmation"), "ONT-004", "mcp_confirmation"),
+    (lambda d: d["actions"]["ORD-ACT-007"].pop("verb"), "ONT-007", "verb"),
+    (lambda d: d["actions"]["ORD-ACT-002"].update({"output": ["id", "note", "created_by"]}), "ONT-007", "internal"),
+    (lambda d: d["entities"]["Order"]["fields"]["items"].update({"of": "Order"}), "ONT-003", "resource entity"),
+    (lambda d: d["actions"]["ORD-ACT-003"].update({"entity": "OrderItem"}), "ONT-003", "embedded"),
+    (lambda d: d["errors"].update({"ORDER_LOST": {"http": 409, "meaning": "x"}}), "ONT-006", "not used"),
+])
+def test_one_change_raises_one_rule(tmp_path, change, rule, words):
+    data = orders()
+    change(data)
+    findings, code = run_data(tmp_path, data)
+    assert code == 1
+    assert rules_of(findings) == {rule}, findings
+    assert any(words in f["message"] for f in findings), [f["message"] for f in findings]
+
+
+# ---------- the v1 extensions found on the duantet trial (A to H) ----------
+
+def _add(d, **entities_and_actions):
+    d["entities"].update(entities_and_actions.get("entities", {}))
+    d["actions"].update(entities_and_actions.get("actions", {}))
+
+
+TOTALS = {"description": "Figures", "embedded": True, "role": "output",
+          "fields": {"active": {"type": "integer", "class": "INTERNAL"}, "money": {"type": "money", "class": "INTERNAL"}}}
+ITEM_IN = {"description": "A line as sent", "embedded": True, "role": "input",
+           "fields": {"product_id": {"type": "id", "class": "INTERNAL"},
+                      "quantity": {"type": "integer", "class": "INTERNAL", "minimum": 1},
+                      "discount_percent": {"type": "decimal", "class": "INTERNAL", "scale": 1, "minimum": 0.1, "maximum": 100}}}
+SUMMARY = {"name": "order_summary", "kind": "summary", "verb": "summary", "entity": "Order", "returns": "OrderTotals",
+           "access": [{"permission": "orders.read", "scope": "all"}], "exposure": ["rest"], "nfr": {"critical": False},
+           "filters": ["status", {"field": "created_at", "as": "date"},
+                       {"name": "payment", "derived": ["PAID", "UNPAID"], "description": "Paid mark"}],
+           "description": "Figures over the filtered orders."}
+FEEDBACK = {"description": "A customer's feedback", "resource": "feedbacks", "deletion": "never",
+            "fields": {"token": {"type": "string", "class": "SECRET", "read_only": True, "max_length": 64},
+                       "rating": {"type": "integer", "class": "INTERNAL", "minimum": 1, "maximum": 5}}}
+PUBLIC_GET = {"name": "get_feedback", "kind": "get", "entity": "Feedback", "access": "public", "addressed_by": "token",
+              "output": ["id", "rating"], "exposure": ["rest"], "nfr": {"critical": False, "rate_per_minute": 20},
+              "description": "What a feedback link shows."}
+
+
+@pytest.mark.parametrize("change", [
+    lambda d: _add(d, entities={"OrderTotals": TOTALS}, actions={"ORD-ACT-008": SUMMARY}),                     # F, G
+    lambda d: _add(d, entities={"OrderItemInput": ITEM_IN}) or d["actions"]["ORD-ACT-003"].update(
+        {"input": [{"name": "items", "of": "OrderItemInput"}, "shipping_address_id", "note"]}),               # D, H
+    lambda d: _add(d, entities={"Feedback": FEEDBACK}, actions={"ORD-ACT-008": PUBLIC_GET}),                  # E
+    lambda d: d["module"].update({"tenancy": "single"}),                                                     # C
+    lambda d: [d["entities"]["Order"].update({"deletion": "never"}), d["actions"].pop("ORD-ACT-006"),
+               d["permissions"].pop("orders.delete")],                                                         # C
+    lambda d: d["actions"]["ORD-ACT-002"].update({"purposes": ["ORDER_FULFILMENT", "CUSTOMER_SUPPORT"]}),    # B
+    lambda d: d["entities"]["Order"]["fields"]["note"].update({"pattern": "^[^<>]*$"}),                      # H
+])
+def test_each_extension_has_a_passing_form(tmp_path, change):
+    data = orders()
+    change(data)
+    assert run_data(tmp_path, data) == ([], 0)
+
+
+@pytest.mark.parametrize("change, rule, words", [
+    # A: access and ownership
+    (lambda d: d["entities"]["Order"].pop("owner"), "ONT-004", "scope own needs an owner"),
+    (lambda d: d["entities"]["Order"].update({"owner": "shipping_address_id"}), "ONT-003", "read-only id field"),
+    (lambda d: d["actions"]["ORD-ACT-001"]["access"].append({"permission": "orders.read", "scope": "all"}),
+     "ONT-004", "listed twice"),
+    (lambda d: d["actions"]["ORD-ACT-002"]["access"][0].update({"scope": "team"}), "ONT-004", "not a base scope"),
+    # B: purposes
+    (lambda d: d["actions"]["ORD-ACT-002"].update({"purposes": ["ORDER_FULFILMENT", "MARKETING"]})
+     or d["purposes"].update({"MARKETING": {"description": "x"}}), "ONT-005", "covers no personal data"),
+    (lambda d: d["actions"]["ORD-ACT-002"].update({"output": ["id"]}), "ONT-005", "touches no personal data"),
+    # C: tenancy and deletion
+    (lambda d: d["module"].update({"tenancy": "single"}) or d["actions"]["ORD-ACT-002"]["output"].append("tenant_id"),
+     "ONT-003", "'tenant_id' is not a field"),
+    (lambda d: d["entities"]["Order"].update({"deletion": "never"}), "ONT-007", "takes no delete action"),
+    (lambda d: d["entities"]["Order"].pop("deletion"), "ONT-003", "soft, hard or never"),
+    # D: input shape
+    (lambda d: _add(d, entities={"OrderTotals": TOTALS}) or d["actions"]["ORD-ACT-003"].update(
+        {"input": [{"name": "items", "of": "OrderTotals"}, "shipping_address_id", "note"]}), "ONT-003", "may send"),
+    (lambda d: _add(d, entities={"OrderItemInput": ITEM_IN}) or d["entities"]["Order"]["fields"]["items"].update(
+        {"of": "OrderItemInput"}), "ONT-003", "role input"),
+    (lambda d: d["actions"]["ORD-ACT-007"].update({"input": [{"name": "reason", "field": "note"}, "note"]}),
+     "ONT-007", "set twice"),
+    # E: public actions and secrets
+    (lambda d: _add(d, entities={"Feedback": FEEDBACK}, actions={"ORD-ACT-008": {**PUBLIC_GET, "nfr": {"critical": False}}}),
+     "ONT-004", "rate_per_minute"),
+    (lambda d: _add(d, entities={"Feedback": FEEDBACK}, actions={"ORD-ACT-008": {**PUBLIC_GET, "output": ["id", "token"]}}),
+     "ONT-005", "secret"),
+    (lambda d: _add(d, entities={"Feedback": FEEDBACK}, actions={"ORD-ACT-008": {**PUBLIC_GET, "addressed_by": "rating"}}),
+     "ONT-003", "SECRET field"),
+    # F: summary
+    (lambda d: _add(d, entities={"OrderTotals": TOTALS},
+                    actions={"ORD-ACT-008": {k: v for k, v in SUMMARY.items() if k != "returns"}}), "ONT-007", "summary"),
+    # G: filters
+    (lambda d: _add(d, entities={"OrderTotals": TOTALS}, actions={"ORD-ACT-008": {**SUMMARY, "filters": [{"search": ["note"]}]}}),
+     "ONT-005", "search (q)"),
+    (lambda d: _add(d, entities={"OrderTotals": TOTALS},
+                    actions={"ORD-ACT-008": {**SUMMARY, "filters": [{"name": "status", "derived": ["X"]}]}}),
+     "ONT-003", "name of a field"),
+    (lambda d: _add(d, entities={"OrderTotals": TOTALS},
+                    actions={"ORD-ACT-008": {**SUMMARY, "filters": [{"field": "status", "as": "date"}]}}),
+     "ONT-003", "timestamp"),
+    # H: types
+    (lambda d: d["entities"]["OrderItem"]["fields"]["quantity"].update({"scale": 1}), "ONT-003", "scale does not apply"),
+    (lambda d: d["entities"]["Order"]["fields"]["note"].update({"pattern": "("}), "ONT-003", "regular expression"),
+])
+def test_each_extension_is_checked(tmp_path, change, rule, words):
+    data = orders()
+    change(data)
+    findings, code = run_data(tmp_path, data)
+    assert code == 1
+    assert rules_of(findings) == {rule}, findings
+    assert any(words in f["message"] for f in findings), [f["message"] for f in findings]
+
+
+SEARCH_OK = {"search": ["order_number", "note"], "personal_data": {"reason": "Staff find an order by the customer's words"}}
+
+
+def test_a_declared_search_over_pii_passes(tmp_path):
+    data = orders()
+    data["actions"]["ORD-ACT-001"]["filters"].append(SEARCH_OK)
+    assert run_data(tmp_path, data) == ([], 0)
+
+
+@pytest.mark.parametrize("change, words", [
+    (lambda d: d["actions"]["ORD-ACT-001"]["filters"].append({"search": ["note"]}), "personal_data: { reason }"),
+    (lambda d: [d["entities"]["Order"]["fields"]["note"].update({"class": "SENSITIVE"}),
+                d["actions"]["ORD-ACT-001"]["filters"].append(SEARCH_OK)], "covers PII only"),
+    (lambda d: [d["entities"]["Order"]["fields"].update(
+        {"token": {"type": "string", "class": "SECRET", "read_only": True, "max_length": 64}}),
+        d["actions"]["ORD-ACT-001"]["filters"].append({**SEARCH_OK, "search": ["token"]})], "covers PII only"),
+    (lambda d: [d["actions"]["ORD-ACT-001"]["filters"].append(SEARCH_OK),
+                d["purposes"].update({"MARKETING": {"description": "x"}}),
+                d["actions"]["ORD-ACT-001"].update({"output": ["id", "status"], "purposes": ["MARKETING"]})],
+     "none of the action's purposes"),
+])
+def test_the_personal_data_exception_is_narrow(tmp_path, change, words):
+    data = orders()
+    change(data)
+    findings, code = run_data(tmp_path, data)
+    assert code == 1 and rules_of(findings) == {"ONT-005"}, findings
+    assert any(words in f["message"] for f in findings), [f["message"] for f in findings]
+
+
+def test_a_public_action_never_searches_personal_data(tmp_path):
+    data = orders()
+    _add(data, entities={"Feedback": {**FEEDBACK, "fields": {**FEEDBACK["fields"],
+         "comment": {"type": "string", "class": "PII", "purposes": ["CUSTOMER_SUPPORT"], "max_length": 100}}}},
+         actions={"ORD-ACT-008": {**PUBLIC_GET, "kind": "list", "addressed_by": None, "purposes": ["CUSTOMER_SUPPORT"],
+                                  "output": ["id", "comment"],
+                                  "filters": [{"search": ["comment"], "personal_data": {"reason": "x"}}]}})
+    del data["actions"]["ORD-ACT-008"]["addressed_by"]
+    findings, _ = run_data(tmp_path, data)
+    assert any("public action never searches" in f["message"] for f in findings), findings
+
+
+def test_a_field_sent_and_returned_is_reported_once(tmp_path):
+    """Found on the duantet trial: create_order both sends and returns the same PII field."""
+    data = orders()
+    data["entities"]["Order"]["fields"]["note"]["purposes"] = ["CUSTOMER_SUPPORT"]
+    findings, _ = run_data(tmp_path, data)
+    create = [f for f in findings if f["target"].startswith("ORD-ACT-003")]
+    assert len(create) == 1, create
+
+
+def test_two_files_of_one_project_share_ids(tmp_path):
+    a = orders()
+    b = copy.deepcopy(a)
+    b["module"]["code"] = "SHP"
+    b["actions"] = {k.replace("ORD", "SHP"): v for k, v in b["actions"].items()}
+    run_data(tmp_path, a, "a.ontology.yaml")
+    run_data(tmp_path, b, "b.ontology.yaml")
+    findings, code = co.run([tmp_path])
+    msgs = " ".join(f["message"] for f in findings)
+    assert code == 1 and rules_of(findings) == {"ONT-002"}
+    assert "entity 'Order'" in msgs and "resource 'orders'" in msgs and "action name 'list_orders'" in msgs
+
+
+def test_json_output_is_machine_readable(capsys):
+    assert co.main([str(ORDERS), "--format", "json"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"exit_code": 0, "findings": []}

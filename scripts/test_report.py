@@ -130,7 +130,7 @@ def test_every_conventions_rule_has_exactly_one_kind():
     assert set(raw) == {"central", "local", "contract"}
     listed = [c for codes_ in raw.values() for c in codes_]
     assert len(listed) == len(set(listed)), "a rule is in two kinds"
-    conventions = {c for c in codes if not c.startswith(("API-", "ENG-"))}
+    conventions = {c for c, r in codes.items() if r["policy"] == "conventions"}
     assert set(listed) == conventions
 
 

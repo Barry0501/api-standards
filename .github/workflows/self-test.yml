@@ -23,6 +23,9 @@ jobs:
       - name: Script tests
         run: python3 -m pytest scripts/ -q
 
+      - name: Ontology tests (the orders sample passes, the wrong fixtures raise every ONT rule)
+        run: python3 -m pytest ontology/ -q
+
       - name: Real Spectral — the compliant sample spec must pass
         run: npx --yes @stoplight/spectral-cli@6 lint examples/orders.openapi.yaml --ruleset spectral/ruleset.mjs --fail-severity warn
 
