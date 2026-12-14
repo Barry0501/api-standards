@@ -42,7 +42,7 @@ Group 1 is invariant, Group 2 is blocked unless waived, Group 3 is a ratchet. Of
 | API-05 | Object-level authorization (BOLA), tenant isolation | 1 | framework | B | Tests generated from the ontology: another user's or tenant's ID → 404 | Row-Level Security |
 | API-06 | DTOs in and out follow an allowlist; responses are validated (entities in responses: `GEN-003`) | 1 | framework | A | Semgrep; `additionalProperties: false`; response validation | Validate the response before sending |
 | API-07 | A response holds only the PII its purpose allows | 1 | framework | B | Test comparing the response with the DataFields per action and purpose | Mapper filters by purpose |
-| API-08 | No PII in URL or query; no PII or secrets in logs | 1 | framework | A (URL), B (logs) | Spectral compares parameters with DataFields; canary test scans logs | Log redaction middleware |
+| API-08 | No PII in URL or query, except a search over PII the ontology declares (ONT-005); no PII or secrets in logs | 1 | framework | A (URL), B (logs) | Spectral compares parameters with DataFields; canary test scans logs | Log redaction middleware |
 | API-09 | Reading or writing sensitive data emits an audit event | 1 | framework | B | Tests generated from sensitive DataFields | The repository writes the audit record itself when a sensitive field is accessed |
 | API-10 | Errors leak no stack trace, SQL or internal path | 1 | ERR-004 | C | Tier 1 runtime stage scans every error response; Schemathesis + leak pattern scan for paths it does not reach, reported as `ERR-004`; Semgrep forbids returning raw errors | One global error handler |
 | API-11 | No unapproved breaking change in the spec (error codes: `ERR-003`) | 1 | framework | A (once API-01 holds) | oasdiff | — |
@@ -86,12 +86,13 @@ Changes from the original criteria (decisions of 2026-12-11 and the releases sin
 | API-15 | Timeouts part of a Group 1 criterion | `REL-007`, Group 2 until a Semgrep rule that finds an outbound call without a timeout runs on a service's code and has a deliberately wrong fixture; then it moves to Group 1 |
 | API-28 | `/v1` prefix and `Deprecation`/`Sunset` headers, Group 3 | Version: `URL-001`, Group 1. Headers: `HDR-007`, Group 3 (2026-12-13) |
 | API-19 | Group 2 | `HDR-005`, Group 1 since `v1.6.0` (machine-checked) |
+| API-08 | No PII in URL or query, no exception | A search over `PII` (never `SENSITIVE`) may go in `q` when the ontology declares it with a reason and purposes; `q` is masked in logs (2026-12-14, `ONT-005`) |
 
 ## Handling by group
 
 All three groups share one set of check scripts. The only difference is what `make verify` does when it finds a violation.
 
-`make verify` is the service's one command, the same locally and in CI: tier 1's `check.py --emit-only`, the tier 2 checks, then the standards evaluator `gate.py` ([purpose.md](purpose.md), section 2). Until tier 2 has checks, tier 1's `check.py` is the whole of it. `check_ontology.py`, named below, is planned with the ontology: it checks the ontology itself.
+`make verify` is the service's one command, the same locally and in CI: tier 1's `check.py --emit-only`, the tier 2 checks, then the standards evaluator `gate.py` ([purpose.md](purpose.md), section 2). Until tier 2 has checks, tier 1's `check.py` is the whole of it. `check_ontology.py`, named below, checks the ontology itself: a draft is in `ontology/` (rules `ONT-001` to `ONT-007`), not yet part of `make verify`.
 
 | Situation | Group 1 | Group 2 | Group 3 |
 | --- | --- | --- | --- |
@@ -184,7 +185,7 @@ The prevention layer lowers how often the gate has to block. Rules and skills on
 - New endpoint: change the ontology through claim.py → run the generator → write logic only in the use case. (API-01, 02, 04)
 - Never read tenant/user from the body or path for authorization; use only RequestContext. (API-03)
 - Never return an entity; return only the generated DTO. (API-06, 07)
-- No PII in URLs, queries or logs. (API-08)
+- No PII in URLs, queries or logs; the one exception is a search over PII declared in the ontology, whose `q` is masked in logs. (API-08)
 - Never create your own HTTP client or publish events directly; use the base library. (REL-007, API-16, 20)
 - On a Group 2 violation: fix it first; only propose a waiver in the PR description. (Group 2)
 ```

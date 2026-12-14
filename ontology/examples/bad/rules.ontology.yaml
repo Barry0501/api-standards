@@ -1,0 +1,91 @@
+# Deliberately wrong (ONT-002 to ONT-007): passes the meta-schema, breaks every other rule at least once.
+# Self-test fixture of ontology/check_ontology.py; the rules it must raise are in ../bad.expected-rules.txt.
+ontology: 1
+layer: module
+extends: base
+module: { code: BAD, name: bad_orders, tenancy: single, description: "Wrong on purpose" }
+purposes:
+  ORDER_FULFILMENT: { description: "Deliver the order" }
+  MARKETING: { description: "Never covers a field here" }
+permissions:
+  orders.read: { description: "See orders" }
+  orders.unused: { description: "Never used" }                # ONT-004 unused permission
+errors:
+  SHIPPED: { http: 409, meaning: "No entity prefix" }          # ONT-006 no entity prefix, unused
+  NOT_FOUND: { http: 409, meaning: "Redefines a shared code" } # ONT-006 shared code
+entities:
+  Order:
+    description: An order.
+    resource: orders
+    deletion: never
+    fields:
+      created_at: { type: timestamp, class: INTERNAL }          # ONT-002 system field
+      colour: { type: colour, class: INTERNAL }                 # ONT-003 unknown type
+      note: { type: string, class: PII }                       # ONT-005 PII without purposes; ONT-007 no max_length
+      email: { type: string, class: PII, purposes: [ORDER_FULFILMENT], max_length: 200, format: email }
+      token: { type: string, class: SECRET, read_only: true, max_length: 64 }
+      tags: { type: list, of: string, class: INTERNAL }         # ONT-007 input list without max_items
+      percent: { type: decimal, class: INTERNAL, scale: 1, max_length: 5 }   # ONT-003 max_length on a decimal
+  Totals:
+    description: Figures.
+    embedded: true
+    role: output
+    fields:
+      count: { type: integer, class: INTERNAL }
+actions:
+  BAD-ACT-001:
+    name: list_orders
+    kind: list
+    entity: Order
+    access: [{ permission: orders.read, scope: own }]          # ONT-004 scope own without an owner
+    output: [id, note, token]                                  # ONT-005 no purposes; secret in output
+    filters: [{ search: [email] }]                             # ONT-005 PII through q
+    exposure: [rest, fax]                                      # ONT-004 unknown channel
+    nfr: { critical: true }                                    # ONT-007 critical read
+    description: List.
+  BAD-ACT-002:
+    name: list_orders                                          # ONT-002 duplicate name
+    kind: create
+    entity: Missing                                            # ONT-003 unknown entity
+    access: [{ permission: orders.write, scope: all }]          # ONT-004 undeclared permission
+    exposure: [rest]
+    nfr: { critical: false }
+    description: Create.
+  ORD-ACT-003:                                                 # ONT-002 wrong module prefix
+    name: update_order
+    kind: update
+    entity: Order
+    access: [{ permission: orders.read, scope: all }]
+    purposes: [ORDER_FULFILMENT, MARKETING]                    # ONT-005 MARKETING covers nothing
+    input: [note, tags, id]                                    # ONT-007 read-only id in input
+    output: [id]
+    errors: [ORDER_LOST]                                       # ONT-006 unknown code
+    exposure: [rest, mcp]                                      # ONT-004 write on mcp without confirmation
+    nfr: { critical: false }
+    description: Update.
+  BAD-ACT-004:
+    name: delete_order
+    kind: delete                                               # ONT-007 deletion: never
+    entity: Order
+    access: [{ permission: orders.read, scope: all }]
+    exposure: [rest]
+    nfr: { critical: false }
+    description: Delete.
+  BAD-ACT-005:
+    name: get_by_token
+    kind: get
+    entity: Order
+    access: public
+    addressed_by: token
+    output: [id]
+    exposure: [rest, mcp]                                      # ONT-004 public on mcp, no rate limit
+    nfr: { critical: false }
+    description: Public read.
+  BAD-ACT-006:
+    name: order_totals
+    kind: summary                                              # ONT-007 no verb, no returns
+    entity: Order
+    access: [{ permission: orders.read, scope: all }]
+    exposure: [rest]
+    nfr: { critical: false }
+    description: Totals.

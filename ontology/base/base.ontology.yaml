@@ -1,0 +1,74 @@
+# The base ontology: the layer every module extends (extends: base). Shared by every organisation, so it holds
+# nothing specific to one: no business entity, permission, purpose or error code. Those live in the
+# organisation's own repos. Shape: ontology/meta-schema.yaml ($defs.base). Draft, phase 1.
+ontology: 1
+layer: base
+module:
+  code: BASE
+  name: base
+  description: Types, data classes, system fields, action kinds and channels that every module uses.
+
+# Scalar field types. "schema" is the shared schema of schemas/v1/common.yaml the generator $refs (GEN-002);
+# "json" is a plain JSON type. "limits" are the keys a field of that type may carry. list and object are
+# composite types (with "of") that every ontology has; they are not listed here.
+types:
+  id: { schema: Id, description: "A string id (DAT-006)" }
+  timestamp: { schema: Timestamp, description: "RFC 3339 UTC ending in Z (DAT-002)" }
+  date: { schema: Date, description: "YYYY-MM-DD (DAT-003)" }
+  money: { schema: Money, description: "{ amount: integer, currency } (DAT-005)" }
+  string: { json: string, limits: [max_length, pattern, format], description: "Needs max_length when a client can send it (API-14)" }
+  integer: { json: integer, limits: [minimum, maximum] }
+  decimal: { json: number, limits: [minimum, maximum, scale], description: "A non-money number with decimals (a percent); money is money (DAT-005)" }
+  time: { json: string, description: "Time of day, HH:MM, 24-hour, no zone" }
+  boolean: { json: boolean }
+  enum: { json: string, limits: [values], description: "UPPER_SNAKE_CASE values (DAT-007)" }
+
+# Data classification. pii: the field is personal data, so it needs purposes (API-07), never goes in a URL or a
+# query (API-08). sensitive: reading or writing it is audited (API-09) and raises the action's Group 2 and 3
+# criteria to Group 1 (framework, "Raising the group by context").
+# secret: a credential or a link secret; never in a response, a filter, a sort or a log.
+classes:
+  PUBLIC: { pii: false, sensitive: false, secret: false, description: "May be shown to anyone who can see the object" }
+  INTERNAL: { pii: false, sensitive: false, secret: false, description: "Business data that is not about a person" }
+  PII: { pii: true, sensitive: false, secret: false, description: "Identifies or describes a person, or free text that may" }
+  SENSITIVE: { pii: true, sensitive: true, secret: false, description: "Personal data whose leak causes serious harm (identity numbers, health, finance)" }
+  SECRET: { pii: false, sensitive: true, secret: true, description: "A credential or the secret part of a link (a feedback token)" }
+
+# Every resource entity has these (REL-002). The generator adds them; a module never declares a field with one of
+# these names. only_when: tenant_id exists only with tenancy: multi, deleted_at only with deletion: soft. internal fields never appear in a DTO: tenant_id and the acting user come only from the session
+# (API-03, docs/rules.md "Rules without a code").
+system_fields:
+  id: { type: id, class: INTERNAL, read_only: true }
+  tenant_id: { type: id, class: INTERNAL, internal: true, only_when: { tenancy: multi } }
+  created_at: { type: timestamp, class: INTERNAL, read_only: true }
+  created_by: { type: id, class: INTERNAL, internal: true }
+  updated_at: { type: timestamp, class: INTERNAL, read_only: true }
+  updated_by: { type: id, class: INTERNAL, internal: true }
+  deleted_at: { type: timestamp, class: INTERNAL, internal: true, nullable: true, only_when: { deletion: soft } }
+  version: { type: integer, class: INTERNAL, read_only: true, minimum: 1 }
+
+# What an action does. target: the collection or one item. input: none; writable (some writable fields, PATCH);
+# writable_all (every writable field, PUT, MTH-005); own (fields the action names, may be none). output: none
+# (204), list (data + pagination), one (data), job (202 + the shared Job, REL-006), returns (data shaped by the
+# embedded output entity the action names in returns). The HTTP shape of each kind
+# is tier 1's (docs/rules.md); the generator applies it.
+action_kinds:
+  list: { target: collection, writes: false, input: none, output: list, description: "Paginated list (COL-001)" }
+  get: { target: item, writes: false, input: none, output: one, description: "One item" }
+  create: { target: collection, writes: true, input: writable, output: one, description: "Create, 201 (MTH-003)" }
+  update: { target: item, writes: true, input: writable, output: one, description: "Partial update (MTH-004)" }
+  replace: { target: item, writes: true, input: writable_all, output: one, description: "Full replacement (MTH-005)" }
+  delete: { target: item, writes: true, input: none, output: none, description: "Soft delete, 204 (MTH-006, REL-003)" }
+  command: { target: item, writes: true, input: own, output: one, description: "Non-CRUD action, POST .../{id}/<verb> (URL-007)" }
+  job: { target: collection, writes: true, input: own, output: job, description: "Work over 10 seconds, 202 + a job (REL-006)" }
+  summary: { target: collection, writes: false, input: none, output: returns, description: "Figures over the collection, GET .../<verb>" }
+
+# What one access entry of an action reaches. An action with access: public needs no session and no permission.
+scopes:
+  all: { description: "Every item of the tenant" }
+  own: { description: "Only items whose owner field is the caller; another's item answers 404 (API-05)" }
+
+# Where an action is exposed. Both adapters call the same use case (API-04).
+channels:
+  rest: { description: "The REST API, shaped by docs/rules.md" }
+  mcp: { description: "An MCP server tool; a write asks the user first (mcp_confirmation)" }

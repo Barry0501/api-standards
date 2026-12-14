@@ -25,7 +25,7 @@ REGISTRY = STANDARDS / "rules" / "registry.yaml"
 FIELDS = ("rule", "tool", "tool_id", "spec", "target", "location", "message")
 RULE_CODE = re.compile(r"^[A-Z]{3}-\d{2,3}$")
 STAGE_ID = re.compile(r"^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$")
-POLICIES = ("conventions", "framework", "engine")
+POLICIES = ("conventions", "framework", "ontology", "engine")
 SCANS = ("CI", "AI", "CI + AI")
 PROJECT_TOOL_PREFIX = "project-"   # tool_ids of the project's registry are kept as project-<tool>
 RUN_FILE = "_run.json"
@@ -314,6 +314,8 @@ def rule_link(code: str, policy: str, repo: str, version: str, project_doc: str 
         return f"{project_doc}#{code.lower()}" if project_doc else ""
     if policy == "conventions":
         return f"https://github.com/{repo}/blob/{version}/docs/rules.md#{code.lower()}"
+    if policy == "ontology":
+        return f"https://github.com/{repo}/blob/{version}/ontology/rules.md#{code.lower()}"
     if policy == "engine":
         return f"https://github.com/{repo}/blob/{version}/rules/registry.yaml"
     return ""
