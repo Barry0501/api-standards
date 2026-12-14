@@ -1,7 +1,7 @@
 # API Conventions — rule text
 
 > Rule text only (the version of the conventions is in the `VERSION` file); the reasons live in the source document "Conventions v1.0".
-> `Scan:` **CI** = `scripts/check.py` or the framework's tests; for `STS-003`, `RES-006`, `ERR-004`, `ERR-005`, `ERR-006`, `HDR-006` that is
+> `Scan:` **CI** = `scripts/check.py` or the framework's tests; for `STS-003`, `RES-006`, `RES-007`, `ERR-004`, `ERR-005`, `ERR-006`, `HDR-006` that is
 > the stage `base.runtime`, which probes a running, disposable instance · **AI** = an agent reviewing the service's spec and code.
 > Groups and exemptions are set in `rules/registry.yaml`, not here.
 
@@ -163,6 +163,7 @@ deleted returns `404`.
 | `404` | The object in the path does not exist, or the caller must not know it exists (another tenant's object) |
 | `409` | Business conflict |
 | `412` | `If-Match` does not match the current version |
+| `413` | The request body is larger than the limit (RES-007) |
 | `422` | Well-formed but violates a data constraint, including an ID in the body that refers to no usable object (STS-003) |
 | `429` | Too many requests, code `RATE_LIMITED` |
 | `500` | Unexpected server error |
@@ -245,6 +246,28 @@ Review: for every object in the documented body, send an array of its values (in
 fields); every such request must get `400`. CI (`base.runtime`) does this for every operation with a JSON body, plus
 the other container swaps; an operation whose probes all stop before the body is read (`401`, `404`, ...) is
 reported as not checked (`ENG-001`), never as a pass.
+
+<a id="res-007"></a>
+### RES-007 A request body has a size limit
+Scan: CI + AI
+
+The server MUST refuse a request body larger than its limit with `413` `PAYLOAD_TOO_LARGE`. The limit for a JSON body
+is at most 1 MiB (1,048,576 bytes); a service may set a lower one.
+
+- The server stops reading at the limit. It MUST NOT read the whole body into memory and measure it afterwards, and
+  the limit counts the bytes read, so it holds with or without `Content-Length`.
+- The limit holds on every route and before authentication: a request without a session gets no larger allowance.
+- It is set in one shared place (the middleware or the request binder). A handler or extractor that reads the body
+  itself applies the same limit.
+- A file upload (`multipart/form-data`, HDR-002) has a limit too; it may be higher, and the operation's description
+  states it.
+
+CI: `base.runtime` sends every operation with a JSON body one body just over 1 MiB and expects `413`; a server that
+closes the connection while the body is still being sent has refused it too. An operation whose probe is answered
+before the body is read (`401`, `404`, ...) is reported as not checked (`ENG-001`), never as a pass. Review: every
+place the code reads a request body, on routes without a session too: none reads without a limit (a "read all" call
+with no cap, or a cap such as `usize::MAX`), and a limit set in the framework really applies to the way that code
+reads the body; upload limits; that the gateway's limit, when there is one, is not the only one.
 
 ---
 
@@ -567,6 +590,7 @@ only its business codes in its own `errors/catalog.yaml` (template: `docs/catalo
 | `IDEMPOTENCY_KEY_REUSED` | 409 | Same `Idempotency-Key`, different body |
 | `REQUEST_IN_PROGRESS` | 409 | Same key being processed |
 | `VERSION_CONFLICT` | 412 | `If-Match` does not match |
+| `PAYLOAD_TOO_LARGE` | 413 | Request body larger than the limit (RES-007) |
 | `VALIDATION_FAILED` | 422 | Data constraint violated; see `details` |
 | `RATE_LIMITED` | 429 | Request rate exceeded |
 | `INTERNAL_ERROR` | 500 | Unexpected server error |

@@ -48,7 +48,7 @@ Group 1 is invariant, Group 2 is blocked unless waived, Group 3 is a ratchet. Of
 | API-11 | No unapproved breaking change in the spec (error codes: `ERR-003`) | 1 | framework | A (once API-01 holds) | oasdiff | — |
 | API-12 | Authorization, tenant and G3 tests exist and pass | 1 | framework | A | `check_ontology.py` + CI | — |
 | API-13 | `Idempotency-Key` for critical writes (`x-critical-write: true`) | 1 | HDR-004 | A | Spectral; a test sends twice | Middleware refuses a request without a key |
-| API-14 | `maxLength`, `maxItems`, body size limit (pagination: `COL-001`) | 1 | framework | A | Spectral | Body limit at the gateway; upper bound on page size |
+| API-14 | `maxLength`, `maxItems` (body size limit: `RES-007`; pagination: `COL-001`) | 1 | framework | A | Spectral; the tier 1 runtime stage sends a body over the limit and expects 413 (`RES-007`) | Body limit in the service's shared middleware (`RES-007`), and at the gateway; upper bound on page size |
 | API-15 | Rate limit per tenant + subject (timeouts on downstream calls: `REL-007`, tier 1, Group 2) | 1 | framework | B | Test over the limit → 429 | Rate limiter at the gateway |
 | API-16 | Validate third-party responses; host allowlist | 2 | framework | B | Semgrep: outside clients go through the wrapper; tests | Egress allowlist in the network policy |
 | API-17 | Controllers hold no business logic | 2 | framework | C | Lint: a controller does not import domain/repository; complexity limit | — |
@@ -74,7 +74,7 @@ Raising the group by context: when an action has the `critical` flag in its NFR,
 
 Each rule belongs to one tier only, so one violation never gives two findings with two groups and two waiver books ([purpose.md](purpose.md), sections 5 and 6). Ten criteria are owned by a tier 1 rule: API-10 (`ERR-004`), API-13 (`HDR-004`), API-19 (`HDR-005`), API-24 (`STS-003`), API-25 (`STS-002`, `HDR-007`), API-27 (`ERR-001`), API-28 (`URL-001`, `HDR-007`), API-29 (`REL-006`), API-30 (`COL-001`, `COL-004`) and API-31 (`HDR-006`). They are not in `rules/registry.yaml` as `API-xx`; their group is the tier 1 rule's. A tier 2 tool that finds one of them writes the tier 1 code: Schemathesis reports a 500 as `STS-003` (API-24) and a leak as `ERR-004` (API-10).
 
-Four criteria are narrowed to the part tier 1 does not cover: API-06 (the allowlist and response validation; entities in responses: `GEN-003`), API-11 (oasdiff; error codes: `ERR-003`), API-14 (`maxLength`, `maxItems`, body size; pagination: `COL-001`) and API-15 (rate limiting; timeouts: `REL-007`).
+Four criteria are narrowed to the part tier 1 does not cover: API-06 (the allowlist and response validation; entities in responses: `GEN-003`), API-11 (oasdiff; error codes: `ERR-003`), API-14 (`maxLength`, `maxItems`; body size: `RES-007`; pagination: `COL-001`) and API-15 (rate limiting; timeouts: `REL-007`).
 
 Changes from the original criteria (decisions of 2026-12-11 and the releases since):
 
@@ -251,7 +251,7 @@ Runtime guards block at run time what the gates let through. The common principl
 | Repository with audit | Writes the audit record itself when a sensitive field is read or written | API-09 |
 | Global error handler | Every exception becomes a safe error in the `ERR-001` format | API-10, 24, 27 |
 | Idempotency middleware | A missing key returns 400; a repeated key returns the earlier result | API-13, 18 |
-| Gateway | Body size limit, rate limit per tenant + subject, compression (not a criterion) | API-14, 15 |
+| Gateway | Body size limit (a second layer: the service enforces its own, `RES-007`), rate limit per tenant + subject, compression (not a criterion) | API-14, 15 |
 | HTTP client wrapper + egress allowlist | Default timeout, calls only listed hosts | REL-007, API-16 |
 | Version column in the database | An update carrying a stale version is refused | API-19 |
 

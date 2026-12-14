@@ -194,6 +194,7 @@ VI_RULES = {
     "RES-001": "Response bọc trong data, top level chỉ có data/pagination/error", "RES-002": "List có data và pagination",
     "RES-004": "Request body không bọc trong data", "RES-005": "Sau khi ghi, trả object ở trạng thái mới",
     "RES-006": "Body chỉ nhận đúng dạng JSON đã khai báo (mảng không thay được object)",
+    "RES-007": "Request body có giới hạn kích thước (quá giới hạn trả 413)",
     "DAT-001": "Tên field snake_case", "DAT-002": "Thời điểm là RFC 3339 UTC", "DAT-003": "Ngày không giờ là YYYY-MM-DD",
     "DAT-004": "Tên field thời gian kết thúc bằng _at/_date", "DAT-005": "Tiền là {amount (số nguyên), currency}", "DAT-006": "ID là chuỗi",
     "DAT-007": "Enum là chuỗi UPPER_SNAKE_CASE", "DAT-008": "Rỗng là null, list rỗng là []",

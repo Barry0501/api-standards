@@ -49,7 +49,7 @@ Stages of `check.py`, each writing its own findings file:
 | `base.copies` | Managed copies are in step with the version in use: shared schema, `AGENTS.md`, PR template, CODEOWNERS (GEN-002, ENG-003) |
 | `base.catalog` | Error codes from the specs (and from `service.error_codes_command`, if set) against the shared and the service catalog, and against the catalog at the merge base with `base_branch` (ERR-002, ERR-003) |
 | `base.coverage` | Only with `service.routes_command`: every route the code serves is in a spec, and every spec operation is served (GEN-001). Paths are compared after the server URL path is added to the spec paths; `{id}` and `:id` placeholders match |
-| `base.runtime` | Only with a running instance: the [runtime stage](#runtime-stage) (RES-006, STS-003, ERR-004, ERR-005, HDR-005, HDR-006, MTH-005, ERR-006), then its canary |
+| `base.runtime` | Only with a running instance: the [runtime stage](#runtime-stage) (RES-006, RES-007, STS-003, ERR-004, ERR-005, HDR-005, HDR-006, MTH-005, ERR-006), then its canary |
 | `project.spec` | Only with `project_rules.spectral_ruleset`: the service's own Spectral ruleset, per spec; then the **witness**: `project_rules.sample` must pass both tier 1 and the project ruleset, otherwise `ENG-004` (exit 2); then the **canary**: on `bad_sample` the ruleset must report exactly `bad_expected`, otherwise `ENG-001`. See [Project rules](#project-rules) |
 | `project.<name>` | Each command in `project_rules.checks`, after its `canary` |
 
@@ -81,6 +81,7 @@ A tool failure becomes a finding `ENG-001` and fails the run: there is no `|| tr
 | Rule | What it sends | Fails when |
 |---|---|---|
 | `RES-006` | For every JSON body: an array of an object's values (the field-by-position trap), an object for an array, `null` or a string for an object, at every level | The answer is not `400 INVALID_REQUEST` |
+| `RES-007` | For every operation with a JSON body: one valid JSON body of 1 MiB + 1 KiB | The answer is not `413 PAYLOAD_TOO_LARGE`. A server that closes the connection on the body has refused it and passes |
 | `STS-003` | Broken JSON, empty and `text/plain` bodies, wrong scalar types, huge and negative numbers, values outside an enum or format, 100 000-character strings, bad query parameters, garbage path IDs | Any `5xx`, or no answer |
 | `ERR-005` | (every error response of the run) | `error.trace_id` differs from `X-Request-Id` |
 | `ERR-004` | (every error response of the run) | The body shows a stack trace, SQL, a file path or a library error name |
@@ -89,13 +90,13 @@ A tool failure becomes a finding `ENG-001` and fails the run: there is no `|| tr
 | `HDR-006` | (every response of an operation that needs a session; plus one plain request per `GET`) | No `Cache-Control: no-store`, unless the operation is `x-shared-data: true` |
 | `MTH-005` | Every `PUT` body with one required field left out | Not `422` |
 
-A probe answered `401`, `403`, `404`, `412` or `400 IF_MATCH_REQUIRED` stops before the body is read. When every `RES-006` probe of an operation stops there, the stage reports `ENG-001` (exit 2): the check could not run, which is never a pass. It is not a broken tool: the message names each operation, the statuses it got, and what each one means: `401` a session is missing (`runtime.cookie_env`, `runtime.auth: bearer`, `runtime.login_command`), `403` the test account lacks the permission, `404` the path or method is not served as the spec says or an ID in `runtime.path_params` does not exist, `412` the operation needs `If-Match`.
+A probe answered `401`, `403`, `404`, `412` or `400 IF_MATCH_REQUIRED` stops before the body is read. When every `RES-006` probe of an operation, or its `RES-007` probe, stops there, the stage reports `ENG-001` (exit 2): the check could not run, which is never a pass. It is not a broken tool: the message names each operation, the statuses it got, and what each one means: `401` a session is missing (`runtime.cookie_env`, `runtime.auth: bearer`, `runtime.login_command`), `403` the test account lacks the permission, `404` the path or method is not served as the spec says or an ID in `runtime.path_params` does not exist, `412` the operation needs `If-Match`.
 
-The requests are hostile on purpose. A host that is not local is refused unless `runtime.allow_non_local: true`. Like the Spectral stage, it has a **canary**: the same checks run against a fake service with planted faults (`scripts/runtime_canary.py`) and must find exactly the rules of the table above, otherwise `ENG-001`. The fake service also serves as a demo: `python3 scripts/runtime_canary.py examples/orders.openapi.yaml 8000 [positional crash leak trace-id no-if-match cache put-partial no-details first-only]`.
+The requests are hostile on purpose. A host that is not local is refused unless `runtime.allow_non_local: true`. Like the Spectral stage, it has a **canary**: the same checks run against a fake service with planted faults (`scripts/runtime_canary.py`) and must find exactly the rules of the table above, otherwise `ENG-001`. The fake service also serves as a demo: `python3 scripts/runtime_canary.py examples/orders.openapi.yaml 8000 [positional crash leak trace-id no-if-match cache put-partial no-details first-only no-body-limit]`.
 
 ## The probe
 
-The runtime stage gates eight rules on a running instance; a probe shows a person everything a running API answers, from scenarios written for one service:
+The runtime stage gates nine rules on a running instance; a probe shows a person everything a running API answers, from scenarios written for one service:
 
 1. Copy `examples/probe_example.py`, a worked example for one service, and change the scenarios for yours. It uses `scripts/probe_lib.py`, which records requests and responses and applies the checks that hold for any response (status, headers, envelope, error shape, formats).
 2. Run the probe against a **local, disposable** instance with test data: it sends invalid and hostile requests on purpose. Save the result as `.api-standards/probe-result.json`. One probe per module is fine: `Probe.save(path, append=True)` adds to the same file.
@@ -184,7 +185,7 @@ A passing machine check is **not** a claim that the API is compliant. These are 
 - Handler code: nothing in the gate reads it. The runtime stage sees what the running instance answers to the requests it generates, not every code path.
 - The service's own tests: run them in the service's CI.
 - Runtime behaviour: cookie attributes, the `Origin` check, transactions, auditing, per-object authorization, tenant isolation, the acting user, sensitive data.
-- Without a running instance (`runtime` line `NOT RUN`): `RES-006`, `STS-003`, `ERR-004`, `ERR-005`, `ERR-006`, `HDR-006`, and the runtime half of `HDR-005` and `MTH-005`. With one, `STS-003` for a body ID of another tenant or a deleted object (needs test data of two tenants), and leaks on error paths the probes do not reach.
+- Without a running instance (`runtime` line `NOT RUN`): `RES-006`, `RES-007`, `STS-003`, `ERR-004`, `ERR-005`, `ERR-006`, `HDR-006`, and the runtime half of `HDR-005` and `MTH-005`. With one, `STS-003` for a body ID of another tenant or a deleted object (needs test data of two tenants), and leaks on error paths the probes do not reach.
 
 Under the framework, tier 2 is meant to cover most of the rest: comparing routes with the ontology at startup, validating responses, tenant and authorization tests. None of that is in this repo, and none of it exists yet.
 

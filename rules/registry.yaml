@@ -37,6 +37,7 @@ rules:
   RES-004: { group: 1, policy: conventions, title: "Request bodies are not wrapped" }
   RES-005: { group: 3, policy: conventions, title: "After a write, return the object in its new state" }
   RES-006: { group: 1, policy: conventions, title: "A request body is accepted only in its documented JSON shape" }
+  RES-007: { group: 1, policy: conventions, title: "A request body has a size limit" }
   DAT-001: { group: 1, policy: conventions, title: "Field names in snake_case" }
   DAT-002: { group: 1, policy: conventions, title: "Points in time are RFC 3339 UTC" }
   DAT-003: { group: 1, policy: conventions, title: "Dates without a time use YYYY-MM-DD" }
@@ -91,7 +92,7 @@ rules:
   API-09: { group: 1, policy: framework, title: "Reading or writing sensitive data emits an audit event" }
   API-11: { group: 1, policy: framework, title: "No unapproved breaking change in the spec (oasdiff; error codes: ERR-003)" }
   API-12: { group: 1, policy: framework, title: "Authorization, tenant and G3 tests exist and pass" }
-  API-14: { group: 1, policy: framework, title: "maxLength, maxItems and a request body size limit (pagination: COL-001)" }
+  API-14: { group: 1, policy: framework, title: "maxLength and maxItems (request body size limit: RES-007; pagination: COL-001)" }
   API-15: { group: 1, policy: framework, title: "Rate limit per tenant and subject (timeouts: REL-007)" }
   API-16: { group: 2, policy: framework, title: "Third-party responses are validated; outbound hosts are allowlisted" }
   API-17: { group: 2, policy: framework, title: "Controllers hold no business logic" }

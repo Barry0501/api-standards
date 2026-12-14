@@ -17,7 +17,7 @@ version: 1
 #             major version (/v2) or a planned migration. A spec finding of this kind on a new, unreleased API is
 #             just a local edit.
 kinds:
-  central: [ERR-001, ERR-004, ERR-005, ERR-006, HDR-001, HDR-002, HDR-006, RES-006, REL-007]
+  central: [ERR-001, ERR-004, ERR-005, ERR-006, HDR-001, HDR-002, HDR-006, RES-006, RES-007, REL-007]
   local: [GEN-001, GEN-002, GEN-003, STS-003, RES-005, DAT-008, ERR-002, HDR-007, REL-001, REL-002, REL-003]
   contract: [URL-001, URL-002, URL-003, URL-004, URL-005, URL-006, URL-007, URL-008, MTH-001, MTH-002, MTH-003,
              MTH-004, MTH-005, MTH-006, STS-001, STS-002, RES-001, RES-002, RES-004, DAT-001, DAT-002, DAT-003,
@@ -205,6 +205,15 @@ fixes:
       `400 INVALID_REQUEST` when it differs. Turn off lenient deserialization (field-by-position from arrays, type
       coercion) or validate the raw JSON with the spec's schema in a shared middleware. A framework that answers type
       errors with `422` must be configured to answer `400`.
+  RES-007:
+    how: >-
+      Set one body size limit (at most 1 MiB for JSON) in the shared middleware, for every route including those
+      without a session, and answer `413 PAYLOAD_TOO_LARGE` in the standard error format. Find every place that reads
+      a body itself and give it the same cap: a framework's default limit often covers only its own extractors, not a
+      manual "read all" call. A limit at the gateway is an extra layer, not a replacement.
+    example: |
+      // axum: the limit goes into the read itself, DefaultBodyLimit does not reach a manual to_bytes
+      let bytes = axum::body::to_bytes(body, MAX_BODY_BYTES).await.map_err(|_| ApiError::payload_too_large())?;
   STS-001:
     how: A failed request returns 4xx or 5xx. Never a 2xx whose body carries an error.
   STS-002:

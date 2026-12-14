@@ -43,7 +43,8 @@ def test_a_correct_service_gets_no_finding(doc):
 
 @pytest.mark.parametrize("fault, rule", [("positional", "RES-006"), ("crash", "STS-003"), ("leak", "ERR-004"),
                                          ("trace-id", "ERR-005"), ("no-if-match", "HDR-005"), ("cache", "HDR-006"),
-                                         ("put-partial", "MTH-005"), ("no-details", "ERR-006"), ("first-only", "ERR-006")])
+                                         ("put-partial", "MTH-005"), ("no-details", "ERR-006"), ("first-only", "ERR-006"),
+                                         ("no-body-limit", "RES-007")])
 def test_each_planted_fault_gives_exactly_its_rule(doc, fault, rule):
     found, _ = run_against(doc, [fault])
     assert rules(found) == {rule}, [f["message"] for f in found]
@@ -119,6 +120,8 @@ def test_probes_that_stop_before_the_body_are_never_a_pass(doc, status, code):
     assert all(f["message"].startswith("not checked") for f in eng)
     put = [f for f in eng if "MTH-005 on" in f["message"]]
     assert len(put) == 1 and "PUT /orders/{order_id}" in put[0]["message"]
+    big = [f for f in eng if "RES-007 on" in f["message"]]
+    assert len(big) == 1 and "POST /orders " in big[0]["message"] and "RES-007" not in rules(found)
     locking = [f for f in eng if "HDR-005 on" in f["message"]]
     assert len(locking) == (0 if status == 400 else 1)
     if status == 400:   # the stale If-Match got 400 IF_MATCH_REQUIRED instead of 412
@@ -159,6 +162,63 @@ def test_mth005_probes_leave_out_each_required_field(doc):
     found, _ = run_against(doc, ["put-partial"])
     msgs = [f["message"] for f in found if f["rule"] == "MTH-005"]
     assert len(msgs) == 1 and "left out" in msgs[0] and "more request(s) like it" in msgs[0]
+
+
+def test_res007_sends_one_body_just_over_the_limit_per_json_operation(doc):
+    assert len(rc.oversize_body()) == rc.OVERSIZE_BYTES > rc.MAX_BODY_BYTES
+    assert json.loads(rc.oversize_body()).keys() == {"probe_padding"}
+    found, notes = run_against(doc)
+    assert found == [] and "RES-007 probe(s)" in notes[0] and "0 RES-007" not in notes[0]
+    found, _ = run_against(doc, ["no-body-limit"])
+    msgs = [f["message"] for f in found if f["rule"] == "RES-007"]
+    assert msgs and all("expected 413 PAYLOAD_TOO_LARGE" in m for m in msgs)
+    assert any(m.startswith("POST /orders read a JSON body") for m in msgs)
+
+
+def test_res007_a_413_with_another_code_is_a_finding():
+    srv, url, _ = stub(413, "INVALID_REQUEST")
+    try:
+        run = rc.Run("api", rc.Client(url, None, None, 5))
+        rc.body_limit_probe(run, "post", "/v1/things", "t", "POST /things", [])
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert [f["rule"] for f in run.findings() if f["rule"] == "RES-007"] == ["RES-007"]
+
+
+def test_res007_closing_the_connection_on_the_body_is_a_refusal():
+    """A server that enforces its limit may answer nothing and close while the body is still being sent."""
+    import socket
+    import struct
+
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(5)
+    stop = threading.Event()
+
+    def serve():
+        listener.settimeout(0.2)
+        while not stop.is_set():
+            try:
+                conn, _ = listener.accept()
+            except OSError:
+                continue
+            conn.recv(4096)
+            conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))   # close with a reset
+            conn.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        client = rc.Client(f"http://127.0.0.1:{listener.getsockname()[1]}", None, None, 5)
+        run = rc.Run("api", client)
+        rc.body_limit_probe(run, "post", "/v1/things", "t", "POST /things", [])
+        assert run.findings() == [] and run.oversize_closed == 1 and not run.unreached_by["RES-007"]
+        # the same silence on an ordinary request is still "no answer"
+        r = run.call("post", "/v1/things", "t", "a small body", body=b"{}")
+        assert r.status == 0 and {f["rule"] for f in run.findings()} == {"STS-003"}
+    finally:
+        stop.set()
+        listener.close()
 
 
 def err006(status, details, fields=()):

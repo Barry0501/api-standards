@@ -35,8 +35,8 @@ TECH = re.compile(r"(stack backtrace|panicked at|sqlx|SELECT |INSERT |postgres|\
 ISO_Z = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$")
 DATE_ONLY = re.compile(r"^\d{4}-\d\d-\d\d$")
 MONEY = re.compile(r"(amount|price|fee|cost|balance|salary)$|(^|_)total$")
-ALLOWED_STATUS = {200, 201, 202, 204, 400, 401, 403, 404, 409, 412, 422, 429, 500, 503}
-ERROR_STATUS = {400, 401, 403, 404, 409, 412, 422, 429, 500, 503}
+ALLOWED_STATUS = {200, 201, 202, 204, 400, 401, 403, 404, 409, 412, 413, 422, 429, 500, 503}
+ERROR_STATUS = {400, 401, 403, 404, 409, 412, 413, 422, 429, 500, 503}
 
 
 class Probe:
