@@ -5,7 +5,7 @@
 
 const HTTP_METHODS = ["get", "post", "put", "patch", "delete", "head", "options", "trace"];
 const ALLOWED_METHODS = ["get", "post", "put", "patch", "delete"];
-const ALLOWED_STATUS = ["200", "201", "202", "204", "400", "401", "403", "404", "409", "412", "422", "429", "500", "503"];
+const ALLOWED_STATUS = ["200", "201", "202", "204", "400", "401", "403", "404", "409", "412", "413", "422", "429", "500", "503"];
 const ALLOWED_TOP_LEVEL = ["data", "pagination", "error", "meta"];
 const ALLOWED_HEADERS = [
   "x-request-id", "content-type", "cookie", "set-cookie", "origin", "idempotency-key", "etag", "if-match",

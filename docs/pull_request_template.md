@@ -16,6 +16,7 @@ in `docs/rules.md` of the api-standards repo, at the version your CI uses. Mark 
 - [ ] [MTH-002](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#mth-002): GET endpoints do not modify data
 - [ ] [STS-002](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#sts-002): status codes are used with the correct meaning (400/422, 409/412, 403/404)
 - [ ] [ERR-004](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#err-004): error messages do not expose technical details
+- [ ] [RES-007](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#res-007): no code reads a request body without the size limit, on routes without a session too (CI probes only operations with a JSON body)
 - [ ] [ERR-006](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#err-006): every 422 lists one `details` entry per invalid field, not only the first (CI checks only the 422s its probes reach)
 - [ ] [HDR-003](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#hdr-003): the session cookie has `HttpOnly; Secure; SameSite=Lax; Path=/` and no `Domain`; logout invalidates it; writes reject a missing or foreign `Origin`
 - [ ] [REL-002](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#rel-002): new write operations are audited

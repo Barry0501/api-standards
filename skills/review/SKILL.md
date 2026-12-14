@@ -36,7 +36,7 @@ For each endpoint, give a verdict for each chapter `GEN, URL, MTH, STS, RES, DAT
 Rules:
 - **No evidence, no verdict**, neither pass nor violation. Evidence is `file:line`, or a finding in `report.json`.
 - A rule marked `Scan: CI` that the machine check passed on the spec may cite the check as evidence for the spec; still check that the code does what the spec says.
-- When the check ran its runtime stage (`base.runtime` in `report.json`), a pass there is evidence for `RES-006`, `ERR-005` and the requests it sent for `STS-003` and `ERR-004`; still grade the parts it does not reach (body IDs of another tenant, error paths it did not trigger). When it did not run, grade those four rules from the code.
+- When the check ran its runtime stage (`base.runtime` in `report.json`), a pass there is evidence for `RES-006`, `ERR-005`, the JSON operations it sent an oversized body (`RES-007`) and the requests it sent for `STS-003` and `ERR-004`; still grade the parts it does not reach (body IDs of another tenant, error paths it did not trigger). When it did not run, grade those rules from the code.
 - Every group counts, Group 3 included, unless the waiver book (`standards/waivers.yaml`) has an approved, unexpired waiver for that finding.
 - Project rules: the machine proves only that the witness sample (`project_rules.sample`) passes both rule books. When a project rule can only be met by breaking a tier 1 rule on something the sample does not use (money, dates, cursor lists), report it as a contradiction under "Cannot be determined", naming both codes.
 - A shared part is graded once and cited from every endpoint that uses it.

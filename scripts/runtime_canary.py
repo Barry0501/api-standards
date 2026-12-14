@@ -14,6 +14,7 @@ Faults:
     put-partial a PUT body missing a required field is accepted, the field filled in               (MTH-005)
     no-details  a 422 has an empty details list                                                    (ERR-006)
     first-only  a 422 names only the first invalid field                                           (ERR-006)
+    no-body-limit reads a body of any size                                                         (RES-007)
 
 Run on its own (a demo of the runtime stage, or a stand-in service in tests):
     python3 scripts/runtime_canary.py examples/orders.openapi.yaml 8000 [fault ...]
@@ -29,8 +30,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import runtime_check as rc
 
-FAULTS = ("positional", "crash", "leak", "trace-id", "no-if-match", "cache", "put-partial", "no-details", "first-only")
-CANARY_RULES = {"RES-006", "STS-003", "ERR-004", "ERR-005", "HDR-005", "HDR-006", "MTH-005", "ERR-006"}
+FAULTS = ("positional", "crash", "leak", "trace-id", "no-if-match", "cache", "put-partial", "no-details", "first-only",
+          "no-body-limit")
+CANARY_RULES = {"RES-006", "STS-003", "ERR-004", "ERR-005", "HDR-005", "HDR-006", "MTH-005", "ERR-006", "RES-007"}
 CURRENT_VERSION = '"1"'   # the ETag of every object of the fake service
 LEAK = 'Traceback (most recent call last):\n  File "/app/orders/views.py", line 42, in create\npsycopg2.errors.DataError'
 
@@ -154,6 +156,16 @@ class FakeService:
         if self.prefix and path.startswith(self.prefix):
             path = path[len(self.prefix):]
         length = int(h.headers.get("Content-Length") or 0)
+        if length > rc.MAX_BODY_BYTES and "no-body-limit" not in self.faults:
+            # Refused from Content-Length alone. The body is read and dropped piece by piece, never kept, so the
+            # client gets the 413 on every platform; a real server may close the connection instead.
+            left = length
+            while left > 0:
+                piece = h.rfile.read(min(left, 65536))
+                if not piece:
+                    break
+                left -= len(piece)
+            return self.error(h, 413, "PAYLOAD_TOO_LARGE", "The request body is too large", rid)
         raw = h.rfile.read(length) if length else b""
         for rx, names, item in self.routes:
             m = rx.match(path)

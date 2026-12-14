@@ -12,6 +12,7 @@ codes:
   IDEMPOTENCY_KEY_REUSED: { http: 409, meaning: "Same Idempotency-Key but a different body" }
   REQUEST_IN_PROGRESS: { http: 409, meaning: "A request with the same key is still being processed" }
   VERSION_CONFLICT: { http: 412, meaning: "Someone else modified it first" }
+  PAYLOAD_TOO_LARGE: { http: 413, meaning: "The request body is larger than the limit" }
   VALIDATION_FAILED: { http: 422, meaning: "Data constraint violation" }
   RATE_LIMITED: { http: 429, meaning: "Rate limit exceeded" }
   INTERNAL_ERROR: { http: 500, meaning: "Unexpected server error" }

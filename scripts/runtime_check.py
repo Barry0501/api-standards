@@ -5,6 +5,8 @@ Rules checked (Group 1), with requests generated from the spec, nothing written 
     RES-006  a request body whose JSON shape differs from the documented one gets 400 INVALID_REQUEST: for every
              object in a documented body, an array of its values (the field-by-position trap), and the other
              container swaps (object for array, null or a string for an object)
+    RES-007  a JSON body just over the 1 MiB limit gets 413 PAYLOAD_TOO_LARGE, or the server closes the connection
+             while the body is still being sent
     STS-003  bad input never gets 5xx: broken JSON, a wrong Content-Type, wrong scalar types, values out of range,
              unknown enum values, overlong strings, bad query parameters, garbage path IDs
     ERR-005  on every 4xx/5xx response of the run, error.trace_id equals the X-Request-Id header
@@ -18,10 +20,11 @@ Rules checked (Group 1), with requests generated from the spec, nothing written 
              list (errors/catalog.yaml); when the probe broke known fields, every one of them is named
 
 What it does not cover: the STS-003 case of a body ID that names another tenant's or a deleted object (needs test
-data the spec does not describe), and leaks on code paths the generated requests do not reach.
+data the spec does not describe), leaks on code paths the generated requests do not reach, and for RES-007 a body
+sent without Content-Length (chunked), uploads, and routes that document no JSON body.
 
 A probe whose answer cannot say anything about the body (401, 403, 404, 412 ...) is "not reached". When every
-RES-006, HDR-005 or MTH-005 probe of an operation is not reached, the stage reports ENG-001 for that operation: the
+RES-006, RES-007, HDR-005 or MTH-005 probe of an operation is not reached, the stage reports ENG-001 for that operation: the
 check could not run there, which is never a pass. HDR-005 probes of DELETE operations run last: a service that
 ignores If-Match deletes the test object, which would stop every later probe on it. Give the run a session and runtime.path_params (IDs that exist) in
 api-standards.config.yaml. The session is a cookie (runtime.cookie_env), or a bearer token for a service that uses one
@@ -32,6 +35,7 @@ The requests are hostile on purpose (wrong shapes, broken JSON, huge numbers): r
 disposable instance with test data. A host that is not local needs runtime.allow_non_local: true.
 """
 import copy
+import errno
 import http.client
 import ipaddress
 import json
@@ -50,6 +54,8 @@ MAX_SHAPE_PROBES = 15      # per operation
 MAX_INPUT_PROBES = 20      # per operation
 MAX_PUT_PROBES = 5         # MTH-005: required fields left out, per operation
 STALE_IF_MATCH = '"0"'     # HDR-005: versions start at 1, so "0" is never current
+MAX_BODY_BYTES = 1024 * 1024               # RES-007: the largest limit a service may set for a JSON body
+OVERSIZE_BYTES = MAX_BODY_BYTES + 1024     # the body the RES-007 probe sends
 SNIPPET = 160
 # ERR-006: the issue codes of error.details, shared with docs/rules.md#error-catalog.
 FIELD_PATH = re.compile(r"[a-z][a-z0-9_]*(\[\d+\]|\.[a-z][a-z0-9_]*)*")   # items[0].quantity
@@ -95,8 +101,9 @@ class RuntimeConfigError(Exception):
 # ---------- HTTP ----------
 
 class Response:
-    def __init__(self, status: int, headers: dict, body: bytes, error: str | None = None):
+    def __init__(self, status: int, headers: dict, body: bytes, error: str | None = None, reset: bool = False):
         self.status, self.headers, self.body, self.error = status, headers, body, error
+        self.reset = reset   # no answer, and the server closed the connection on the request (RES-007 reads this)
         self.json = None
         if body:
             try:
@@ -124,6 +131,13 @@ def is_local(host: str) -> bool:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return False
+
+
+def is_reset(e: Exception) -> bool:
+    """The server closed the connection: while the request was being sent, or before it answered. macOS reports a
+    write to such a socket as EPROTOTYPE."""
+    return isinstance(e, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)) or (
+        isinstance(e, OSError) and e.errno == errno.EPROTOTYPE)
 
 
 class Client:
@@ -154,13 +168,20 @@ class Client:
         if body is not None:
             h["Content-Type"] = content_type or "application/json; charset=utf-8"
         self.sent += 1
+        cut = False
         try:
-            conn.request(method.upper(), path, body=body, headers=h)
+            conn.connect()
+            try:
+                conn.request(method.upper(), path, body=body, headers=h)
+            except OSError as e:
+                if not is_reset(e):
+                    raise
+                cut = True   # the server stopped reading the body; its answer may still be there to read
             r = conn.getresponse()
             data = r.read()
             return Response(r.status, {k.lower(): v for k, v in r.getheaders()}, data)
         except (OSError, http.client.HTTPException) as e:
-            return Response(0, {}, b"", error=f"{type(e).__name__}: {e}")
+            return Response(0, {}, b"", error=f"{type(e).__name__}: {e}", reset=cut or is_reset(e))
         finally:
             conn.close()
 
@@ -382,11 +403,12 @@ class Run:
         self.counts: dict = {}         # same key -> number of requests
         self.unreached: list[tuple[str, set]] = []       # (operation, statuses) whose probes never reached the body
         self.unreached_get: list[tuple[str, set]] = []   # GET operations whose probes all stopped at authentication
-        self.unreached_by: dict[str, list[tuple[str, set]]] = {"HDR-005": [], "MTH-005": []}
+        self.unreached_by: dict[str, list[tuple[str, set]]] = {"HDR-005": [], "MTH-005": [], "RES-007": []}
         self.private: set[str] = set()   # targets whose responses must not be cached (HDR-006)
         self.errors_seen = 0
         self.cache_checked = 0
         self.details_checked = 0
+        self.oversize_sent = self.oversize_413 = self.oversize_closed = 0   # RES-007
 
     def add(self, rule: str, tool_id: str, target: str, location: str, message: str):
         key = (rule, tool_id, target)
@@ -572,6 +594,37 @@ def put_probes(run: "Run", url_path: str, target: str, op_name: str, schema, bod
         run.unreached_by["MTH-005"].append((op_name, set(statuses)))
 
 
+def oversize_body() -> bytes:
+    """RES-007: valid JSON of OVERSIZE_BYTES bytes. It holds no documented field, so a server without a limit that
+    reads it does not create anything from it."""
+    head, tail = b'{"probe_padding": "', b'"}'
+    return head + b"x" * (OVERSIZE_BYTES - len(head) - len(tail)) + tail
+
+
+def body_limit_probe(run: "Run", method: str, url_path: str, target: str, op_name: str, params: list[dict]):
+    """RES-007: a JSON body over the limit must get 413, or the server closes the connection on it."""
+    what = f"RES-007 probe, a JSON body of {OVERSIZE_BYTES} bytes"
+    r = run.call(method, url_path, target, what, sts=False, body=oversize_body(), headers=operation_headers(params))
+    run.oversize_sent += 1
+    location = f"{method.upper()} {run.client.url(url_path)}"
+    err = r.error_body() or {}
+    if r.status == 0 and r.reset:
+        run.oversize_closed += 1
+    elif r.status == 0:
+        run.add("STS-003", "sts-003-no-answer", target, location, f"{what}: no HTTP answer ({r.error}); bad input must get a 4xx")
+    elif r.status >= 500:
+        run.add("STS-003", "sts-003", target, location, f"{what}: got {r.status}, bad input must get a 4xx: {r.snippet()}")
+    elif r.status == 413 and err.get("code") in (None, "PAYLOAD_TOO_LARGE"):
+        run.oversize_413 += 1
+    elif r.status in NOT_REACHED or (r.status == 400 and err.get("code") == "IF_MATCH_REQUIRED"):
+        run.unreached_by["RES-007"].append((op_name, {r.status}))
+    else:
+        got = f"{r.status} {err.get('code') or ''}".strip()
+        run.add("RES-007", "res-007", target, location,
+                f"{op_name} read a JSON body of {OVERSIZE_BYTES} bytes: got {got}, expected 413 PAYLOAD_TOO_LARGE; "
+                f"a JSON body over {MAX_BODY_BYTES} bytes (1 MiB) is refused before it is read: {r.snippet()}")
+
+
 def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> tuple[list[dict], list[str]]:
     """All probes for one resolved spec. (findings, notes)."""
     run = Run(spec_name, client)
@@ -634,6 +687,7 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
                 for what, raw, ctype, fields in input_probes(schema, body):
                     run.call(method, url_path, target, f"STS-003 probe, {what}", body=raw, content_type=ctype,
                              fields=fields, headers=operation_headers(params))
+                body_limit_probe(run, method, url_path, target, op_name, params)
             elif method == "get":
                 statuses = [run.call("get", url_path, target, "a plain GET", sts=False,
                                      headers=operation_headers(params)).status]
@@ -679,8 +733,10 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
     notes.append(f"base.runtime ({spec_name}): {client.sent} request(s), {shape_total} RES-006 probe(s) "
                  f"({shape_ok} answered 400), {run.errors_seen} error response(s) checked for ERR-004 and ERR-005, "
                  f"{run.cache_checked} response(s) checked for HDR-006, {run.details_checked} 422 response(s) "
-                 "checked for ERR-006. "
-                 "Not covered: STS-003 for body IDs of another tenant or deleted objects")
+                 f"checked for ERR-006, {run.oversize_sent} RES-007 probe(s) ({run.oversize_413} answered 413, "
+                 f"{run.oversize_closed} refused by closing the connection). "
+                 "Not covered: STS-003 for body IDs of another tenant or deleted objects; RES-007 for chunked "
+                 "bodies, uploads and routes without a documented JSON body")
     return out, notes
 
 
