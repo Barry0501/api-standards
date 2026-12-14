@@ -1,0 +1,23 @@
+# Deliberately wrong (ONT-001): breaks the meta-schema. Self-test fixture of ontology/check_ontology.py.
+ontology: 1
+layer: module
+extends: base
+module: { code: orders, name: Orders, tenancy: multi, description: "Code is not three capitals; name is not snake_case" }
+purposes: {}
+permissions:
+  orders.read: { description: "See orders" }
+entities:
+  order:                                   # not PascalCase
+    description: An order.
+    resource: Orders                       # not kebab-case
+    fields:
+      totalAmount: { type: money }          # not snake_case, no class
+actions:
+  ORD-1:                                   # not <CODE>-ACT-<nnn>
+    name: listOrders
+    kind: list
+    entity: order
+    access: [{ permission: orders.read, scope: all }]
+    exposure: [rest]
+    description: List orders.
+    colour: blue                           # unknown key; nfr missing

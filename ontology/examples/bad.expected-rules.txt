@@ -1,0 +1,8 @@
+# Every rule ontology/check_ontology.py must raise on ontology/examples/bad/ (the self-test fixture).
+ONT-001
+ONT-002
+ONT-003
+ONT-004
+ONT-005
+ONT-006
+ONT-007

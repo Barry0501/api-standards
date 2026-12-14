@@ -3,6 +3,7 @@
 # - policy: which rule book the code belongs to, and so which exemption book applies:
 #     conventions → tier 1, docs/rules.md
 #     framework   → tier 2, the framework document's criteria (API-xx codes)
+#     ontology    → tier 2, rules on the ontology itself (ONT-xxx, ontology/rules.md); Group 1, never waived
 #     engine      → failures of the checking kit itself; never waived
 #   A service's own rules (project_rules in its config, docs/purpose.md section 11) are not listed here: they join
 #   at run time from the service's project registry with policy "project", additive only (scripts/engine.py).
@@ -87,7 +88,7 @@ rules:
   API-05: { group: 1, policy: framework, title: "Object-level authorization (BOLA) and tenant isolation" }
   API-06: { group: 1, policy: framework, title: "DTOs in and out follow a field allowlist; responses are validated before sending (entities: GEN-003)" }
   API-07: { group: 1, policy: framework, title: "A response holds only the personal data its purpose allows" }
-  API-08: { group: 1, policy: framework, title: "No personal data in the URL or query; no personal data or secrets in logs" }
+  API-08: { group: 1, policy: framework, title: "No personal data in the URL or query (except a declared search over PII, ONT-005); no personal data or secrets in logs" }
   API-09: { group: 1, policy: framework, title: "Reading or writing sensitive data emits an audit event" }
   API-11: { group: 1, policy: framework, title: "No unapproved breaking change in the spec (oasdiff; error codes: ERR-003)" }
   API-12: { group: 1, policy: framework, title: "Authorization, tenant and G3 tests exist and pass" }
@@ -102,6 +103,15 @@ rules:
   API-23: { group: 2, policy: framework, title: "k6 thresholds from each action's NFR are met" }
   API-26: { group: 3, policy: framework, title: "SDKs for web and mobile are generated" }
   API-32: { group: 3, policy: framework, title: "OTel spans carry ontology.action_id" }
+  # Tier 2: rules on the ontology itself, checked by ontology/check_ontology.py (draft, phase 1). A module that breaks
+  # one cannot feed the generator, so every code is Group 1 and never waived (gate.py EXEMPT_POLICIES).
+  ONT-001: { group: 1, policy: ontology, title: "The ontology file matches the meta-schema" }
+  ONT-002: { group: 1, policy: ontology, title: "Every id and name in the ontology is unique" }
+  ONT-003: { group: 1, policy: ontology, title: "Every reference in the ontology resolves" }
+  ONT-004: { group: 1, policy: ontology, title: "Every action has a permission and an exposure" }
+  ONT-005: { group: 1, policy: ontology, title: "Personal data is classified and tied to a purpose" }
+  ONT-006: { group: 1, policy: ontology, title: "Error codes come from the catalog or the module" }
+  ONT-007: { group: 1, policy: ontology, title: "An action's shape matches its kind" }
   # Engine codes: the checking kit itself. Group 1, never exempted.
   ENG-001: { group: 1, policy: engine, title: "A check could not run or did not reach what it checks (a tool failed, its output was unusable, or its requests were stopped before the handler); the message says which" }
   # ENG-002 is reserved (not used yet).

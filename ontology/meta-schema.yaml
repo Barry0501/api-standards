@@ -1,0 +1,305 @@
+# Ontology meta-schema, version 1 (draft, phase 1). The shape of every ontology file: the shared base layer
+# (ontology/base/) and a project's module files. ONT-001 is "the file matches this schema" (ontology/rules.md).
+#
+# Written in a subset of JSON Schema 2020-12 that ontology/check_ontology.py validates without extra packages:
+# type (object, array, string, integer, number, boolean, null), enum, const, pattern, minimum, minLength, minItems, minProperties, items, properties, required,
+# additionalProperties (false or a schema), propertyNames, $ref to "#/$defs/...". A file picks its schema with
+# "layer": base or module. Rules that need more than one place in a file (references, ids, purposes) are
+# ONT-002 to ONT-007, checked in code.
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://github.com/Barry0501/api-design-standard/ontology/meta-schema.yaml
+version: 1
+
+$defs:
+  snake: { type: string, pattern: "^[a-z][a-z0-9]*(_[a-z0-9]+)*$" }
+  upper_snake: { type: string, pattern: "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$" }
+  pascal: { type: string, pattern: "^[A-Z][A-Za-z0-9]*$" }
+  text: { type: string, minLength: 1 }
+
+  # ---------- base layer ----------
+  base:
+    type: object
+    required: [ontology, layer, module, types, classes, system_fields, action_kinds, scopes, channels]
+    additionalProperties: false
+    properties:
+      ontology: { const: 1 }
+      layer: { const: base }
+      module:
+        type: object
+        required: [code, name, description]
+        additionalProperties: false
+        properties:
+          code: { const: BASE }
+          name: { const: base }
+          description: { $ref: "#/$defs/text" }
+      types:
+        description: Scalar field types. schema names a shared schema of schemas/v1/common.yaml; json a JSON type.
+        type: object
+        minProperties: 1
+        propertyNames: { $ref: "#/$defs/snake" }
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          properties:
+            schema: { $ref: "#/$defs/pascal" }
+            json: { enum: [string, integer, number, boolean] }
+            limits: { type: array, items: { enum: [max_length, pattern, format, minimum, maximum, scale, values] } }
+            description: { $ref: "#/$defs/text" }
+      classes:
+        description: Data classification, least to most protected. pii and sensitive drive API-07, API-08, API-09.
+        type: object
+        minProperties: 1
+        propertyNames: { $ref: "#/$defs/upper_snake" }
+        additionalProperties:
+          type: object
+          required: [pii, sensitive, secret, description]
+          additionalProperties: false
+          properties:
+            pii: { type: boolean }
+            sensitive: { type: boolean }
+            secret: { type: boolean, description: "A credential or link secret: never in a response, a filter or a log" }
+            description: { $ref: "#/$defs/text" }
+      system_fields:
+        description: >-
+          Fields every resource entity has (REL-002); a module never declares them. only_when limits one to modules
+          with that tenancy or entities with that deletion.
+        type: object
+        propertyNames: { $ref: "#/$defs/snake" }
+        additionalProperties: { $ref: "#/$defs/field" }
+      action_kinds:
+        type: object
+        minProperties: 1
+        propertyNames: { $ref: "#/$defs/snake" }
+        additionalProperties:
+          type: object
+          required: [target, writes, input, output, description]
+          additionalProperties: false
+          properties:
+            target: { enum: [collection, item] }
+            writes: { type: boolean }
+            input: { enum: [none, writable, writable_all, own] }
+            output: { enum: [none, list, one, job, returns] }
+            description: { $ref: "#/$defs/text" }
+      scopes:
+        description: What an access entry of an action may reach.
+        type: object
+        minProperties: 1
+        propertyNames: { $ref: "#/$defs/snake" }
+        additionalProperties:
+          type: object
+          required: [description]
+          additionalProperties: false
+          properties:
+            description: { $ref: "#/$defs/text" }
+      channels:
+        type: object
+        minProperties: 1
+        propertyNames: { $ref: "#/$defs/snake" }
+        additionalProperties:
+          type: object
+          required: [description]
+          additionalProperties: false
+          properties:
+            description: { $ref: "#/$defs/text" }
+
+  # ---------- module layer ----------
+  module:
+    type: object
+    required: [ontology, layer, extends, module, purposes, permissions, entities, actions]
+    additionalProperties: false
+    properties:
+      ontology: { const: 1 }
+      layer: { const: module }
+      extends: { const: base }
+      module:
+        type: object
+        required: [code, name, tenancy, description]
+        additionalProperties: false
+        properties:
+          code: { type: string, pattern: "^[A-Z]{3}$" }
+          name: { $ref: "#/$defs/snake" }
+          tenancy: { enum: [multi, single], description: "single: no tenant_id (docs/rules.md, tenancy: single)" }
+          description: { $ref: "#/$defs/text" }
+      purposes:
+        description: Why the module processes personal data. A PII or sensitive field lists the purposes it may serve.
+        type: object
+        propertyNames: { $ref: "#/$defs/upper_snake" }
+        additionalProperties:
+          type: object
+          required: [description]
+          additionalProperties: false
+          properties:
+            description: { $ref: "#/$defs/text" }
+      permissions:
+        type: object
+        minProperties: 1
+        propertyNames: { type: string, pattern: "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$" }
+        additionalProperties:
+          type: object
+          required: [description]
+          additionalProperties: false
+          properties:
+            description: { $ref: "#/$defs/text" }
+      errors:
+        description: The module's business error codes; the generator adds them to the service's errors/catalog.yaml.
+        type: object
+        propertyNames: { $ref: "#/$defs/upper_snake" }
+        additionalProperties:
+          type: object
+          required: [http, meaning]
+          additionalProperties: false
+          properties:
+            http: { enum: [403, 409, 422] }
+            meaning: { $ref: "#/$defs/text" }
+      entities:
+        type: object
+        minProperties: 1
+        propertyNames: { $ref: "#/$defs/pascal" }
+        additionalProperties: { $ref: "#/$defs/entity" }
+      actions:
+        type: object
+        minProperties: 1
+        propertyNames: { type: string, pattern: "^[A-Z]{3}-ACT-[0-9]{3}$" }
+        additionalProperties: { $ref: "#/$defs/action" }
+
+  entity:
+    type: object
+    required: [description, fields]
+    additionalProperties: false
+    properties:
+      description: { $ref: "#/$defs/text" }
+      resource:
+        description: The URL noun, plural, kebab-case (URL-002, URL-003). Absent for an embedded value object.
+        type: string
+        pattern: "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+      embedded: { type: boolean }
+      role:
+        enum: [both, input, output]
+        description: "Embedded only. input: the shape a client sends (never stored or returned); output: a computed shape (returns). Default both."
+      deletion:
+        enum: [soft, hard, never]
+        description: "Resource only, required. soft adds deleted_at (REL-003); never: no delete action"
+      owner:
+        $ref: "#/$defs/snake"
+        description: "The id field naming the user an item belongs to, set from the session; scope own reaches only these"
+      versioned: { type: boolean, description: "Has a version: ETag and If-Match (HDR-005)" }
+      fields:
+        type: object
+        minProperties: 1
+        propertyNames: { $ref: "#/$defs/snake" }
+        additionalProperties: { $ref: "#/$defs/field" }
+
+  field:
+    type: object
+    required: [type, class]
+    additionalProperties: false
+    properties:
+      type: { $ref: "#/$defs/snake" }
+      of: { type: string, minLength: 1, description: "For list and object: a scalar type or an embedded entity" }
+      class: { $ref: "#/$defs/upper_snake" }
+      purposes: { type: array, minItems: 1, items: { $ref: "#/$defs/upper_snake" } }
+      nullable: { type: boolean }
+      read_only: { type: boolean }
+      internal: { type: boolean, description: "Never in a DTO (tenant_id, created_by)" }
+      max_length: { type: integer, minimum: 1 }
+      pattern: { type: string, minLength: 1, description: "A regular expression the whole value matches" }
+      format: { enum: [email, uri] }
+      min_items: { type: integer, minimum: 0 }
+      max_items: { type: integer, minimum: 1 }
+      minimum: { type: [integer, number] }
+      maximum: { type: [integer, number] }
+      scale: { type: integer, minimum: 1, description: "decimal: the most digits after the point" }
+      values: { type: array, minItems: 1, items: { $ref: "#/$defs/upper_snake" } }
+      only_when:
+        description: "Base system fields only: the field exists only for this tenancy or deletion"
+        type: object
+        additionalProperties: false
+        properties:
+          tenancy: { enum: [multi, single] }
+          deletion: { enum: [soft, hard, never] }
+      description: { $ref: "#/$defs/text" }
+
+  action:
+    type: object
+    required: [name, kind, entity, access, exposure, nfr, description]
+    additionalProperties: false
+    properties:
+      name: { $ref: "#/$defs/snake" }
+      kind: { $ref: "#/$defs/snake" }
+      verb: { type: string, pattern: "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", description: "command and job: POST .../<verb>" }
+      entity: { $ref: "#/$defs/pascal" }
+      access:
+        description: >-
+          public (no session), or one entry per permission that may run the action: scope all reaches every item of
+          the tenant, own only the items whose owner field is the caller (API-04, API-05).
+        type: [string, array]
+        pattern: "^public$"
+        minItems: 1
+        items:
+          type: object
+          required: [permission, scope]
+          additionalProperties: false
+          properties:
+            permission: { type: string, minLength: 1 }
+            scope: { $ref: "#/$defs/snake" }
+            condition: { $ref: "#/$defs/text" }
+      addressed_by:
+        $ref: "#/$defs/snake"
+        description: "A SECRET field that addresses the item instead of its id (a link token); public actions only"
+      purposes: { type: array, minItems: 1, items: { $ref: "#/$defs/upper_snake" } }
+      input: { type: array, items: { $ref: "#/$defs/input_entry" } }
+      output: { type: array, items: { $ref: "#/$defs/snake" } }
+      returns: { $ref: "#/$defs/pascal", description: "summary: the embedded output entity the action returns" }
+      filters: { type: array, items: { $ref: "#/$defs/filter" } }
+      sort: { type: array, items: { $ref: "#/$defs/snake" } }
+      errors: { type: array, items: { $ref: "#/$defs/upper_snake" } }
+      exposure: { type: array, items: { $ref: "#/$defs/snake" } }
+      mcp_confirmation: { type: boolean, description: "An MCP client asks the user before it runs this write" }
+      nfr:
+        type: object
+        required: [critical]
+        additionalProperties: false
+        properties:
+          critical: { type: boolean, description: "Raises Group 2 and 3 of this action to Group 1 (framework)" }
+          async: { type: boolean, description: "Over 10 seconds: 202 + a job (REL-006)" }
+          p95_ms: { type: integer, minimum: 1 }
+          rate_per_minute: { type: integer, minimum: 1 }
+      description: { $ref: "#/$defs/text" }
+
+  input_entry:
+    description: >-
+      A field the client sends: its name, or an object. name is the body key; field the entity field it sets (default
+      name); of an embedded entity with role input or both that replaces the field's own of in the request.
+    type: [string, object]
+    pattern: "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+    required: [name]
+    additionalProperties: false
+    properties:
+      name: { $ref: "#/$defs/snake" }
+      field: { $ref: "#/$defs/snake" }
+      of: { $ref: "#/$defs/pascal" }
+
+  filter:
+    description: >-
+      A field name (COL-005: one value or several; a date or timestamp field takes _from and _to), or an object:
+      { field, as: date } filters a timestamp by calendar day; { search: [fields] } is the shared q parameter;
+      { name, derived: [VALUES] } is a value the server computes.
+    type: [string, object]
+    pattern: "^[a-z][a-z0-9]*(_[a-z0-9]+)*$"
+    additionalProperties: false
+    properties:
+      field: { $ref: "#/$defs/snake" }
+      as: { const: date }
+      search: { type: array, minItems: 1, items: { $ref: "#/$defs/snake" } }
+      personal_data:
+        description: >-
+          Search only: the searched fields include PII on purpose (the API-08 exception, ONT-005 in ontology/rules.md).
+          The generator marks q x-pii, so logs and traces mask it.
+        type: object
+        required: [reason]
+        additionalProperties: false
+        properties:
+          reason: { $ref: "#/$defs/text" }
+      name: { $ref: "#/$defs/snake" }
+      derived: { type: array, minItems: 1, items: { $ref: "#/$defs/upper_snake" } }
+      description: { $ref: "#/$defs/text" }

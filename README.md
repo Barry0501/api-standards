@@ -169,7 +169,7 @@ A service with its own standard adds it as a third rule book (`policy: project`,
 
 ### Status
 
-Released: `v1.4.0` (runtime gate, one waiver book for both tiers, framework criteria in the registry), `v1.5.0` (project rules, route recipes, `draft-spec`), `v1.6.0` (`HDR-005`, `HDR-006`, `HDR-008`, `MTH-005` moved to Group 1) `v1.7.0` (`ERR-006` moved to Group 1) and `v1.8.0` (`RES-007`, a request body size limit, added to Group 1). Not done: the ontology generator, the tier 2 checks, and a run of the runtime stage and of `api-checks.yml` on a real service. Details: [docs/purpose.md](docs/purpose.md), sections 8 and 9.
+Released: `v1.4.0` (runtime gate, one waiver book for both tiers, framework criteria in the registry), `v1.5.0` (project rules, route recipes, `draft-spec`), `v1.6.0` (`HDR-005`, `HDR-006`, `HDR-008`, `MTH-005` moved to Group 1), `v1.7.0` (`ERR-006` moved to Group 1) and `v1.8.0` (`RES-007`, a request body size limit, added to Group 1). Draft, not released: the ontology meta-schema, `base` layer and checker ([ontology/](ontology/README.md)). Not done: the ontology generator, the other tier 2 checks, and a run of the runtime stage and of `api-checks.yml` on a real service. Details: [docs/purpose.md](docs/purpose.md), sections 8 and 9.
 
 ### Release and tests
 
