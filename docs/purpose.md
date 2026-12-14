@@ -94,7 +94,7 @@ The old reason for not trusting the spec checker was "the spec is not tied to th
 | 3 | Cursor pagination (API-30) | Follow the repo: `page`/`page_size` by default, cursors only for infinite-scroll lists (COL-004) |
 | 4 | `ETag` caching for GET (API-31) | Use `Cache-Control: no-store` for user data (HDR-006) |
 | 5 | Group of timeouts and idempotency | `Idempotency-Key` for critical writes (HDR-004) is Group 1. Timeouts (REL-007) were made Group 1, then moved back to Group 2 the same day: no machine check here can see them (condition 3, section 6). They move to Group 1 when a Semgrep rule for them runs in a gated stage with a canary; the full condition is next to `REL-007` in `rules/registry.yaml` |
-| 6 | "Token" in the framework | Means the session cookie of HDR-003 |
+| 6 | "Token" in the framework | Means the session of HDR-003: the session cookie, or since 2026-12-14 the bearer token of a client that is not a browser |
 
 **Owner of each overlap.** Each rule belongs to one tier only, so that one violation does not give two findings with two groups and two exemption books:
 
@@ -123,6 +123,8 @@ Not confirmed: API-18 (idempotency for ordinary creates) stays in Group 2.
 **`ERR-006` moved from Group 3 to Group 1 (2026-12-13, `v1.7.0`).** The runtime stage checks every `422` of its run: `details` is not empty, each entry has a `field` and an `issue` from the issue list (now machine-readable as `issues` in `errors/catalog.yaml`), and when a probe broke known body fields (a required field left out, a value out of range or outside an enum), each one is named. The runtime canary plants a `422` with empty `details`. Without the runtime stage `ERR-006` is left to the review, as for `RES-006`; with it, the review still covers `422` answers the probes do not reach (business rules, nested fields).
 
 **`RES-007` added as a Group 1 rule (2026-12-14, `v1.8.0`).** A service read `POST /auth/login` with a "read all" call capped at `usize::MAX`; the framework's default body limit did not apply to that call and the gateway set none, so anyone could exhaust the server's memory without a session. Nothing caught it: the body size limit was part of `API-14` (tier 2), whose only check was Spectral, and a spec cannot state a body limit. The limit is now tier 1: at most 1 MiB for a JSON body, enforced while reading, on every route and before authentication, answered `413` `PAYLOAD_TOO_LARGE` (a new status in the table and a new shared code). The runtime stage sends every operation with a JSON body one body just over 1 MiB; the canary plants a service without a limit. `API-14` keeps `maxLength` and `maxItems`. The review covers what the probe cannot: bodies read by hand, chunked bodies, uploads, routes that document no body.
+
+**`HDR-003` allows a bearer token (2026-12-14, not released yet).** The API serves MCP servers, mobile apps and other services, which have no cookie jar. A browser still sends only the session cookie; a client that is not a browser may send `Authorization: Bearer`. A spec declares one of the two schemes or both and no other; each security requirement names exactly one. Only a `POST` marked `x-token-issuer: true` returns `access_token` or `refresh_token`, and it never accepts the cookie, so a browser session cannot be turned into a token. The `Origin` check stays on every write, login included; only a request with a bearer token and no cookie is exempt. The ontology does not declare the scheme of each action yet, and a runtime run still sends one credential.
 
 ## 6. Conditions for the two tiers not to overlap
 

@@ -68,7 +68,7 @@ A tool failure becomes a finding `ENG-001` and fails the run: there is no `|| tr
 | `base_branch` | Branch for the released-error-codes comparison (default `main`) |
 | `required_stages` | Extra stages the gate must see findings for |
 | `tenancy` | `multi` (default: `tenant_id` required on every business table) or `single` |
-| `session_cookie_name` | HDR-003: the cookie is `__Host-<name>`; default `session` |
+| `session_cookie_name` | HDR-003: the session cookie is `__Host-<name>`; default `session`. The bearer scheme needs no setting |
 | `plural_allowlist` | Resource nouns that do not end in "s", `me` and `settings` included: there is no shared list. Add a word only when it really is the resource name |
 | `service` | Optional `error_codes_command` (prints `[{"code", "location"}]`), `routes_command` (prints `[{"method", "path", "location"}]`, full paths as a client calls them; turns on `base.coverage`), `infra_routes` (`/healthz`, `GET /metrics`, `/docs/*`: routes that are not a client API) |
 | `runtime` | Optional, for the [runtime stage](#runtime-stage): `base_url`, `start_command`, `start_timeout_seconds`, `cookie_env`, `auth` (`cookie` or `bearer`), `bearer_env`, `login_command`, `path_params`, `origin`, `allow_non_local`, `timeout_seconds`; `probe_command` and `probe_timeout_seconds` for the [probe](#the-probe) |
@@ -102,7 +102,7 @@ The runtime stage gates nine rules on a running instance; a probe shows a person
 2. Run the probe against a **local, disposable** instance with test data: it sends invalid and hostile requests on purpose. Save the result as `.api-standards/probe-result.json`. One probe per module is fine: `Probe.save(path, append=True)` adds to the same file.
 3. Run `local_check.py`: each module page now shows, per API, the calls the probe made and what came back.
 
-The runtime stage needs a session to get past `401`: a test cookie in `runtime.cookie_env`, or, for a service that still uses bearer tokens, `runtime.auth: bearer` with `runtime.bearer_env`. With `runtime.start_command` the instance only exists during the check, so `runtime.login_command` logs in once it answers and prints the session. Bearer auth stays an `HDR-003` violation; this only lets the stage reach the handlers.
+The runtime stage needs a session to get past `401`: a test cookie in `runtime.cookie_env`, or, for an API its clients reach with a bearer token (`HDR-003`), `runtime.auth: bearer` with `runtime.bearer_env`. With `runtime.start_command` the instance only exists during the check, so `runtime.login_command` logs in once it answers and prints the session. A run sends one of the two: an operation that accepts only the other channel answers `401` and is reported as not reached (`ENG-001`).
 
 To run the probes with the check, in one command, set `runtime.probe_command` (see `docs/api-standards.config.example.yaml`). When the runtime stage runs (`runtime.base_url` or `--runtime-url`), `local_check.py` runs the command while the instance is up, after the stage's own requests, and passes `API_STANDARDS_BASE_URL`, `API_STANDARDS_ORIGIN` and `API_STANDARDS_PROBE_OUT`. The summary gets a `probes` line; the exit code stays the gate's. CI does not run the probes: they need test accounts and change data, and they are written per service, so they are a view, not the gate.
 

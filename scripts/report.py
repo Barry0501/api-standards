@@ -58,7 +58,8 @@ STEP_RULES = {"error codes": ("ERR-002",), "route coverage": ("GEN-001",), "migr
 # Behaviour only visible while the service runs; no command here can see it (CLAUDE.md, "Notes").
 RUNTIME = [
     "Session cookie attributes: `HttpOnly; Secure; SameSite=Lax; Path=/`, name `__Host-<session_cookie_name>`, no `Domain` (HDR-003)",
-    "A write with a missing or foreign `Origin` returns `403 FORBIDDEN` (HDR-003)",
+    "A write with a missing or foreign `Origin` returns `403 FORBIDDEN`, login included; only a request with a bearer token and no session cookie is exempt (HDR-003)",
+    "A bearer token expires, is revoked on the server at logout, and is never given to browser code; a token issuer answers `Cache-Control: no-store` (HDR-003)",
     "Multi-step writes run in one transaction, with no external call inside it (REL-001)",
     "Every write is audited (REL-002)",
     "Permissions are checked per object; another tenant's object returns `404`",

@@ -54,8 +54,8 @@ plural_allowlist:
 #   start_command: docker compose up api    # optional: check.py starts it, waits for base_url, stops it afterwards
 #   start_timeout_seconds: 60
 #   cookie_env: API_STANDARDS_SESSION_COOKIE  # environment variable holding "name=value" of a test session cookie
-#   # A service that still takes a bearer token (an HDR-003 violation the spec stage reports either way) can give the
-#   # run a session too, so the stage reaches the handlers instead of stopping at 401:
+#   # An API whose clients send a bearer token (HDR-003: MCP server, mobile app, another service) gives the run a
+#   # token instead. A run sends one of the two, so pick the channel every operation accepts:
 #   auth: cookie                            # or bearer: send the session as "Authorization: Bearer <token>"
 #   bearer_env: API_STANDARDS_BEARER_TOKEN  # with auth: bearer, the environment variable holding a test token
 #   # Optional: log in to the instance once it answers (after start_command). The last line it prints is the session:

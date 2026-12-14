@@ -139,12 +139,19 @@ fixes:
   HDR-003:
     how: >-
       Declare the session as a cookie scheme named `__Host-<session_cookie_name>` (`type: apiKey`, `in: cookie`;
-      `session_cookie_name` is in `api-standards.config.yaml`). Mark every endpoint that needs no login with
-      `x-public: true` next to `security: []`.
+      `session_cookie_name` is in `api-standards.config.yaml`). For clients that are not browsers (MCP server, mobile
+      app, another service) you may also declare a bearer scheme (`type: http`, `scheme: bearer`); no other scheme is
+      allowed. Each security requirement names exactly one scheme: list both to open an operation to both channels.
+      Mark every endpoint that needs no login with `x-public: true` next to `security: []`. Only a `POST` marked
+      `x-token-issuer: true` may return `access_token` or `refresh_token` in its body.
     example: |
       components:
         securitySchemes:
-          session: { type: apiKey, in: cookie, name: __Host-session }
+          SessionCookie: { type: apiKey, in: cookie, name: __Host-session }
+          BearerToken: { type: http, scheme: bearer }
+      security:
+        - SessionCookie: []
+        - BearerToken: []
       paths:
         /health:
           get:

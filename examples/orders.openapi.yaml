@@ -5,8 +5,9 @@ info:
   description: Sample spec compliant with API Conventions v1.0. Used as a reference and to test the ruleset.
 servers:
   - url: https://api.example.internal/v1
-security:
+security:                    # HDR-003: either channel; a browser uses the cookie, other clients may use the token
   - SessionCookie: []
+  - BearerToken: []
 tags:
   - name: orders
   - name: jobs
@@ -231,6 +232,9 @@ components:
       type: apiKey
       in: cookie
       name: __Host-session
+    BearerToken:               # for clients that are not browsers: MCP server, mobile app, another service
+      type: http
+      scheme: bearer
   schemas:
     OrderStatus:
       type: string

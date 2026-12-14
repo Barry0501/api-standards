@@ -13,7 +13,7 @@ for adopting an existing service. New APIs start from the spec (or the ontology)
 ## The one rule: describe, do not fix
 
 The spec says what the code **does today**, not what the conventions want. camelCase fields stay camelCase, a `400`
-where the rules want `422` stays `400`, bearer auth stays bearer, a list shaped `{data: {items, total}}` stays that
+where the rules want `422` stays `400`, an API key in a header stays an API key, a list shaped `{data: {items, total}}` stays that
 shape. A spec that is "fixed" while the code is not makes the check pass on paper and lie about the API. The check,
 then the review, show the violations; fixing them is a separate change, made spec first.
 

@@ -43,8 +43,7 @@ class Probe:
     def __init__(self, host, port, base="", origin=None, title="API runtime report", timeout=15):
         self.host, self.port, self.base, self.origin, self.title, self.timeout = host, port, base, origin, title, timeout
         self.cookie = None          # "name=value" of the session cookie; set it after login
-        self.bearer = None          # or a bearer token, for a service that authenticates with `Authorization` (HDR-003
-                                    # fails it, but the probe still has to get past the login to test the rest)
+        self.bearer = None          # or the bearer token of a client that is not a browser (HDR-003); set the one the operations accept
         self.log = []
         self.results = []
 

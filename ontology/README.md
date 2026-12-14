@@ -63,7 +63,7 @@ This is tier 2 code. It may use tier 1 (`scripts/engine.py`, `errors/catalog.yam
 
 - The generator, and wiring `check_ontology.py` into `check.py`, `api-checks.yml` and `init.py` (an `ontology` key in `api-standards.config.yaml`).
 - `gate.py` reading `critical` and `sensitive` from the ontology to raise Group 2 and 3 to Group 1.
-- The authentication channel of each action (plan decision 8: bearer token for MCP, mobile and service calls) waits for the HDR-003 change; `exposure` names only the channel for now.
+- The authentication channel of each action (plan decision 8: bearer token for MCP, mobile and service calls). HDR-003 allows the bearer scheme now; the meta-schema does not declare which scheme an action accepts yet, `exposure` names only the channel.
 - Cross-field rules (`color_name` exactly when `main_color` is `OTHER`), state machines (which status allows which command) and computed values stay in prose (`condition`, `description`); the generator does not produce them.
 
 ## Trial on a real module (2026-12-14)

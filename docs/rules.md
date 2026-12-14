@@ -430,7 +430,7 @@ A filter SHOULD be a query parameter named after the field; several values are c
 |---|---|
 | `X-Request-Id` | HDR-001 |
 | `Content-Type` | HDR-002 |
-| `Cookie` / `Set-Cookie` | HDR-003 |
+| `Cookie` / `Set-Cookie`, `Authorization` | HDR-003 |
 | `Idempotency-Key` | HDR-004 |
 | `ETag` / `If-Match` | HDR-005 |
 | `Cache-Control` | HDR-006 |
@@ -451,19 +451,49 @@ A response body MUST have `Content-Type: application/json; charset=utf-8`. A req
 `application/json`, otherwise `400`; file uploads use `multipart/form-data`, declared in the spec.
 
 <a id="hdr-003"></a>
-### HDR-003 Authentication via an HttpOnly session cookie
+### HDR-003 Authentication: session cookie for browsers, bearer token for other clients
 Scan: CI + AI
 
-The session MUST be sent as a cookie (`securitySchemes`: `type: apiKey`, `in: cookie`), never as a token in
-`Authorization`, the URL, the query or a response body.
+A browser client MUST send its session as a cookie (`securitySchemes`: `type: apiKey`, `in: cookie`). A client that
+is not a browser (an MCP server, a mobile app, another service) MAY send a bearer token in the `Authorization` header
+instead (`type: http`, `scheme: bearer`). A spec declares one of the two schemes or both, and no other scheme. A
+session or a token is never in the URL or the query.
+
+Each security requirement names exactly one of the two schemes; an operation open to both channels lists both
+(`security: [{ SessionCookie: [] }, { BearerToken: [] }]`). An operation without authentication has `security: []`
+and `x-public: true`.
+
+Session cookie:
 
 - The server sets it with `Set-Cookie` at login: `HttpOnly; Secure; SameSite=Lax; Path=/`, no `Domain`.
 - Name: `__Host-<session_cookie_name>`; `<session_cookie_name>_dev` (without `Secure`) only for local HTTP development.
   `session_cookie_name` is set per service in `api-standards.config.yaml`.
-- The value is an opaque session ID or a signed token; clients never read or parse it.
+- The value is an opaque session ID or a signed token; clients never read or parse it, and it is never in a response
+  body.
 - Logout invalidates the session on the server and clears the cookie.
 - A write (`POST`, `PUT`, `PATCH`, `DELETE`) MUST be protected against CSRF: the server rejects a missing or foreign
-  `Origin` with `403` `FORBIDDEN`. Non-browser clients using the session cookie MUST also send an allowed `Origin`.
+  `Origin` with `403` `FORBIDDEN`. This holds for public writes too (login sets the cookie), and for non-browser
+  clients using the session cookie. The one exception is a request that carries a bearer token and no session
+  cookie; a request that carries the cookie is checked whatever else it carries.
+
+Bearer token:
+
+- An access token is sent only as `Authorization: Bearer <token>`. The security scheme declares it; the spec never
+  declares `Authorization` as a header parameter. A refresh token is sent only in the request body of a token issuer.
+- It is never given to code that runs in a browser: a web front end uses the cookie.
+- The value is an opaque ID or a signed token. It expires, and the server can revoke it: logout or revocation
+  invalidates it on the server.
+- Only an operation marked `x-token-issuer: true` (login for a non-browser client, refresh) returns a token in its
+  body (`access_token`, `refresh_token`). It is a `POST`, it never accepts the session cookie (its `security` is `[]`
+  with `x-public: true`, or the bearer scheme), and every response of it has `Cache-Control: no-store`. No other
+  response body carries a session or a token.
+- The token is the session of its client. Wherever these conventions say "session" (`401` `UNAUTHENTICATED`,
+  HDR-006, "Rules without a code"), they mean the cookie or the token: the tenant and the acting user or service
+  come only from it.
+
+CI: the spec stage checks the schemes, every security requirement, tokens in query parameters and response bodies,
+and the `x-token-issuer` marker. Review: the cookie attributes, the `Origin` check, logout and revocation, token
+expiry, `Cache-Control: no-store` on a token issuer, and that no browser client holds a bearer token.
 
 <a id="hdr-004"></a>
 ### HDR-004 `Idempotency-Key` for critical writes
@@ -584,7 +614,7 @@ only its business codes in its own `errors/catalog.yaml` (template: `docs/catalo
 |---|---|---|
 | `INVALID_REQUEST` | 400 | Malformed request, invalid parameter or `Content-Type`, unsupported sort/filter field |
 | `IF_MATCH_REQUIRED` | 400 | `If-Match` missing (HDR-005) |
-| `UNAUTHENTICATED` | 401 | Session missing, invalid or expired |
+| `UNAUTHENTICATED` | 401 | Session or bearer token missing, invalid or expired |
 | `FORBIDDEN` | 403 | Can see the object but may not perform the action |
 | `NOT_FOUND` | 404 | Does not exist or must not be known (`<RESOURCE>_NOT_FOUND` allowed) |
 | `IDEMPOTENCY_KEY_REUSED` | 409 | Same `Idempotency-Key`, different body |

@@ -17,7 +17,9 @@ const ALLOWED_HEADERS = [
 // HDR-003: a project sets its own name via session_cookie_name in api-standards.config.yaml.
 export const DEFAULT_SESSION_COOKIE_NAME = "session";
 const TOKEN_QUERY_NAMES = ["access_token", "refresh_token", "session_token", "token", "jwt", "api_key", "apikey"];
-const TOKEN_RESPONSE_FIELDS = ["access_token", "refresh_token", "session_token", "jwt"];
+const TOKEN_RESPONSE_FIELDS = ["access_token", "refresh_token", "session_token", "id_token", "jwt"];
+// HDR-003: the only token fields the body of an operation marked x-token-issuer may carry.
+const ISSUED_TOKEN_FIELDS = ["access_token", "refresh_token"];
 const CRUD_VERBS = ["get", "list", "create", "add", "update", "edit", "delete", "remove"];
 const SNAKE_CASE = /^[a-z][a-z0-9_]*$/;
 const UPPER_SNAKE = /^[A-Z][A-Z0-9_]*$/;
@@ -789,32 +791,53 @@ export function hdr003SessionCookie(doc, opts) {
   const out = [];
   const schemes = Object.entries(doc?.components?.securitySchemes ?? {});
   const isSession = (s) => s?.type === "apiKey" && s.in === "cookie" && s.name === expected;
+  const isBearer = (s) => s?.type === "http" && String(s.scheme).toLowerCase() === "bearer";
+  const authKeys = schemes.filter(([, s]) => isSession(s) || isBearer(s)).map(([key]) => key);
   const sessionKeys = schemes.filter(([, s]) => isSession(s)).map(([key]) => key);
-  if (!sessionKeys.length) out.push(res(`There must be a securityScheme with type: apiKey, in: cookie, name: ${expected}`, ["components", "securitySchemes"]));
-  for (const [key, s] of schemes) {
-    if (!isSession(s)) out.push(res(`securityScheme "${key}" is not the session cookie "${expected}"; the session is sent only as that cookie`, ["components", "securitySchemes", key]));
+  const hasBearer = schemes.some(([, s]) => isBearer(s));
+  if (!authKeys.length) {
+    out.push(res(`There must be a securityScheme for the session cookie (type: apiKey, in: cookie, name: ${expected}) or, for clients that are not browsers, a bearer token (type: http, scheme: bearer)`, ["components", "securitySchemes"]));
   }
-  const usesSession = (requirement) => sessionKeys.some((key) => key in (requirement ?? {}));
+  for (const [key, s] of schemes) {
+    if (!isSession(s) && !isBearer(s)) out.push(res(`securityScheme "${key}" is neither the session cookie "${expected}" nor a bearer token (type: http, scheme: bearer)`, ["components", "securitySchemes", key]));
+  }
+  // one requirement = one channel: {} is optional authentication, two schemes in one requirement asks for both at once
+  const oneChannel = (requirement) => {
+    const keys = Object.keys(requirement ?? {});
+    return keys.length === 1 && authKeys.includes(keys[0]);
+  };
+  const REQUIREMENT = "must name exactly one scheme, the session cookie or the bearer token; list both to accept either";
   if (!Array.isArray(doc?.security) || doc.security.length === 0) out.push(res("A default security requirement must be declared for the whole API", ["security"]));
-  else if (sessionKeys.length && !doc.security.every(usesSession)) out.push(res("The default security requirement must use the session cookie", ["security"]));
+  else if (authKeys.length && !doc.security.every(oneChannel)) out.push(res(`Each default security requirement ${REQUIREMENT}`, ["security"]));
   for (const o of operations(doc)) {
     const security = o.op.security;
     if (Array.isArray(security) && o.op["x-public"] !== true) {
       if (security.length === 0) out.push(res("Endpoints without authentication must be explicitly marked x-public: true", [...o.path, "security"]));
-      else if (sessionKeys.length && !security.every(usesSession)) out.push(res("The security requirement must use the session cookie", [...o.path, "security"]));
+      else if (authKeys.length && !security.every(oneChannel)) out.push(res(`Each security requirement ${REQUIREMENT}`, [...o.path, "security"]));
+    }
+    if (o.op["x-token-issuer"] === true) {
+      if (!hasBearer) out.push(res("x-token-issuer needs a bearer securityScheme (type: http, scheme: bearer): without one the API issues no token", [...o.path, "x-token-issuer"]));
+      if (o.method !== "post") out.push(res("An operation that issues a token (x-token-issuer) must be a POST", [...o.path, "x-token-issuer"]));
+      const effective = Array.isArray(security) ? security : (Array.isArray(doc?.security) ? doc.security : []);
+      if (effective.some((requirement) => sessionKeys.some((key) => key in (requirement ?? {})))) {
+        out.push(res("An operation that issues a token (x-token-issuer) must not accept the session cookie: a browser client never gets a bearer token. Give it security: [] with x-public: true, or the bearer scheme", [...o.path, "x-token-issuer"]));
+      }
     }
     for (const { p, path } of paramsOf(o)) {
       if (p.in === "query" && [...TOKEN_QUERY_NAMES, name, expected].includes(p.name)) {
         out.push(res(`The session or a token must not be passed in the query ("${p.name}")`, [...path, "name"]));
       }
       if (p.in === "header" && String(p.name).toLowerCase() === "authorization") {
-        out.push(res("The session must not be sent in the Authorization header", [...path, "name"]));
+        out.push(res("Authorization must not be declared as a header parameter: the session is a cookie, and a bearer token is declared as a securityScheme", [...path, "name"]));
       }
     }
   }
   for (const r of responseSchemas(doc)) {
+    const issuer = hasBearer && r.op["x-token-issuer"] === true && r.method === "post";
     walk(r.schema, r.spath, (_schema, path, prop) => {
-      if (TOKEN_RESPONSE_FIELDS.includes(prop)) out.push(res(`A response body must not carry a session or token ("${prop}")`, path));
+      if (!TOKEN_RESPONSE_FIELDS.includes(prop)) return;
+      if (issuer && ISSUED_TOKEN_FIELDS.includes(prop)) return;
+      out.push(res(`A response body must not carry a session or token ("${prop}"); only a POST marked x-token-issuer: true returns ${ISSUED_TOKEN_FIELDS.join(" or ")}`, path));
     });
   }
   return dedupe(out);

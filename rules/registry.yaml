@@ -59,7 +59,7 @@ rules:
   COL-005: { group: 2, policy: conventions, title: "Filtering with parameters named after the field" }
   HDR-001: { group: 1, policy: conventions, title: "X-Request-Id on every response" }
   HDR-002: { group: 1, policy: conventions, title: "Content-Type JSON UTF-8" }
-  HDR-003: { group: 1, policy: conventions, title: "Authentication via an HttpOnly session cookie" }
+  HDR-003: { group: 1, policy: conventions, title: "Authentication: session cookie for browsers, bearer token for other clients" }
   HDR-004: { group: 1, policy: conventions, title: "Idempotency-Key for critical writes" }
   HDR-005: { group: 1, policy: conventions, title: "ETag and If-Match (optimistic locking)" }
   HDR-006: { group: 1, policy: conventions, title: "Do not cache user data" }

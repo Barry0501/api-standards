@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: Spec that intentionally violates the conventions, used to test the ruleset. Each violation is annotated with the rule code it breaks.
 security:
-  - BearerAuth: []
+  - BasicAuth: []
 paths:
   /orders:                                   # URL-001 (no /v1 prefix; the other paths have it)
     get:                                     # GEN-001 (no operationId: structurally invalid for the conventions)
@@ -287,9 +287,9 @@ paths:
           x-error-codes: [badRequest]        # ERR-002
 components:
   securitySchemes:
-    BearerAuth:                              # HDR-003 (a bearer token instead of the session cookie)
+    BasicAuth:                               # HDR-003 (neither the session cookie nor a bearer token)
       type: http
-      scheme: bearer
+      scheme: basic
   parameters:
     Page:
       name: page

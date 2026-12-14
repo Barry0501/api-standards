@@ -27,9 +27,10 @@ A probe whose answer cannot say anything about the body (401, 403, 404, 412 ...)
 RES-006, RES-007, HDR-005 or MTH-005 probe of an operation is not reached, the stage reports ENG-001 for that operation: the
 check could not run there, which is never a pass. HDR-005 probes of DELETE operations run last: a service that
 ignores If-Match deletes the test object, which would stop every later probe on it. Give the run a session and runtime.path_params (IDs that exist) in
-api-standards.config.yaml. The session is a cookie (runtime.cookie_env), or a bearer token for a service that uses one
-(runtime.auth: bearer, runtime.bearer_env); runtime.login_command gets either from the started instance. Using a bearer
-token here does not make bearer auth compliant: HDR-003 still fails on the spec.
+api-standards.config.yaml. The session is a cookie (runtime.cookie_env) or, for an API its clients reach with a bearer
+token (HDR-003), that token (runtime.auth: bearer, runtime.bearer_env); runtime.login_command gets either from the
+started instance. A run sends one of the two: an operation that accepts only the other channel answers 401 and is
+reported as not reached (ENG-001).
 
 The requests are hostile on purpose (wrong shapes, broken JSON, huge numbers): run them only against a local,
 disposable instance with test data. A host that is not local needs runtime.allow_non_local: true.
