@@ -27,9 +27,10 @@ A probe whose answer cannot say anything about the body (401, 403, 404, 412 ...)
 RES-006, RES-007, HDR-005 or MTH-005 probe of an operation is not reached, the stage reports ENG-001 for that operation: the
 check could not run there, which is never a pass. HDR-005 probes of DELETE operations run last: a service that
 ignores If-Match deletes the test object, which would stop every later probe on it. Give the run a session and runtime.path_params (IDs that exist) in
-api-standards.config.yaml. The session is a cookie (runtime.cookie_env) or, for an API its clients reach with a bearer
-token (HDR-003), that token (runtime.auth: bearer, runtime.bearer_env); runtime.login_command gets either from the
-started instance. A run may hold both. Each request carries one: the scheme the operation's security accepts, and
+api-standards.config.yaml. The session is a cookie (the variable runtime.cookie_env names) or, for an API its clients
+reach with a bearer token (HDR-003), that token (the variable runtime.bearer_env names); both variables are read
+whatever runtime.auth says, and runtime.login_command gets the one runtime.auth names from the started instance. A
+run may hold both. Each request carries one: the scheme the operation's security accepts, and
 the one runtime.auth names when it accepts both or the spec does not say. An operation that accepts only a scheme
 the run has no credential for is probed without a session, answers 401 and is reported as not reached (ENG-001).
 
@@ -643,9 +644,11 @@ def body_limit_probe(run: "Run", method: str, url_path: str, target: str, op_nam
 def accepted_schemes(doc: dict, op: dict) -> set | None:
     """The HDR-003 schemes the operation accepts, from its security (or the spec's): "cookie", "bearer" or both.
     None when it needs no session or names only schemes the conventions do not know: the run then sends the
-    credential runtime.auth names, as it always did."""
+    credential runtime.auth names, as it always did. A token issuer never accepts the session cookie, so a public
+    one accepts nothing (an empty set)."""
     sec = op.get("security", doc.get("security"))
-    schemes = (doc.get("components") or {}).get("securitySchemes") or {}
+    components = doc.get("components")
+    schemes = (components.get("securitySchemes") if isinstance(components, dict) else None) or {}
     out = set()
     for requirement in sec if isinstance(sec, list) else []:
         for name in requirement if isinstance(requirement, dict) else []:
@@ -656,6 +659,8 @@ def accepted_schemes(doc: dict, op: dict) -> set | None:
                 out.add("cookie")
             elif s.get("type") == "http" and str(s.get("scheme")).lower() == "bearer":
                 out.add("bearer")
+    if op.get("x-token-issuer") is True:
+        return out - {"cookie"}
     return out or None
 
 
@@ -684,10 +689,12 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
             if needs_session(doc, op):
                 run.private.add(target)
             accepts = accepted_schemes(doc, op)
-            if accepts:
+            if accepts is not None:
                 run.accept[target] = accepts
+                sec = op.get("security", doc.get("security"))
+                optional = isinstance(sec, list) and {} in sec   # it also accepts no credential
                 # a run with no credential at all is reported once, by the caller
-                if (client.cookie or client.bearer) and not any(getattr(client, s) for s in accepts):
+                if accepts and not optional and (client.cookie or client.bearer) and not any(getattr(client, s) for s in accepts):
                     no_credential.setdefault(" or ".join(sorted(accepts)), []).append(op_name)
             if method in ("patch", "put", "delete") and declares_if_match(params):
                 probe = (run, method, url_path, target, op_name, op, params)
@@ -773,7 +780,7 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
                                          spec_name))
     for schemes, ops in no_credential.items():
         notes.append(f"base.runtime ({spec_name}): {len(ops)} operation(s) accept only the {schemes} scheme and the run has "
-                     f"no such credential, so they were probed without a session: {', '.join(ops[:10])}"
+                     f"no such credential, so any request to them goes without a session: {', '.join(ops[:10])}"
                      f"{' ...' if len(ops) > 10 else ''}. {SESSION_HINT}")
     notes.append(f"base.runtime ({spec_name}): {client.sent} request(s), {shape_total} RES-006 probe(s) "
                  f"({shape_ok} answered 400), {run.errors_seen} error response(s) checked for ERR-004 and ERR-005, "
@@ -829,10 +836,6 @@ def client_from_config(rt: dict, base_url: str | None, environ: dict) -> Client:
     client.cookie = environ.get(rt.get("cookie_env") or "") or None
     client.bearer = environ.get(rt.get("bearer_env") or "") or None
     return client
-
-
-def session_env(rt: dict) -> str:
-    return (rt.get("bearer_env") if rt.get("auth") == "bearer" else rt.get("cookie_env")) or ""
 
 
 def set_session(client: Client, rt: dict, value: str | None) -> None:

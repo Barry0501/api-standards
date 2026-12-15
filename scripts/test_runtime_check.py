@@ -425,13 +425,23 @@ SCHEMES = {"C": {"type": "apiKey", "in": "cookie", "name": "__Host-session"}, "B
     ([{"C": []}], [], None),                       # public
     ([{"K": []}], None, None),                     # a scheme the conventions do not know
     (None, None, None),
+    ([{"C": []}, {"B": []}], {"x-token-issuer": True}, {"bearer"}),       # an issuer never takes the cookie
+    ([{"C": []}], {"x-token-issuer": True, "security": []}, set()),      # a public issuer takes nothing
 ])
 def test_the_schemes_an_operation_accepts_come_from_its_security(default, own, want):
     doc = {"components": {"securitySchemes": SCHEMES}}
     if default is not None:
         doc["security"] = default
-    op = {} if own is None else {"security": own}
+    op = {} if own is None else own if isinstance(own, dict) else {"security": own}
     assert rc.accepted_schemes(doc, op) == want
+
+
+@pytest.mark.parametrize("doc", [
+    {"components": [1], "security": [{"C": []}]}, {"components": "x", "security": [{"C": []}]},
+    {"components": {"securitySchemes": [1]}, "security": [{"C": []}]}, {"security": "C"}, {"security": [None, "C", ["C"]]},
+])
+def test_a_malformed_spec_does_not_break_the_choice_of_credential(doc):
+    assert rc.accepted_schemes(doc, {}) is None
 
 
 @pytest.mark.parametrize("prefer, accept, cookie, bearer, want", [
@@ -443,6 +453,7 @@ def test_the_schemes_an_operation_accepts_come_from_its_security(default, own, w
     ("cookie", {"bearer"}, "a=b", None, None),      # never the wrong one
     ("bearer", None, "a=b", None, "cookie"),
     ("cookie", None, None, None, None),
+    ("cookie", set(), "a=b", "tok", None),          # a public token issuer
 ])
 def test_a_request_carries_one_credential_the_operation_accepts(prefer, accept, cookie, bearer, want):
     c = rc.Client("http://localhost:1", None, cookie, 1, bearer)
@@ -463,13 +474,20 @@ def test_each_operation_is_probed_with_the_credential_its_security_names():
             self.send_response(404)
             self.send_header("Content-Length", "0")
             self.end_headers()
-        do_GET = do_POST = answer
+        do_GET = do_POST = do_DELETE = answer
 
         def log_message(self, *a):
             pass
     doc = {"components": {"securitySchemes": SCHEMES}, "security": [{"C": []}],
            "paths": {"/web": {"get": {"responses": {}}},
-                     "/machine": {"get": {"security": [{"B": []}], "responses": {}}},
+                     "/machine": {"get": {"security": [{"B": []}], "responses": {}},
+                                  "post": {"security": [{"B": []}], "responses": {}, "requestBody": {"content": {
+                                      "application/json": {"schema": {"type": "object", "properties": {"n": {"type": "integer"}}}}}}},
+                                  "delete": {"security": [{"B": []}], "responses": {},
+                                             "parameters": [{"name": "If-Match", "in": "header", "required": True}]}},
+                     "/maybe": {"get": {"security": [{}, {"B": []}], "responses": {}}},
+                     "/tokens": {"post": {"security": [], "x-public": True, "x-token-issuer": True, "responses": {},
+                                          "requestBody": {"content": {"application/json": {"schema": {"type": "object"}}}}}},
                      "/open": {"get": {"security": [], "x-public": True, "responses": {}}}}}
     srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -477,11 +495,15 @@ def test_each_operation_is_probed_with_the_credential_its_security_names():
         base = f"http://127.0.0.1:{srv.server_port}"
         both = rc.Client(base, None, "a=b", 5, "tok")
         _, notes = rc.check_spec(doc, "api", both, {})
-        assert seen == {"/web": {"cookie"}, "/machine": {"bearer"}, "/open": {"cookie"}}
+        assert seen == {"/web": {"cookie"}, "/machine": {"bearer"}, "/maybe": {"bearer"}, "/tokens": {""}, "/open": {"cookie"}}
         assert not any("no such credential" in n for n in notes)
         seen.clear()
         _, notes = rc.check_spec(doc, "api", rc.Client(base, None, "a=b", 5), {})
         assert seen["/machine"] == {""}, "a cookie is never sent to a bearer-only operation"
-        assert any("accept only the bearer scheme" in n and "GET /machine" in n for n in notes)
+        note = next(n for n in notes if "accept only the bearer scheme" in n)
+        assert "GET /machine" in note and "DELETE /machine" in note and "/maybe" not in note and "a=b" not in note
+        seen.clear()
+        _, notes = rc.check_spec(doc, "api", rc.Client(base, None, None, 5), {})
+        assert not any("no such credential" in n for n in notes), "no credential at all is the caller's one note"
     finally:
         srv.shutdown()
