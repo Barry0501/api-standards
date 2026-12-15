@@ -720,8 +720,8 @@ def run_probes(ctx: Ctx, client) -> dict:
 def probe_all(ctx: Ctx, client) -> list[dict]:
     rt = ctx.cfg["runtime"]
     if not (client.cookie or client.bearer):
-        ctx.notes.append(f"base.runtime: no session (${runtime_check.session_env(rt)} is empty and there is no "
-                         "runtime.login_command): requests are sent without one")
+        ctx.notes.append(f"base.runtime: no session (${rt.get('cookie_env')} and ${rt.get('bearer_env')} are empty and "
+                         "there is no runtime.login_command): requests are sent without one")
     out = runtime_canary_check()
     for s in ctx.specs_ok:
         try:

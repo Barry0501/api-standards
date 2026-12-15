@@ -55,9 +55,9 @@ plural_allowlist:
 #   start_timeout_seconds: 60
 #   cookie_env: API_STANDARDS_SESSION_COOKIE  # environment variable holding "name=value" of a test session cookie
 #   # An API whose clients send a bearer token (HDR-003: MCP server, mobile app, another service) gives the run a
-#   # token instead. A run sends one of the two, so pick the channel every operation accepts:
-#   auth: cookie                            # or bearer: send the session as "Authorization: Bearer <token>"
-#   bearer_env: API_STANDARDS_BEARER_TOKEN  # with auth: bearer, the environment variable holding a test token
+#   # token too. The run may hold both; each request carries the one its operation's security accepts:
+#   auth: cookie                            # or bearer: the one sent when an operation accepts both, and the one login_command prints
+#   bearer_env: API_STANDARDS_BEARER_TOKEN  # environment variable holding a test bearer token
 #   # Optional: log in to the instance once it answers (after start_command). The last line it prints is the session:
 #   # "name=value" for a cookie, the token for bearer. Test credentials come from the environment, never this file.
 #   login_command: ./scripts/test-login.sh
