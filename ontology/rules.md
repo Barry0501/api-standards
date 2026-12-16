@@ -1,6 +1,6 @@
-# Ontology rules ONT-001 to ONT-007
+# Ontology rules ONT-001 to ONT-008
 
-Draft, phase 1 (2026-12-13; extended 2026-12-14 after a trial on a real module). These rules grade the ontology itself, not the API generated from it: a module file that breaks one cannot feed the generator. `ontology/check_ontology.py` checks all seven; every code is Group 1 (`rules/registry.yaml`, `policy: ontology`) and can never be waived. The shape of a file is [meta-schema.yaml](meta-schema.yaml); the shared layer is [base/base.ontology.yaml](base/base.ontology.yaml); the worked sample is [examples/orders.ontology.yaml](examples/orders.ontology.yaml).
+Draft, phase 1 (2026-12-13; extended 2026-12-14 after a trial on a real module). These rules grade the ontology itself, not the API generated from it: a module file that breaks one cannot feed the generator. `ontology/check_ontology.py` checks all eight; every code is Group 1 (`rules/registry.yaml`, `policy: ontology`) and can never be waived. The shape of a file is [meta-schema.yaml](meta-schema.yaml); the shared layer is [base/base.ontology.yaml](base/base.ontology.yaml); the worked sample is [examples/orders.ontology.yaml](examples/orders.ontology.yaml).
 
 The check sees whether the ontology is complete and consistent. Whether it is **true** (the right permission, the right class for a field, the right `critical` flag) is for the human ontology review (framework, "Protecting the control system itself").
 
@@ -28,15 +28,13 @@ A resource entity has `resource` and `deletion` (`soft`, `hard` or `never`); its
 An action's `kind` is a base action kind, its `entity` a declared resource entity, and every field in `input`, `output`, `sort` and `filters` a field of that entity (with the system fields that apply). An input entry `{ name, field, of }` sends `field` under the body key `name`, and `of` replaces the field's own `of` by an embedded entity a client may send. A filter is a field, `{ field, as: date }` on a timestamp, `{ search: [string fields] }` (the shared `q`), or `{ name, derived: [VALUES] }` whose name is not a field. `returns` names an embedded entity that may be returned; `purposes` are declared purposes; `addressed_by` names a `SECRET` field.
 
 <a id="ont-004"></a>
-### ONT-004 Every action has a permission, an exposure and its auth schemes
+### ONT-004 Every action has a permission and an exposure
 
 `access` is `public` or a list of `{ permission, scope, condition? }`. Each permission is declared (API-02) and listed once per action; each scope is a base scope: `all` reaches every item of the tenant, `own` only the items whose `owner` field is the caller, so `own` needs an `owner` on the entity (API-05). Every declared permission is used.
 
 A `public` action needs no session: it sets `nfr.rate_per_minute`, its limit per client (API-15), and is never on `mcp`. Only a public action is `addressed_by` a secret; every other action addresses an item by its id.
 
 Every action is exposed on at least one base channel (`rest`, `mcp`) (API-01). A write exposed on `mcp` sets `mcp_confirmation: true`, so the MCP client asks the user before it runs.
-
-An action that is not public declares `auth`: the base auth schemes it accepts (`cookie`, `bearer`), each listed once (HDR-003). A public action declares none. Each base channel names the schemes its callers can send: `rest` both, `mcp` only `bearer`, since an MCP server is not a browser. For every channel in `exposure` the action accepts at least one scheme of that channel, so an action on `mcp` accepts `bearer`; and every scheme in `auth` can be sent on at least one exposed channel. `cookie` alone means the action takes no bearer token; add `bearer` only when a mobile app, an MCP server or another service calls it.
 
 <a id="ont-005"></a>
 ### ONT-005 Personal data is classified and tied to a purpose
@@ -70,3 +68,10 @@ The base `action_kinds` say what each kind takes and returns:
 | `summary` | none; needs `verb` | the embedded entity in `returns` |
 
 `input` and `output` are allowlists (API-06): listed, never implied. A client never sends a `read_only` or `internal` field; a response never holds an `internal` one (API-03). Every string a client can send has `max_length` and every list `max_items` (API-14). A body key appears once, and a field is set by one body key. Only a `list` or `summary` takes `filters`, only a `list` takes `sort`, only an item kind is `addressed_by`. An entity with `deletion: never` has no `delete` action. A read is never `critical`; `nfr.async` is true exactly for a `job`.
+
+<a id="ont-008"></a>
+### ONT-008 Every action declares the auth schemes it accepts
+
+An action that is not public declares `auth`: the base auth schemes it accepts (`cookie`, `bearer`), each listed once (HDR-003). A public action declares none. Each base channel names the schemes its callers can send: `rest` both, `mcp` only `bearer`, since an MCP server is not a browser. For every channel in `exposure` the action accepts at least one scheme of that channel, so an action on `mcp` accepts `bearer`; and every scheme in `auth` can be sent on at least one exposed channel. `cookie` alone means the action takes no bearer token; add `bearer` only when a mobile app, an MCP server or another service calls it.
+
+Which scheme a request may carry, and how it is checked on the wire, is tier 1's HDR-003. There is no key that turns bearer on: an action accepts it by listing `bearer`.

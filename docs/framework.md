@@ -92,7 +92,7 @@ Changes from the original criteria (decisions of 2026-12-11 and the releases sin
 
 All three groups share one set of check scripts. The only difference is what `make verify` does when it finds a violation.
 
-`make verify` is the service's one command, the same locally and in CI: tier 1's `check.py --emit-only`, the tier 2 checks, then the standards evaluator `gate.py` ([purpose.md](purpose.md), section 2). Until tier 2 has checks, tier 1's `check.py` is the whole of it. `check_ontology.py`, named below, checks the ontology itself: a draft is in `ontology/` (rules `ONT-001` to `ONT-007`), not yet part of `make verify`.
+`make verify` is the service's one command, the same locally and in CI: tier 1's `check.py --emit-only`, the tier 2 checks, then the standards evaluator `gate.py` ([purpose.md](purpose.md), section 2). Until tier 2 has checks, tier 1's `check.py` is the whole of it. `check_ontology.py`, named below, checks the ontology itself: a draft is in `ontology/` (rules `ONT-001` to `ONT-008`), not yet part of `make verify`.
 
 | Situation | Group 1 | Group 2 | Group 3 |
 | --- | --- | --- | --- |
