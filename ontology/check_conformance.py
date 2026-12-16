@@ -45,6 +45,8 @@ KINDS = {
 SERVERS = [{"url": "/v1"}]
 JOB_PATH = "/jobs/{job_id}"
 SHARED = {"id": "Id", "timestamp": "Timestamp", "date": "Date", "money": "Money"}
+# Tier 1's name-based rules (DAT-003, DAT-006) do not look through anyOf: these two are inline when they may be null.
+NULLABLE_INLINE = {"id": {"type": "string"}, "date": {"type": "string", "format": "date"}}
 PLAIN = {"string": "string", "integer": "integer", "boolean": "boolean", "enum": "string"}
 # ontology key -> OpenAPI keyword
 LIMITS = {"max_length": "maxLength", "pattern": "pattern", "format": "format", "minimum": "minimum",
@@ -206,11 +208,24 @@ def failure_statuses(kind: str, on_item: bool, has_body: bool, has_query: bool, 
     return {code for code, applies in when.items() if applies} | error_statuses
 
 
+def contains_itself(name: str, entities: dict, above: tuple = ()) -> bool:
+    if name in above:
+        return True
+    return any(f["type"] == "list" and f["of"] in entities and contains_itself(f["of"], entities, above + (name,))
+               for f in (entities[name].get("fields") or {}).values())
+
+
 def unsupported(module: dict, base: dict) -> list[str]:
     """What the module uses that this check cannot compare yet. It never passes what it did not look at."""
     out = []
     entities = module["entities"]
     rest = [a for a in module["actions"].values() if "rest" in a["exposure"]]
+    # these two first: the checks below look entities up and walk into them
+    out += [f"{aid}: an action on {a['entity']}, an entity of another module" for aid, a in module["actions"].items()
+            if "rest" in a["exposure"] and a["entity"] not in entities]
+    out += [f"entity {name}: an embedded entity that contains itself" for name in entities if contains_itself(name, entities)]
+    if out:
+        return [f"not supported yet: {x}" for x in out]
     if any(a["kind"] == "job" for a in rest) and any(entities[a["entity"]].get("resource") == "jobs" for a in rest):
         out.append("a resource named jobs in a module with a job action (both want GET /jobs/{job_id})")
     for aid, a in module["actions"].items():
@@ -234,7 +249,11 @@ def unsupported(module: dict, base: dict) -> list[str]:
         for name in sorted(named):
             for path, f in co.reachable_fields(name, fields, entities):
                 t = f["type"]
+                if t == "money" and f.get("nullable"):
+                    out.append(f"{aid}: field {path!r}, money that may be null (tier 1's DAT-005 accepts no way to write it)")
                 if t == "list":
+                    if f.get("nullable"):
+                        out.append(f"{aid}: field {path!r}, a list that may be null (an empty list is [], DAT-008)")
                     if f["of"] not in entities:
                         out.append(f"{aid}: field {path!r}, a list of {f['of']}")
                 elif t not in SHARED and t not in PLAIN:
@@ -514,6 +533,12 @@ class Comparison:
         if value.nullable != nullable:
             say("must allow null (nullable: true)" if nullable else "allows null, the ontology does not")
         t = f["type"]
+        if nullable and t in NULLABLE_INLINE:
+            want = NULLABLE_INLINE[t]
+            got = {k: v for k, v in value.keys.items() if k not in ("readOnly", "writeOnly")}
+            if value.shared or got != want:
+                say(f"is a {t} that may be null, written as type [string, null]{' with format date' if t == 'date' else ''}")
+            return
         if t in SHARED:
             if value.shared != SHARED[t]:
                 say(f"must $ref the shared schema {SHARED[t]} of common.yaml")

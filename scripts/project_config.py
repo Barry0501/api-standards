@@ -69,6 +69,9 @@ RESERVED_PREFIXES = ("GEN", "URL", "MTH", "STS", "RES", "DAT", "ERR", "COL", "HD
 PREFIX = re.compile(r"^[A-Z]{3}$")
 PROJECT_STAGE = re.compile(r"^project\.[a-z][a-z0-9-]*$")
 PROJECT_SPEC_STAGE = "project.spec"
+# Stage base.generate: the specs generated from an ontology (tier 2). Without the key the stage does not exist.
+V2_ONTOLOGY = {"dir": None, "out": "api"}
+GENERATE_STAGE = "base.generate"
 V2_DEFAULTS = {
     "version": 2,
     "standards_version": None,
@@ -83,6 +86,7 @@ V2_DEFAULTS = {
     "service": V2_SERVICE,
     "runtime": V2_RUNTIME,
     "project_rules": None,
+    "ontology": None,
 }
 SPEC_NAME = re.compile(r"^[a-z][a-z0-9_-]*$")
 STAGE_ID = re.compile(r"^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$")
@@ -193,6 +197,10 @@ def validate_v2(raw: dict) -> dict:
     if rt["start_command"] and not rt["base_url"]:
         raise ConfigError("runtime.start_command needs runtime.base_url: the URL the started service listens on")
     cfg["runtime"] = rt
+    if cfg["ontology"] is not None:
+        o = _mapping(cfg["ontology"], "ontology", V2_ONTOLOGY)
+        cfg["ontology"] = {k: _norm_rel(o[k], f"ontology.{k}") for k in V2_ONTOLOGY}
+        cfg["required_stages"] = sorted(set(cfg["required_stages"]) | {GENERATE_STAGE})
     cfg["project_rules"] = validate_project_rules(cfg["project_rules"])
     if cfg["project_rules"]:
         cfg["required_stages"] = sorted(set(cfg["required_stages"]) | set(project_stages(cfg)))

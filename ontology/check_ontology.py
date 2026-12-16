@@ -633,7 +633,7 @@ def run(paths: list[Path]) -> tuple[list[dict], int]:
         label = str(path)
         try:
             data = load_yaml(path)
-        except (OSError, yaml.YAMLError) as e:
+        except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
             fx.add("ONT-001", Doc(path, {}, label), (), f"not readable YAML: {e}")
             continue
         doc = Doc(path, data if isinstance(data, dict) else {}, label)

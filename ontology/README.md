@@ -65,6 +65,8 @@ What the generator has to produce, and what `check_conformance.py` compares. Dec
 | `update` | none (JSON Merge Patch); inside a list, which is sent whole, the fields with `required: true` |
 | `replace` | every field, at every level (MTH-005) |
 
+**Fields that may be null.** `type: [..., "null"]` for plain types, `anyOf: [{ $ref }, { type: "null" }]` for a `timestamp`. An `id` is `type: [string, "null"]` and a `date` the same with `format: date`, inline: tier 1's DAT-003 and DAT-006 do not look through `anyOf`. A `money` that may be null is not supported: DAT-005 accepts no way to write it without copying the shared `Money`.
+
 **Failure statuses.** An operation declares exactly these, plus the status of every code in the action's `errors`:
 
 | Status | Declared when |
@@ -84,7 +86,7 @@ What the generator has to produce, and what `check_conformance.py` compares. Dec
 python3 <api-standards>/ontology/check_conformance.py orders.ontology.yaml orders.openapi.yaml
 ```
 
-Exit 0 they match, 1 they differ, 2 the comparison could not run or the module uses something it does not support yet (public actions, summaries, search and derived filters, `decimal` and `time` fields, input entries with `field` or `of`).
+Exit 0 they match, 1 they differ, 2 the comparison could not run or the module uses something it does not support yet (public actions, summaries, search and derived filters, `decimal` and `time` fields, `money` that may be null, input entries with `field` or `of`).
 
 ## Running the check
 
@@ -99,11 +101,34 @@ Exit 0 no findings, 1 findings, 2 the check could not run (`ENG-001`). Needs onl
 
 This is tier 2 code. It may use tier 1 (`scripts/engine.py`, `errors/catalog.yaml`, `schemas/v1/common.yaml`); tier 1 never imports it ([purpose.md](../docs/purpose.md), section 12; `scripts/test_repo_boundaries.py`).
 
+## Using it in a service
+
+1. Put the modules in `ontology/` and name the directory in `api-standards.config.yaml`:
+   ```yaml
+   specs:
+     - name: orders
+       path: api/orders.openapi.yaml      # every generated spec is listed, so tier 1 checks it
+   ontology:
+     dir: ontology
+     out: api                             # default
+   ```
+2. Generate, and commit what it writes (the specs, and the modules' error codes in `errors/catalog.yaml`):
+   ```bash
+   python3 <api-standards>/generator/generate.py --service .
+   ```
+3. Run `check.py` as before. With the key it has one more stage, `base.generate`, required, locally and in `api-checks.yml`: the ontology is valid (`ONT-xxx`), and every generated spec is exactly what the ontology gives (`GEN-001`: a hand edit, a stale file, a missing file, a file no module gives any more, a file not listed under `specs`, a module error code missing from the catalog).
+
+To change the API, change the ontology and run step 2 again. A spec that was not generated (an integration API, old code) stays hand-written beside them; the generator never overwrites a file without its header. [generator/examples/orders.openapi.yaml](../generator/examples/orders.openapi.yaml) is what the sample module generates; after a change to the generator or the sample, write it again:
+
+```bash
+python3 generator/generate.py ontology/examples/orders.ontology.yaml --out generator/examples --common schemas/v1/common.yaml
+```
+
 ## Not done yet
 
-- The generator, and wiring `check_ontology.py` into `check.py`, `api-checks.yml` and `init.py` (an `ontology` key in `api-standards.config.yaml`).
+- `init.py` setting up the `ontology` key.
 - `gate.py` reading `critical` and `sensitive` from the ontology to raise Group 2 and 3 to Group 1.
-- The generator turning an action's `auth` into the operation's `security` (one requirement per scheme, HDR-003) and marking token issuers (`x-token-issuer`); login, refresh and logout are not actions of a module yet.
+- Token issuers (`x-token-issuer`): login, refresh and logout are not actions of a module yet.
 - Cross-field rules (`color_name` exactly when `main_color` is `OTHER`), state machines (which status allows which command) and computed values stay in prose (`condition`, `description`); the generator does not produce them.
 
 ## Trial on a real module (2026-12-14)

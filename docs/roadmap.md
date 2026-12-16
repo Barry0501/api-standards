@@ -32,7 +32,7 @@ The numbers are names, not the order of work. The order is in [Work, by priority
 | --- | --- | --- | --- | --- |
 | **0. Secure the base** | Fix `check_ontology.py` skipping misnamed files, fix the stale numbers in `purpose.md`, turn on branch protection for `main` | A misnamed module file is reported; a PR with red CI cannot be merged | Nothing | Not started |
 | **1. Knowledge** | Write `CONTEXT.md` with an `_Avoid_` line per term; move the decisions in `purpose.md` to `rulings.json` | Every decision has an id, and it is clear which ones still hold | Nothing | Not started |
-| **2. Generator** | Generate OpenAPI from the orders module; wire the ontology check into `check.py` and CI | The generated spec **matches the ontology** (the test of B1) **and** passes tier 1 with 0 findings; two runs give byte-identical files; a hand edit turns CI red | B1, B2 | Not started |
+| **2. Generator** | Generate OpenAPI from the orders module; wire the ontology check into `check.py` and CI | The generated spec **matches the ontology** (the test of B1) **and** passes tier 1 with 0 findings; two runs give byte-identical files; a hand edit turns CI red | B1, B2 | Built, not merged. [Result](#phase-2-result-go--no-go) |
 | **3. Graph + query** | `build`, `lint` and `query` over the sources above | "Add a field to Order" returns the right rules, terms and actions; a stale graph is refused | Phase 2, Phase 1 (terms), B3 (rules) | Not started |
 | **4. Agents + measurement** | A skill makes the agent run the query before it writes; try it on a real service | On the same tasks, an agent with the query makes **fewer violations** than one without | Phase 3, B4; the trial needs B5 | Not started |
 | **5. Several projects** | Organisation-level index, graduation of repeated findings into shared rules | Starts only when at least 2 services use this for real | Phase 4, B5 | Not started |
@@ -61,6 +61,25 @@ All four decided on 2026-12-16 by the repo owner. The rules that follow from the
 | No place for the server URL or the session cookie name | The generator always writes the relative URL `/v1`. The cookie name already is in the service config (`session_cookie_name`) |
 | How the declared status codes follow from an action | Derived by a fixed table; nobody lists them by hand |
 | Whether `export_sales_report` and `GET /jobs/{job_id}` are in phase 2 | Yes. The orders ontology has the job action, and a module with a job action gets the shared endpoint |
+
+## Phase 2 result: go / no-go
+
+Measured on 2026-12-16, locally, on the orders module. **Recommendation: go.** The decision is the repo owner's.
+
+| Done when | Result |
+| --- | --- |
+| The generated spec matches the ontology | `check_conformance.py`: MATCH. It is also the same API as the hand-written [examples/orders.openapi.yaml](../examples/orders.openapi.yaml), compared with every `$ref` followed and only prose left out |
+| It passes tier 1 with 0 findings | 0 findings in `base.spec`. The runtime stage passes on it too, against the demo instance |
+| Two runs give byte-identical files | Identical, also across three hash seeds. A test compares [the committed output](../generator/examples/orders.openapi.yaml) byte by byte |
+| A hand edit turns CI red | On a new service set up with `init.py`: full `check.py` passes; after a hand edit, after one added comment, and after an ontology change without regenerating, it fails with `GEN-001` |
+
+The meta-schema needed no change beyond the decisions of B2.
+
+What a go does not say yet:
+
+- It has not run on GitHub Actions. `self-test.yml` has the new step; it runs with the first PR.
+- It is proven on one module that fits the supported subset. Public actions, search and derived filters, summaries, `decimal`, `time`, `money` that may be null, and input entries with `field` or `of` are refused as "not supported yet". The real module of the 2026-12-14 trial uses several of them, so they come before the trial in phase 4.
+- A name in the ontology that breaks a convention (an output field called `token`, a command verb ending in "s") is found only after generating, as a tier 1 finding on the generated spec. `check_ontology.py` does not say it first.
 
 ## Work, by priority
 

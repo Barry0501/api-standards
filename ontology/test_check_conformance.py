@@ -324,6 +324,23 @@ def test_a_nullable_enum_lists_null(tmp_path):
     assert code == 1 and any("status" in p and "null" in p for p in problems), problems
 
 
+def test_an_id_that_may_be_null_is_written_inline(tmp_path):
+    """Tier 1's DAT-006 does not look through anyOf."""
+    o = yaml.safe_load(ORDERS.read_text(encoding="utf-8"))
+    o["entities"]["Order"]["fields"]["customer_id"]["nullable"] = True
+    del o["entities"]["Order"]["owner"]
+    for a in o["actions"].values():
+        for x in a["access"]:
+            x["scope"] = "all"
+    d = matching()
+    props = schema(d, "Order")["properties"]
+    props["customer_id"] = {"type": ["string", "null"]}
+    assert compare(tmp_path, d, ontology=o) == ([], 0)
+    props["customer_id"] = {"anyOf": [{"$ref": f"{COMMON}/schemas/Id"}, {"type": "null"}]}
+    problems, code = compare(tmp_path, d, ontology=o)
+    assert code == 1 and any("customer_id" in p for p in problems)
+
+
 def test_json_with_a_charset_is_json(tmp_path):
     d = matching()
     content = op(d, "get", ITEM)["responses"]["200"]["content"]
