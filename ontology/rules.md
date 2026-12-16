@@ -28,13 +28,15 @@ A resource entity has `resource` and `deletion` (`soft`, `hard` or `never`); its
 An action's `kind` is a base action kind, its `entity` a declared resource entity, and every field in `input`, `output`, `sort` and `filters` a field of that entity (with the system fields that apply). An input entry `{ name, field, of }` sends `field` under the body key `name`, and `of` replaces the field's own `of` by an embedded entity a client may send. A filter is a field, `{ field, as: date }` on a timestamp, `{ search: [string fields] }` (the shared `q`), or `{ name, derived: [VALUES] }` whose name is not a field. `returns` names an embedded entity that may be returned; `purposes` are declared purposes; `addressed_by` names a `SECRET` field.
 
 <a id="ont-004"></a>
-### ONT-004 Every action has a permission and an exposure
+### ONT-004 Every action has a permission, an exposure and its auth schemes
 
 `access` is `public` or a list of `{ permission, scope, condition? }`. Each permission is declared (API-02) and listed once per action; each scope is a base scope: `all` reaches every item of the tenant, `own` only the items whose `owner` field is the caller, so `own` needs an `owner` on the entity (API-05). Every declared permission is used.
 
 A `public` action needs no session: it sets `nfr.rate_per_minute`, its limit per client (API-15), and is never on `mcp`. Only a public action is `addressed_by` a secret; every other action addresses an item by its id.
 
 Every action is exposed on at least one base channel (`rest`, `mcp`) (API-01). A write exposed on `mcp` sets `mcp_confirmation: true`, so the MCP client asks the user before it runs.
+
+An action that is not public declares `auth`: the base auth schemes it accepts (`cookie`, `bearer`), each listed once (HDR-003). A public action declares none. Each base channel names the schemes its callers can send: `rest` both, `mcp` only `bearer`, since an MCP server is not a browser. For every channel in `exposure` the action accepts at least one scheme of that channel, so an action on `mcp` accepts `bearer`; and every scheme in `auth` can be sent on at least one exposed channel. `cookie` alone means the action takes no bearer token; add `bearer` only when a mobile app, an MCP server or another service calls it.
 
 <a id="ont-005"></a>
 ### ONT-005 Personal data is classified and tied to a purpose

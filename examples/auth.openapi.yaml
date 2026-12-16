@@ -1,0 +1,266 @@
+openapi: 3.1.0
+info:
+  title: Auth API
+  version: 1.0.0
+  description: >-
+    Sample spec for HDR-003, login, refresh and logout on both channels. A browser logs in with POST /sessions and
+    gets the session cookie; any other client logs in with POST /tokens and gets a bearer token. Also the second
+    canary of the runtime stage, because its operations accept different schemes.
+servers:
+  - url: https://api.example.internal/v1
+security:
+  - SessionCookie: []
+  - BearerToken: []
+tags:
+  - name: sessions
+  - name: tokens
+paths:
+  /sessions:
+    post:
+      operationId: create_session
+      summary: Log in from a browser; the session is only in the cookie, never in the body
+      description: A write, so a missing or foreign Origin gets 403 even without a session (HDR-003).
+      tags: [sessions]
+      security: []
+      x-public: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "201":
+          description: Logged in
+          headers:
+            X-Request-Id: { $ref: "../schemas/v1/common.yaml#/components/headers/XRequestId" }
+            Location: { $ref: "../schemas/v1/common.yaml#/components/headers/Location" }
+            Set-Cookie:
+              description: "__Host-session=...; HttpOnly; Secure; SameSite=Lax; Path=/"
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionResponse" }
+        "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "403": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "413": { $ref: "../schemas/v1/common.yaml#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "429": { $ref: "../schemas/v1/common.yaml#/components/responses/TooManyRequests" }
+
+  /sessions/{session_id}:
+    parameters:
+      - name: session_id
+        in: path
+        required: true
+        description: A public ID of the session, not the value of the cookie.
+        schema: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
+    get:
+      operationId: get_session
+      summary: One browser session of the caller
+      tags: [sessions]
+      security:
+        - SessionCookie: []
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id: { $ref: "../schemas/v1/common.yaml#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionResponse" }
+        "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "404": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+    delete:
+      operationId: delete_session
+      summary: Log out; the server ends the session and clears the cookie
+      tags: [sessions]
+      security:
+        - SessionCookie: []
+      responses:
+        "204":
+          description: Logged out
+          headers:
+            X-Request-Id: { $ref: "../schemas/v1/common.yaml#/components/headers/XRequestId" }
+            Set-Cookie:
+              description: "Clears the cookie: Max-Age=0"
+              schema: { type: string }
+        "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "403": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "404": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+
+  /tokens:
+    post:
+      operationId: create_token
+      summary: Log in from a client that is not a browser
+      description: >-
+        The request carries no bearer token yet, so like every write it needs a valid Origin; a missing or foreign one
+        gets 403 (HDR-003). The client sends the API's own origin.
+      tags: [tokens]
+      security: []
+      x-public: true
+      x-token-issuer: true                 # the only kind of operation that returns a token
+      x-refresh-token-max-age: 2592000     # 30 days from this login; a refresh does not extend it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "201":
+          description: Tokens issued
+          headers:
+            X-Request-Id: { $ref: "../schemas/v1/common.yaml#/components/headers/XRequestId" }
+            Location: { $ref: "../schemas/v1/common.yaml#/components/headers/Location" }
+            Cache-Control:
+              description: no-store (HDR-006)
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenResponse" }
+        "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "403": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "413": { $ref: "../schemas/v1/common.yaml#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "429": { $ref: "../schemas/v1/common.yaml#/components/responses/TooManyRequests" }
+
+  /token-refreshes:
+    post:
+      operationId: create_token_refresh
+      summary: Exchange a refresh token for a new pair; the old one stops working
+      description: >-
+        A refresh token used a second time gets 401 and revokes every token of its login. Like the login, the request
+        carries no bearer token, so it needs a valid Origin (HDR-003).
+      tags: [tokens]
+      security: []
+      x-public: true
+      x-token-issuer: true
+      x-refresh-token-max-age: 2592000
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshRequest" }
+      responses:
+        "201":
+          description: Tokens issued
+          headers:
+            X-Request-Id: { $ref: "../schemas/v1/common.yaml#/components/headers/XRequestId" }
+            Location: { $ref: "../schemas/v1/common.yaml#/components/headers/Location" }
+            Cache-Control:
+              description: no-store (HDR-006)
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenResponse" }
+        "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "403": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "413": { $ref: "../schemas/v1/common.yaml#/components/responses/PayloadTooLarge" }
+        "422": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "429": { $ref: "../schemas/v1/common.yaml#/components/responses/TooManyRequests" }
+
+  /tokens/{token_id}:
+    parameters:
+      - name: token_id
+        in: path
+        required: true
+        description: A public ID of the token, never the token itself.
+        schema: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
+    get:
+      operationId: get_token
+      summary: What the server knows about a token of the caller, without its value
+      tags: [tokens]
+      security:
+        - BearerToken: []
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Request-Id: { $ref: "../schemas/v1/common.yaml#/components/headers/XRequestId" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenInfoResponse" }
+        "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "404": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+    delete:
+      operationId: delete_token
+      summary: Log out; the server revokes the token and its refresh token
+      tags: [tokens]
+      security:
+        - BearerToken: []
+      responses:
+        "204":
+          description: Revoked
+          headers:
+            X-Request-Id: { $ref: "../schemas/v1/common.yaml#/components/headers/XRequestId" }
+        "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "404": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-session
+    BearerToken:
+      type: http
+      scheme: bearer
+  schemas:
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, maxLength: 254 }
+        password: { type: string, maxLength: 128 }
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token: { type: string, maxLength: 4096 }
+    Session:
+      type: object
+      required: [id, user_id, created_at, expires_at]
+      properties:
+        id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
+        user_id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
+        created_at: { $ref: "../schemas/v1/common.yaml#/components/schemas/Timestamp" }
+        expires_at: { $ref: "../schemas/v1/common.yaml#/components/schemas/Timestamp" }
+    SessionResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/Session" }
+    TokenInfo:
+      type: object
+      required: [id, user_id, created_at, expires_at]
+      properties:
+        id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
+        user_id:
+          description: The user the token acts for; null for a token issued to a service alone.
+          type: [string, "null"]
+        created_at: { $ref: "../schemas/v1/common.yaml#/components/schemas/Timestamp" }
+        expires_at: { $ref: "../schemas/v1/common.yaml#/components/schemas/Timestamp" }
+    TokenInfoResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/TokenInfo" }
+    IssuedToken:
+      type: object
+      required: [id, access_token, access_expires_at, refresh_token, refresh_expires_at]
+      properties:
+        id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
+        access_token: { type: string }
+        access_expires_at: { $ref: "../schemas/v1/common.yaml#/components/schemas/Timestamp" }
+        refresh_token: { type: string }
+        refresh_expires_at: { $ref: "../schemas/v1/common.yaml#/components/schemas/Timestamp" }
+    TokenResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: "#/components/schemas/IssuedToken" }

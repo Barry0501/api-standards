@@ -15,11 +15,18 @@ Faults:
     no-details  a 422 has an empty details list                                                    (ERR-006)
     first-only  a 422 names only the first invalid field                                           (ERR-006)
     no-body-limit reads a body of any size                                                         (RES-007)
+    both-credentials takes a request with the cookie and a bearer token, and picks whichever is valid (HDR-003)
+
+With a cookie ("name=value") or a bearer token it also authenticates: an operation that needs a session answers 401
+unless the request carries the right value of a scheme its security accepts. Without them it lets every request in.
+It has no Origin check: no runtime probe sends a foreign Origin.
 
 Run on its own (a demo of the runtime stage, or a stand-in service in tests):
     python3 scripts/runtime_canary.py examples/orders.openapi.yaml 8000 [fault ...]
+It authenticates when API_STANDARDS_SESSION_COOKIE or API_STANDARDS_BEARER_TOKEN is set, the variables the stage reads.
 """
 import json
+import os
 import re
 import sys
 import threading
@@ -31,8 +38,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import runtime_check as rc
 
 FAULTS = ("positional", "crash", "leak", "trace-id", "no-if-match", "cache", "put-partial", "no-details", "first-only",
-          "no-body-limit")
-CANARY_RULES = {"RES-006", "STS-003", "ERR-004", "ERR-005", "HDR-005", "HDR-006", "MTH-005", "ERR-006", "RES-007"}
+          "no-body-limit", "both-credentials")
+CANARY_RULES = {"RES-006", "STS-003", "ERR-004", "ERR-005", "HDR-005", "HDR-006", "MTH-005", "ERR-006", "RES-007", "HDR-003"}
 CURRENT_VERSION = '"1"'   # the ETag of every object of the fake service
 LEAK = 'Traceback (most recent call last):\n  File "/app/orders/views.py", line 42, in create\npsycopg2.errors.DataError'
 
@@ -76,18 +83,19 @@ def problems(schema, value, path=""):
 
 
 class FakeService:
-    def __init__(self, doc: dict, faults=(), port: int = 0):
+    def __init__(self, doc: dict, faults=(), port: int = 0, cookie: str | None = None, bearer: str | None = None):
         self.doc, self.faults, self.port = doc, set(faults), port
+        self.cookie, self.bearer = cookie, bearer
         unknown = self.faults - set(FAULTS)
         if unknown:
             raise ValueError(f"unknown fault(s): {sorted(unknown)}")
         self.prefix = rc.server_prefix(doc)
         self.routes = []
         for path, item in (doc.get("paths") or {}).items():
-            names = re.findall(r"\{([^}]+)\}", path)
             rx = re.compile("^" + re.sub(r"\\\{[^}]+\\\}", "([^/]+)", re.escape(path)) + "$")
-            self.routes.append((rx, names, item))
+            self.routes.append((rx, path, item))
         self.server = None
+        self.served: set[str] = set()   # "GET /path" of the operations whose handler answered 200
 
     def __enter__(self):
         return self.start()
@@ -149,6 +157,34 @@ class FakeService:
         details = [] if "no-details" in self.faults else list(details)[:1] if "first-only" in self.faults else list(details)
         self.send(h, status, {"error": {"code": code, "message": message, "details": details, "trace_id": trace}}, rid)
 
+    def schemes(self, op) -> tuple[set, set]:
+        """(schemes the spec declares, schemes the operation accepts). Read here, not with runtime_check's functions:
+        a mistake there must show as a difference between the two."""
+        kinds = {name: "cookie" if s["type"] == "apiKey" else "bearer"
+                 for name, s in (self.doc.get("components") or {}).get("securitySchemes", {}).items()}
+        return set(kinds.values()), {kinds[name] for req in op.get("security", self.doc.get("security", [])) for name in req if name in kinds}
+
+    def refused(self, h, op, rid) -> bool:
+        """HDR-003: both credentials together get 400 before either is read; a missing or wrong one gets 401."""
+        declared, accepts = self.schemes(op)
+        if not accepts:
+            return False
+        cookie, auth = h.headers.get("Cookie"), h.headers.get("Authorization")
+        names = {c.partition("=")[0].strip() for c in (cookie or "").split(";")}
+        session = False
+        for s in ((self.doc.get("components") or {}).get("securitySchemes") or {}).values():
+            if s.get("in") == "cookie":
+                session = bool(names & {s["name"], s["name"].removeprefix("__Host-") + "_dev"})
+        if session and auth and len(declared) == 2 and "both-credentials" not in self.faults:
+            self.error(h, 400, "INVALID_REQUEST", "Send the session cookie or a bearer token, not both", rid)
+            return True
+        valid = ("cookie" in accepts and self.cookie and cookie == self.cookie) or (
+            "bearer" in accepts and self.bearer and auth == f"Bearer {self.bearer}")
+        if (self.cookie or self.bearer) and not valid:
+            self.error(h, 401, "UNAUTHENTICATED", "Log in first", rid)
+            return True
+        return False
+
     def handle(self, h, method):
         rid = str(uuid.uuid4())
         url = urllib.parse.urlsplit(h.path)
@@ -167,13 +203,15 @@ class FakeService:
                 left -= len(piece)
             return self.error(h, 413, "PAYLOAD_TOO_LARGE", "The request body is too large", rid)
         raw = h.rfile.read(length) if length else b""
-        for rx, names, item in self.routes:
+        for rx, template, item in self.routes:
             m = rx.match(path)
             if not m:
                 continue
             op = item.get(method)
             if not isinstance(op, dict):
                 return self.error(h, 405, "INVALID_REQUEST", "Method not allowed", rid)
+            if self.refused(h, op, rid):
+                return None
             ids = [urllib.parse.unquote(v) for v in m.groups()]
             if any(not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", i) or i.startswith("-") for i in ids):
                 if "crash" in self.faults:
@@ -181,7 +219,7 @@ class FakeService:
                 return self.error(h, 404, "NOT_FOUND", "Not found", rid)
             params = (item.get("parameters") or []) + (op.get("parameters") or [])
             if method == "get":
-                return self.get(h, params, urllib.parse.parse_qs(url.query), rid)
+                return self.get(h, params, urllib.parse.parse_qs(url.query), rid, f"GET {template}")
             if rc.declares_if_match(params) and "no-if-match" not in self.faults:
                 sent = h.headers.get("If-Match")
                 if sent is None:
@@ -195,7 +233,7 @@ class FakeService:
             return self.write(h, method, op, raw, rid)
         return self.error(h, 404, "NOT_FOUND", "Not found", rid)
 
-    def get(self, h, params, query, rid):
+    def get(self, h, params, query, rid, op_name):
         declared = {p["name"]: rc.flatten(p.get("schema") or {}) for p in params if p.get("in") == "query"}
         for name, values in query.items():
             s = declared.get(name)
@@ -213,6 +251,7 @@ class FakeService:
                 return self.error(h, 400, "INVALID_REQUEST", f"{name} is not valid", rid)
             elif s.get("format") in ("date-time", "date") and not re.fullmatch(r"\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?", v):
                 return self.error(h, 400, "INVALID_REQUEST", f"{name} is not valid", rid)
+        self.served.add(op_name)
         return self.send(h, 200, {"data": {}}, rid)
 
     def write(self, h, method, op, raw, rid):
@@ -266,7 +305,9 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     spec = Path(argv[0])
-    svc = FakeService(resolve_spec.resolve(resolve_spec.load(spec), spec), argv[2:], int(argv[1]))
+    svc = FakeService(resolve_spec.resolve(resolve_spec.load(spec), spec), argv[2:], int(argv[1]),
+                      os.environ.get("API_STANDARDS_SESSION_COOKIE") or None,
+                      os.environ.get("API_STANDARDS_BEARER_TOKEN") or None)
     print(f"serving {spec} at {svc.start()} with faults: {', '.join(argv[2:]) or 'none'}", flush=True)
     try:
         threading.Event().wait()

@@ -13,8 +13,12 @@ Rules checked (Group 1), with requests generated from the spec, nothing written 
     ERR-004  on every 4xx/5xx response of the run, the body holds no stack trace, SQL, file path or raw library error
     HDR-005  every operation that declares If-Match answers 400 IF_MATCH_REQUIRED without it and 412 VERSION_CONFLICT
              to the stale If-Match: "0" (versions start at 1)
-    HDR-006  every response of an operation that requires a session has Cache-Control: no-store, unless the spec
-             marks the operation x-shared-data: true; each GET also gets one plain request, so a success is seen
+    HDR-003  when the spec declares both the session cookie and a bearer scheme, a GET that needs a session answers
+             400 INVALID_REQUEST to a request that carries both. Only GET: the request is otherwise valid, so a
+             service that accepts it would carry out a write
+    HDR-006  every response of an operation that requires a session or issues a token (x-token-issuer) has
+             Cache-Control: no-store, unless the spec marks the operation x-shared-data: true; each GET also gets one
+             plain request, so a success is seen
     MTH-005  a PUT body with one required field left out gets 422
     ERR-006  on every 422 response of the run, error.details lists entries with a field and an issue from the issue
              list (errors/catalog.yaml); when the probe broke known fields, every one of them is named
@@ -24,12 +28,15 @@ data the spec does not describe), leaks on code paths the generated requests do 
 sent without Content-Length (chunked), uploads, and routes that document no JSON body.
 
 A probe whose answer cannot say anything about the body (401, 403, 404, 412 ...) is "not reached". When every
-RES-006, RES-007, HDR-005 or MTH-005 probe of an operation is not reached, the stage reports ENG-001 for that operation: the
+RES-006, RES-007, HDR-003, HDR-005 or MTH-005 probe of an operation is not reached, the stage reports ENG-001 for that operation: the
 check could not run there, which is never a pass. HDR-005 probes of DELETE operations run last: a service that
 ignores If-Match deletes the test object, which would stop every later probe on it. Give the run a session and runtime.path_params (IDs that exist) in
-api-standards.config.yaml. The session is a cookie (runtime.cookie_env), or a bearer token for a service that uses one
-(runtime.auth: bearer, runtime.bearer_env); runtime.login_command gets either from the started instance. Using a bearer
-token here does not make bearer auth compliant: HDR-003 still fails on the spec.
+api-standards.config.yaml. The session is a cookie (the variable runtime.cookie_env names) or, for an API its clients
+reach with a bearer token (HDR-003), that token (the variable runtime.bearer_env names); both variables are read
+whatever runtime.auth says, and runtime.login_command gets the one runtime.auth names from the started instance. A
+run may hold both. Each request but the HDR-003 probe carries one: the scheme the operation's security accepts, and
+the one runtime.auth names when it accepts both or the spec does not say. An operation that accepts only a scheme
+the run has no credential for is probed without a session, answers 401 and is reported as not reached (ENG-001).
 
 The requests are hostile on purpose (wrong shapes, broken JSON, huge numbers): run them only against a local,
 disposable instance with test data. A host that is not local needs runtime.allow_non_local: true.
@@ -66,6 +73,8 @@ NOT_REACHED = {401, 403, 404, 405, 409, 412, 428, 429}
 AUTH_STOPPED = {401, 403}   # a GET probe stopped here never reached the parameter parsing STS-003 is about
 # HDR-005: answers that stop before the If-Match check, so they say nothing about it.
 IF_MATCH_NOT_REACHED = {401, 403, 404, 405, 409, 429}
+# HDR-003, both credentials: 404 may be a route that is not served. 401 and 403 are a wrong answer: the server looked.
+BOTH_NOT_REACHED = {404, 405, 429}
 
 # Technical details that must never reach a client (ERR-004). Kept narrow, so a business message does not match:
 # "Please select a value from the list" is not SQL, "SELECT o.id FROM orders" is.
@@ -101,7 +110,9 @@ class RuntimeConfigError(Exception):
 # ---------- HTTP ----------
 
 class Response:
-    def __init__(self, status: int, headers: dict, body: bytes, error: str | None = None, reset: bool = False):
+    def __init__(self, status: int, headers: dict, body: bytes, error: str | None = None, reset: bool = False,
+                 secrets: list[str] | None = None):
+        self.secrets = secrets or []   # hidden in what is quoted from the answer; the checks judge the original
         self.status, self.headers, self.body, self.error = status, headers, body, error
         self.reset = reset   # no answer, and the server closed the connection on the request (RES-007 reads this)
         self.json = None
@@ -119,8 +130,12 @@ class Response:
         return e if isinstance(e, dict) else None
 
     def snippet(self) -> str:
-        t = re.sub(r"\s+", " ", self.text()).strip()
-        return t[:SNIPPET] + ("…" if len(t) > SNIPPET else "")
+        return self.quote(re.sub(r"\s+", " ", self.text()).strip(), SNIPPET)
+
+    def quote(self, text: str, limit: int) -> str:
+        """Text of the answer for a message. Credentials are hidden before the cut, which could leave half of one."""
+        t = hide(text, self.secrets)
+        return t[:limit] + ("…" if len(t) > limit else "")
 
 
 def is_local(host: str) -> bool:
@@ -140,6 +155,39 @@ def is_reset(e: Exception) -> bool:
         isinstance(e, OSError) and e.errno == errno.EPROTOTYPE)
 
 
+MIN_SECRET = 8   # a shorter value is not a secret, and hiding it would garble ordinary words of an answer
+
+
+def secret_values(cookie: str | None, bearer: str | None) -> list[str]:
+    """The forms in which a service may echo the run's credentials, longest first: as sent, URL-encoded or -decoded,
+    and escaped in JSON. A part of a token (one segment of a JWT) is not recognized."""
+    values = {bearer, cookie}
+    for pair in (cookie or "").split(";"):
+        value = pair.partition("=")[2].strip()
+        values |= {value, value.strip('"')}   # a cookie parser hands a quoted value to the service without the quotes
+    values = {v for v in values if v and len(v) >= MIN_SECRET}
+    values |= {urllib.parse.quote(v, safe="") for v in values} | {urllib.parse.unquote(v) for v in values}
+    values |= {json.dumps(v)[1:-1] for v in values} | {json.dumps(v, ensure_ascii=False)[1:-1] for v in values}
+    values |= {v.replace("/", "\\/") for v in values}
+    return sorted(values, key=len, reverse=True)
+
+
+def hide(text: str, secrets: list[str]) -> str:
+    for v in secrets:
+        text = text.replace(v, "[credential]")
+    return text
+
+
+def header_value(value: str | None, source: str) -> str | None:
+    """A credential as it goes into a header. Checked here because http.client quotes a bad value in its error."""
+    value = (value or "").strip()
+    if not value:
+        return None
+    if not re.fullmatch(r"[\x20-\x7e]+", value):
+        raise RuntimeConfigError(f"{source} holds a character a header cannot carry (a line break, or not ASCII)")
+    return value
+
+
 class Client:
     def __init__(self, base_url: str, origin: str | None, cookie: str | None, timeout: float, bearer: str | None = None):
         u = urllib.parse.urlsplit(base_url)
@@ -150,20 +198,34 @@ class Client:
         self.origin = origin or f"{u.scheme}://{u.netloc}"
         self.cookie = cookie
         self.bearer = bearer
+        self.prefer = "cookie"     # runtime.auth: the credential sent when an operation accepts both, or says nothing
+        self.accept = None         # the schemes the operation being probed accepts (HDR-003); None: the spec does not say
         self.timeout = timeout
         self.sent = 0
+
+    def credential(self) -> str | None:
+        """The one credential this request carries: "cookie", "bearer" or None. Never both (HDR-003)."""
+        order = [self.prefer, "bearer" if self.prefer == "cookie" else "cookie"]
+        for scheme in order:
+            if getattr(self, scheme) and (self.accept is None or scheme in self.accept):
+                return scheme
+        return None
 
     def url(self, path: str) -> str:
         return f"{self.scheme}://{self.host}{f':{self.port}' if self.port else ''}{path}"
 
     def send(self, method: str, path: str, body: bytes | None = None, content_type: str | None = None,
-             headers: dict | None = None) -> Response:
+             headers: dict | None = None, both: tuple[str, str] | None = None) -> Response:
+        """both: (cookie, bearer token) sent together, for the HDR-003 probe; otherwise credential() decides."""
         conn_cls = http.client.HTTPSConnection if self.scheme == "https" else http.client.HTTPConnection
         conn = conn_cls(self.host, self.port, timeout=self.timeout)
         h = {"Accept": "application/json", "Origin": self.origin, **(headers or {})}
-        if self.cookie:
+        scheme = None if both else self.credential()
+        if both:
+            h["Cookie"], h["Authorization"] = both[0], f"Bearer {both[1]}"
+        elif scheme == "cookie":
             h["Cookie"] = self.cookie
-        if self.bearer:
+        elif scheme == "bearer":
             h["Authorization"] = f"Bearer {self.bearer}"
         if body is not None:
             h["Content-Type"] = content_type or "application/json; charset=utf-8"
@@ -179,7 +241,8 @@ class Client:
                 cut = True   # the server stopped reading the body; its answer may still be there to read
             r = conn.getresponse()
             data = r.read()
-            return Response(r.status, {k.lower(): v for k, v in r.getheaders()}, data)
+            return Response(r.status, {k.lower(): v for k, v in r.getheaders()}, data,
+                            secrets=secret_values(self.cookie, self.bearer))
         except (OSError, http.client.HTTPException) as e:
             return Response(0, {}, b"", error=f"{type(e).__name__}: {e}", reset=cut or is_reset(e))
         finally:
@@ -370,6 +433,19 @@ def input_probes(schema, body) -> list[tuple[str, bytes, str, tuple]]:
     return out[:MAX_INPUT_PROBES]
 
 
+def required_query(params: list[dict]) -> dict:
+    """A plausible value for each required query parameter, so a GET gets past them."""
+    out = {}
+    for p in params:
+        if p.get("in") == "query" and p.get("required") is True and p.get("name"):
+            named = [e["value"] for e in (p.get("examples") or {}).values() if isinstance(e, dict) and "value" in e] \
+                if isinstance(p.get("examples"), dict) else []
+            v = p["example"] if "example" in p else named[0] if named else sample(p.get("schema") or {})
+            v = ",".join(map(str, v)) if isinstance(v, list) else v
+            out[p["name"]] = str(v).lower() if isinstance(v, bool) else v
+    return out
+
+
 def query_probes(params: list[dict]) -> list[tuple[str, dict]]:
     """STS-003: bad query parameters, one at a time."""
     out = []
@@ -399,18 +475,22 @@ class Run:
     def __init__(self, spec_name: str, client: Client):
         self.spec = spec_name
         self.client = client
+        self.secrets = secret_values(client.cookie, client.bearer) if client else []
         self.found: dict = {}          # (rule, tool_id, target) -> finding
         self.counts: dict = {}         # same key -> number of requests
         self.unreached: list[tuple[str, set]] = []       # (operation, statuses) whose probes never reached the body
         self.unreached_get: list[tuple[str, set]] = []   # GET operations whose probes all stopped at authentication
-        self.unreached_by: dict[str, list[tuple[str, set]]] = {"HDR-005": [], "MTH-005": [], "RES-007": []}
+        self.unreached_by: dict[str, list[tuple[str, set]]] = {"HDR-003": [], "HDR-005": [], "MTH-005": [], "RES-007": []}
+        self.same_400: list[str] = []   # GETs that answer one credential and two with the same 400 (HDR-003)
         self.private: set[str] = set()   # targets whose responses must not be cached (HDR-006)
+        self.accept: dict[str, set] = {}   # target -> the auth schemes that operation accepts (HDR-003)
         self.errors_seen = 0
         self.cache_checked = 0
         self.details_checked = 0
         self.oversize_sent = self.oversize_413 = self.oversize_closed = 0   # RES-007
 
     def add(self, rule: str, tool_id: str, target: str, location: str, message: str):
+        message = hide(message, self.secrets)
         key = (rule, tool_id, target)
         self.counts[key] = self.counts.get(key, 0) + 1
         if key not in self.found:
@@ -435,10 +515,12 @@ class Run:
             self.add("ERR-005", "err-005", target, location,
                      f"{what}: {r.status} with error.trace_id {trace!r} but X-Request-Id {rid!r}; they must be equal")
         text = json.dumps({"message": err.get("message"), "details": err.get("details")}, ensure_ascii=False) if err else r.text()
-        m = leak(text[:20_000])
-        if m:
+        if leak(text[:20_000]):
+            # quoted from the hidden text: a match in the original can end inside a credential, which then stays in part
+            m = leak(hide(text, r.secrets)[:20_000])
+            shown = r.quote(m.group(0), 80) if m else "[credential]"
             self.add("ERR-004", "err-004", target, location,
-                     f"{what}: the {r.status} response shows technical details ({m.group(0)[:80]!r}): {r.snippet()}")
+                     f"{what}: the {r.status} response shows technical details ({shown!r}): {r.snippet()}")
 
     def details(self, r: Response, target: str, location: str, what: str, fields: tuple):
         """ERR-006 on every 422 of the run; fields are the body fields the probe made invalid."""
@@ -449,12 +531,12 @@ class Run:
         d = err.get("details") if err else None
         problem = None
         if not isinstance(d, list) or not d:
-            problem = (f"error.details is {json.dumps(d)[:60]}; a 422 must list one entry per invalid field")
+            problem = (f"error.details is {r.quote(json.dumps(d), 60)}; a 422 must list one entry per invalid field")
         else:
             bad = [e for e in d if not (isinstance(e, dict) and isinstance(e.get("field"), str)
                                         and FIELD_PATH.fullmatch(e["field"]) and e.get("issue") in ISSUES)]
             if bad:
-                problem = (f"the details entry {json.dumps(bad[0], ensure_ascii=False)[:100]} needs field (the path "
+                problem = (f"the details entry {r.quote(json.dumps(bad[0], ensure_ascii=False), 100)} needs field (the path "
                            f"in the body, like items[0].quantity) and an issue from the issue list ({', '.join(sorted(ISSUES))})")
             else:
                 named = [e["field"] for e in d]
@@ -466,7 +548,7 @@ class Run:
             self.add("ERR-006", "err-006", target, location, f"{what}: {problem}")
 
     def no_store(self, r: Response, target: str, location: str, what: str):
-        """HDR-006 on every response of an operation that requires a session."""
+        """HDR-006 on every response of an operation that requires a session or issues a token."""
         if r.status == 0 or target not in self.private:
             return
         self.cache_checked += 1
@@ -475,9 +557,11 @@ class Run:
         if "no-store" not in directives:
             self.add("HDR-006", "hdr-006", target, location,
                      f"{what}: {r.status} with Cache-Control {value!r}; a response of an operation that requires a "
-                     "session must have Cache-Control: no-store (or the spec marks it x-shared-data: true)")
+                     "session or issues a token must have Cache-Control: no-store (x-shared-data: true in the spec exempts "
+                     "shared data, never a token issuer)")
 
     def call(self, method, path, target, what, sts: bool = True, fields: tuple = (), **kw) -> Response:
+        self.client.accept = self.accept.get(target)
         r = self.client.send(method, path, **kw)
         location = f"{method.upper()} {self.client.url(path)}"
         self.no_store(r, target, location, what)
@@ -524,12 +608,15 @@ def fill_path(path: str, params: list[dict], path_params: dict, override: dict |
 
 
 def needs_session(doc: dict, op: dict) -> bool:
-    """HDR-006: the operation requires a session (its security, or the spec's, names a scheme) and the spec does not
-    mark its data shared."""
-    if op.get("x-shared-data") is True:
-        return False
+    """The operation requires a session: its security, or the spec's, names a scheme."""
     sec = op.get("security", doc.get("security"))
     return isinstance(sec, list) and any(isinstance(r, dict) and r for r in sec)
+
+
+def is_private(doc: dict, op: dict) -> bool:
+    """HDR-006: its responses must not be cached. A token issuer always; an operation that requires a session unless
+    the spec marks its data shared."""
+    return op.get("x-token-issuer") is True or (needs_session(doc, op) and op.get("x-shared-data") is not True)
 
 
 def declares_if_match(params: list[dict]) -> bool:
@@ -625,6 +712,68 @@ def body_limit_probe(run: "Run", method: str, url_path: str, target: str, op_nam
                 f"a JSON body over {MAX_BODY_BYTES} bytes (1 MiB) is refused before it is read: {r.snippet()}")
 
 
+def declared_schemes(doc: dict) -> dict[str, dict]:
+    """The HDR-003 schemes the spec declares: {"cookie": scheme, "bearer": scheme}."""
+    components = doc.get("components")
+    schemes = components.get("securitySchemes") if isinstance(components, dict) else None
+    out = {}
+    for s in schemes.values() if isinstance(schemes, dict) else []:
+        kind = scheme_kind(s)
+        if kind:
+            out.setdefault(kind, s)
+    return out
+
+
+def scheme_kind(s) -> str | None:
+    if not isinstance(s, dict):
+        return None
+    if s.get("type") == "apiKey" and s.get("in") == "cookie":
+        return "cookie"
+    return "bearer" if s.get("type") == "http" and str(s.get("scheme")).lower() == "bearer" else None
+
+
+def both_credentials_probe(run: "Run", declared: dict, url_path: str, target: str, op_name: str, params: list[dict],
+                           plain: Response):
+    """HDR-003: the cookie and Authorization together get 400 before either is looked at, so a made-up value stands in
+    for a credential the run does not hold. A made-up cookie goes under both names the rule allows, because a local
+    HTTP instance uses <session_cookie_name>_dev. plain is the answer to the same request with one credential."""
+    name = str(declared["cookie"].get("name") or "session")
+    cookie = run.client.cookie or f"{name}=api-standards-probe; {name.removeprefix('__Host-')}_dev=api-standards-probe"
+    r = run.call("get", url_path, target, "HDR-003 probe, the session cookie and a bearer token together", sts=False,
+                 headers=operation_headers(params), both=(cookie, run.client.bearer or "api-standards-probe"))
+    code = (r.error_body() or {}).get("code")
+    if r.status == 400 and code in (None, "INVALID_REQUEST"):
+        if plain.status == 400 and (plain.error_body() or {}).get("message") == (r.error_body() or {}).get("message"):
+            run.same_400.append(op_name)   # refused for something else in the request, or a message that says nothing
+        return
+    if r.status in BOTH_NOT_REACHED:
+        run.unreached_by["HDR-003"].append((op_name, {r.status}))
+        return
+    got = f"{r.status} {code or ''}".strip() if r.status else f"no HTTP answer ({r.error})"
+    run.add("HDR-003", "hdr-003-both", target, f"GET {run.client.url(url_path)}",
+            f"{op_name} with the session cookie and a bearer token together: got {got}, expected 400 INVALID_REQUEST "
+            f"whatever the two values are; the server must not choose one: {r.snippet()}")
+
+
+def accepted_schemes(doc: dict, op: dict) -> set | None:
+    """The HDR-003 schemes the operation accepts, from its security (or the spec's): "cookie", "bearer" or both.
+    None when it needs no session or names only schemes the conventions do not know: the run then sends the
+    credential runtime.auth names, as it always did. A token issuer never accepts the session cookie, so a public
+    one accepts nothing (an empty set)."""
+    sec = op.get("security", doc.get("security"))
+    components = doc.get("components")
+    schemes = (components.get("securitySchemes") if isinstance(components, dict) else None) or {}
+    out = set()
+    for requirement in sec if isinstance(sec, list) else []:
+        for name in requirement if isinstance(requirement, dict) else []:
+            kind = scheme_kind(schemes.get(name) if isinstance(schemes, dict) else None)
+            if kind:
+                out.add(kind)
+    if op.get("x-token-issuer") is True:
+        return out - {"cookie"}
+    return out or None
+
+
 def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> tuple[list[dict], list[str]]:
     """All probes for one resolved spec. (findings, notes)."""
     run = Run(spec_name, client)
@@ -635,6 +784,8 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
     notes = []
     shape_ok = shape_total = 0
     deferred = []   # HDR-005 probes of DELETE operations, run last
+    declared = declared_schemes(doc)
+    no_credential: dict[str, list[str]] = {}   # scheme(s) the run has no credential for -> the operations that need one
     for path, item in (doc.get("paths") or {}).items():
         if not isinstance(item, dict):
             continue
@@ -646,8 +797,16 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
             target = engine.spec_target(spec_name, ["paths", path, method])
             url_path = base + fill_path(path, params, path_params)
             op_name = f"{method.upper()} {path}"
-            if needs_session(doc, op):
+            if is_private(doc, op):
                 run.private.add(target)
+            accepts = accepted_schemes(doc, op)
+            if accepts is not None:
+                run.accept[target] = accepts
+                sec = op.get("security", doc.get("security"))
+                optional = isinstance(sec, list) and {} in sec   # it also accepts no credential
+                # a run with no credential at all is reported once, by the caller
+                if accepts and not optional and (client.cookie or client.bearer) and not any(getattr(client, s) for s in accepts):
+                    no_credential.setdefault(" or ".join(sorted(accepts)), []).append(op_name)
             if method in ("patch", "put", "delete") and declares_if_match(params):
                 probe = (run, method, url_path, target, op_name, op, params)
                 if method == "delete":
@@ -689,15 +848,24 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
                              fields=fields, headers=operation_headers(params))
                 body_limit_probe(run, method, url_path, target, op_name, params)
             elif method == "get":
-                statuses = [run.call("get", url_path, target, "a plain GET", sts=False,
-                                     headers=operation_headers(params)).status]
+                needed = required_query(params)
+                plain_url = f"{url_path}?{urllib.parse.urlencode(needed)}" if needed else url_path
+                plain = run.call("get", plain_url, target, "a plain GET", sts=False, headers=operation_headers(params))
+                statuses = [plain.status]
+                if len(declared) == 2 and needs_session(doc, op):
+                    both_credentials_probe(run, declared, plain_url, target, op_name, params, plain)
+                for name in needed:
+                    rest = urllib.parse.urlencode({k: v for k, v in needed.items() if k != name})
+                    statuses.append(run.call("get", f"{url_path}?{rest}" if rest else url_path, target,
+                                             f"STS-003 probe, without the required {name}", headers=operation_headers(params)).status)
                 for what, query in query_probes(params):
-                    statuses.append(run.call("get", f"{url_path}?{urllib.parse.urlencode(query)}", target,
+                    statuses.append(run.call("get", f"{url_path}?{urllib.parse.urlencode({**needed, **query})}", target,
                                              f"STS-003 probe, {what}", headers=operation_headers(params)).status)
                 names = re.findall(r"\{([^}]+)\}", path)
                 for name in names[-1:]:
                     for garbage in GARBAGE_IDS:
                         bad_path = base + fill_path(path, params, path_params, {name: garbage})
+                        bad_path += f"?{urllib.parse.urlencode(needed)}" if needed else ""
                         statuses.append(run.call("get", bad_path, target,
                                                  f"STS-003 probe, path parameter {name}={garbage[:20]!r}",
                                                  headers=operation_headers(params)).status)
@@ -730,6 +898,15 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
         out.append(engine.engine_failure(TOOL, "the spec gave nothing to probe: no write operation with a JSON body and "
                                                "no GET operation, so the runtime rules checked nothing",
                                          spec_name))
+    if run.same_400:
+        notes.append(f"base.runtime ({spec_name}): HDR-003 not shown on {len(run.same_400)} operation(s): the request with one "
+                     "credential and the one with both got the same 400, so nothing says the two credentials were the "
+                     f"reason; the independent review grades them: {', '.join(run.same_400[:10])}"
+                     f"{' ...' if len(run.same_400) > 10 else ''}")
+    for schemes, ops in no_credential.items():
+        notes.append(f"base.runtime ({spec_name}): {len(ops)} operation(s) accept only the {schemes} scheme and the run has "
+                     f"no such credential, so any request to them goes without a session: {', '.join(ops[:10])}"
+                     f"{' ...' if len(ops) > 10 else ''}. {SESSION_HINT}")
     notes.append(f"base.runtime ({spec_name}): {client.sent} request(s), {shape_total} RES-006 probe(s) "
                  f"({shape_ok} answered 400), {run.errors_seen} error response(s) checked for ERR-004 and ERR-005, "
                  f"{run.cache_checked} response(s) checked for HDR-006, {run.details_checked} 422 response(s) "
@@ -740,8 +917,9 @@ def check_spec(doc: dict, spec_name: str, client: Client, path_params: dict) -> 
     return out, notes
 
 
-SESSION_HINT = ("Give the run a session in api-standards.config.yaml: runtime.cookie_env, runtime.auth: bearer with "
-                "runtime.bearer_env, or runtime.login_command")
+SESSION_HINT = ("Give the run a credential for each scheme its operations accept: the session cookie in the variable "
+                "runtime.cookie_env names, the bearer token in the one runtime.bearer_env names, or "
+                "runtime.login_command for the scheme runtime.auth names")
 # What each answer that stops a probe means, and how to let the probes through. Only the statuses seen are named.
 STOP_HINTS = {
     401: f"401: the run has no valid session. {SESSION_HINT}",
@@ -779,16 +957,15 @@ def client_from_config(rt: dict, base_url: str | None, environ: dict) -> Client:
         raise RuntimeConfigError(f"{base_url} is not a local host; the probes send hostile requests, so they run only "
                                  "against a disposable instance. Set runtime.allow_non_local: true if this host is one")
     client = Client(base_url, rt.get("origin"), None, float(rt.get("timeout_seconds") or 10))
-    set_session(client, rt, environ.get(session_env(rt)) or None)
+    client.prefer = "bearer" if rt.get("auth") == "bearer" else "cookie"
+    client.cookie = header_value(environ.get(rt.get("cookie_env") or ""), f"${rt.get('cookie_env')}")
+    client.bearer = header_value(environ.get(rt.get("bearer_env") or ""), f"${rt.get('bearer_env')}")
     return client
 
 
-def session_env(rt: dict) -> str:
-    return (rt.get("bearer_env") if rt.get("auth") == "bearer" else rt.get("cookie_env")) or ""
-
-
 def set_session(client: Client, rt: dict, value: str | None) -> None:
-    """The session the run sends: a cookie ("name=value") or, with runtime.auth: bearer, a bearer token."""
+    """What runtime.login_command printed: a cookie ("name=value") or, with runtime.auth: bearer, a bearer token."""
+    value = header_value(value, "the session runtime.login_command printed")
     if rt.get("auth") == "bearer":
         client.bearer = value
     else:
@@ -811,8 +988,9 @@ def login(client: Client, rt: dict, root, environ: dict) -> None:
     lines = [ln.strip() for ln in done.stdout.splitlines() if ln.strip()]
     if done.returncode != 0 or not lines:
         why = f"exited with {done.returncode}" if done.returncode != 0 else "printed nothing"
+        said = hide(done.stderr.strip(), secret_values(client.cookie, client.bearer))   # before the cut
         raise RuntimeConfigError(f"runtime.login_command {why}; it must print the session on its last line. "
-                                 f"Its error output: {done.stderr.strip()[-400:] or '(none)'}")
+                                 f"Its error output: {said[-400:] or '(none)'}")
     set_session(client, rt, lines[-1])
 
 

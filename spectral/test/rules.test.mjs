@@ -21,9 +21,10 @@ function lint(file) {
   return results;
 }
 
-test("compliant sample spec: no Group 1 errors or Group 2 warnings", () => {
-  const results = lint("examples/orders.openapi.yaml").filter((r) => r.severity !== "info");
-  assert.deepEqual(results, []);
+test("compliant sample specs: no Group 1 errors or Group 2 warnings", () => {
+  for (const file of ["examples/orders.openapi.yaml", "examples/auth.openapi.yaml"]) {
+    assert.deepEqual(lint(file).filter((r) => r.severity !== "info"), [], file);
+  }
 });
 
 test("compliant sample spec: Group 3 info results (if any) are listed", () => {
@@ -100,7 +101,7 @@ test("COL-004: a cursor list is checked by COL-004 only, a page list by COL-001/
   assert.deepEqual(run(list(["page", "page_size"], pagePg)), ["col-002"], "a page list never gets COL-004");
 });
 
-test("HDR-003: only the session cookie is accepted, under the configured name", () => {
+test("HDR-003: the session cookie under the configured name, or a bearer token; no other scheme", () => {
   const cookie = (name) => ({ type: "apiKey", in: "cookie", name });
   const doc = (scheme, extra = {}) => ({
     openapi: "3.1.0",
@@ -119,19 +120,78 @@ test("HDR-003: only the session cookie is accepted, under the configured name", 
   assert.deepEqual(run(doc(cookie("__Host-duantet_session")), "hdr-003", named), []);
   assert.ok(run(doc(cookie("__Host-session")), "hdr-003", named).length, "wrong cookie name");
   assert.ok(run(doc(cookie("session")), "hdr-003").length, "missing __Host- prefix");
-  assert.ok(run(doc({ type: "http", scheme: "bearer", bearerFormat: "JWT" }), "hdr-003").length, "bearer token");
+  const bearer = { type: "http", scheme: "bearer", bearerFormat: "JWT" };
+  assert.deepEqual(run(doc(bearer), "hdr-003"), [], "a bearer token alone (an API with no browser client)");
+  assert.deepEqual(run(doc({ type: "http", scheme: "Bearer" }), "hdr-003"), [], "the scheme name is case-insensitive");
+  assert.equal(run(doc({ type: "http", scheme: "basic" }), "hdr-003").length, 2, "basic: no accepted scheme, and an unknown one");
+  assert.ok(run(doc({ type: "oauth2", flows: {} }), "hdr-003").length, "oauth2");
+  const both = (security) => {
+    const d = doc(cookie("__Host-session"), security ? { security } : {});
+    d.components.securitySchemes.B = bearer;
+    return d;
+  };
+  assert.deepEqual(run(both([{ S: [] }, { B: [] }]), "hdr-003"), [], "either channel");
+  assert.deepEqual(run(both(), "hdr-003"), [], "both declared, cookie by default");
+  assert.equal(run(both([{ S: [], B: [] }]), "hdr-003").length, 1, "one requirement asking for both at once");
+  assert.equal(run(both([{ S: [] }, {}]), "hdr-003").length, 1, "optional authentication next to a scheme");
   const extraScheme = doc(cookie("__Host-session"));
   extraScheme.components.securitySchemes.Key = { type: "apiKey", in: "header", name: "X-Api-Key" };
-  assert.equal(run(extraScheme, "hdr-003").length, 1, "a second scheme");
+  assert.equal(run(extraScheme, "hdr-003").length, 1, "a second scheme that is neither");
+  extraScheme.security = [{ Key: [] }];
+  assert.equal(run(extraScheme, "hdr-003").length, 2, "a requirement naming the unknown scheme");
   assert.ok(run(doc(cookie("__Host-session"), { security: [{}] }), "hdr-003").length, "optional authentication");
   const op = (post) => doc(cookie("__Host-session"), { paths: { "/sessions": { post } } });
   assert.deepEqual(run(op({ security: [], "x-public": true, responses: {} }), "hdr-003"), [], "public endpoint");
   assert.equal(run(op({ security: [], responses: {} }), "hdr-003").length, 1);
+  assert.equal(run(op({ "x-public": true, responses: {} }), "hdr-003").length, 1, "x-public that inherits the session");
+  assert.equal(run(op({ security: [{ S: [] }], "x-public": true, responses: {} }), "hdr-003").length, 1, "x-public that needs a session");
   for (const [place, name] of [["header", "Authorization"], ["query", "session_token"], ["query", "__Host-session"]]) {
     assert.equal(run(op({ parameters: [{ name, in: place }], responses: {} }), "hdr-003").length, 1, `${place} ${name}`);
   }
   const body = { type: "object", properties: { data: { type: "object", properties: { access_token: { type: "string" } } } } };
-  assert.equal(run(op({ responses: { "200": { content: { "application/json": { schema: body } } } } }), "hdr-003").length, 1, "token in a response body");
+  const returnsToken = { responses: { "200": { content: { "application/json": { schema: body } } } } };
+  assert.equal(run(op(returnsToken), "hdr-003").length, 1, "token in a response body");
+  const withBearer = (item) => {
+    const d = both([{ S: [] }, { B: [] }]);
+    d.paths = { "/tokens": item };
+    return d;
+  };
+  const issuer = { ...returnsToken, "x-token-issuer": true, security: [], "x-public": true };
+  const returns = (prop, extra = {}) => ({
+    ...extra,
+    responses: { "200": { content: { "application/json": { schema: { type: "object", properties: { data: { type: "object", properties: { [prop]: { type: "string" } } } } } } } } },
+  });
+  for (const prop of ["token", "accessToken", "bearer_token", "auth_token", "id_token", "RefreshToken"]) {
+    assert.equal(run(op(returns(prop)), "hdr-003").length, 1, `${prop} in a response body`);
+    assert.equal(run(op({ parameters: [{ name: prop, in: "query" }], responses: {} }), "hdr-003").length, 1, `${prop} in the query`);
+  }
+  for (const prop of ["link_token", "token_id", "token_count", "page_token"]) {
+    assert.deepEqual(run(op(returns(prop)), "hdr-003"), [], `${prop} is not a session token`);
+  }
+  // two fields that share one schema object, as a resolved $ref gives them, are both checked
+  const shared = { type: "string" };
+  const data = (properties) => ({ "200": { content: { "application/json": { schema: { type: "object", properties: { data: { type: "object", properties } } } } } } });
+  assert.equal(run(op({ responses: data({ name: shared, access_token: shared }) }), "hdr-003").length, 1);
+  assert.equal(run(withBearer({ post: { "x-token-issuer": true, security: [], "x-public": true, responses: data({ access_token: shared, refresh_token: shared }) } }), "hdr-003").length, 1, "refresh_token without a max age");
+  // one field, one finding
+  assert.equal(run(op({ responses: data({ token: { type: "array", items: { type: "string" } } }) }), "hdr-003").length, 1);
+  assert.equal(run(op({ responses: data({ token: { oneOf: [{ type: "string" }, { type: "null" }] } }) }), "hdr-003").length, 1);
+  assert.equal(run(op({ responses: { "200": { content: { "application/json": { schema: { allOf: [{ type: "object", properties: { jwt: shared } }] } } } } } }), "hdr-003").length, 1);
+  const pub = { security: [], "x-public": true, "x-token-issuer": true };
+  for (const age of [undefined, 0, -1, "30d", 1.5]) {
+    assert.equal(run(withBearer({ post: returns("refresh_token", { ...pub, "x-refresh-token-max-age": age }) }), "hdr-003").length, 1, `max age ${age}`);
+  }
+  assert.deepEqual(run(withBearer({ post: returns("refresh_token", { ...pub, "x-refresh-token-max-age": 2592000 }) }), "hdr-003"), []);
+  assert.deepEqual(run(withBearer({ post: issuer }), "hdr-003"), [], "a public token issuer returns access_token");
+  assert.deepEqual(run(withBearer({ post: { ...issuer, security: [{ B: [] }], "x-public": undefined } }), "hdr-003"), [], "refresh, bearer only");
+  assert.equal(run(withBearer({ post: { ...issuer, security: [{ S: [] }], "x-public": undefined } }), "hdr-003").length, 1, "an issuer that takes the cookie");
+  assert.equal(run(withBearer({ post: { ...returnsToken, "x-token-issuer": true } }), "hdr-003").length, 1, "an issuer that inherits the cookie default");
+  assert.equal(run(withBearer({ post: returnsToken }), "hdr-003").length, 1, "a bearer API, but the operation is not marked");
+  assert.equal(run(withBearer({ get: issuer }), "hdr-003").length, 2, "an issuer must be a POST, and a GET returns no token");
+  assert.equal(run(op(issuer), "hdr-003").length, 2, "x-token-issuer without a bearer scheme");
+  const jwt = { type: "object", properties: { data: { type: "object", properties: { jwt: { type: "string" }, session_token: { type: "string" } } } } };
+  const issuesJwt = { "x-token-issuer": true, security: [], "x-public": true, responses: { "200": { content: { "application/json": { schema: jwt } } } } };
+  assert.equal(run(withBearer({ post: issuesJwt }), "hdr-003").length, 2, "an issuer returns only access_token and refresh_token");
 });
 
 test("HDR-008: allowed standard headers pass, custom headers do not", () => {

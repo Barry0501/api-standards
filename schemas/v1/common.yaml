@@ -217,3 +217,9 @@ components:
       type: apiKey
       in: cookie
       name: __Host-session
+    BearerToken:
+      description: >-
+        Bearer token of a client that is not a browser: an MCP server, a mobile app, another service (HDR-003).
+        Sent as "Authorization: Bearer <token>". A spec declares this scheme in its own components.
+      type: http
+      scheme: bearer

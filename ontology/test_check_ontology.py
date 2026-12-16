@@ -109,6 +109,13 @@ def test_a_file_breaking_the_meta_schema_is_not_checked_further(tmp_path):
         {"gift_message": {"type": "string", "class": "PII", "purposes": ["CUSTOMER_SUPPORT"], "max_length": 200}}),
      "ONT-005", "'items.gift_message'"),
     (lambda d: d["actions"]["ORD-ACT-007"].pop("mcp_confirmation"), "ONT-004", "mcp_confirmation"),
+    (lambda d: d["actions"]["ORD-ACT-003"].pop("auth"), "ONT-004", "declares auth"),
+    (lambda d: d["actions"]["ORD-ACT-003"].update({"auth": ["basic"]}), "ONT-004", "not a base auth scheme"),
+    (lambda d: d["actions"]["ORD-ACT-003"].update({"auth": ["cookie", "cookie"]}), "ONT-004", "listed twice"),
+    (lambda d: d["actions"]["ORD-ACT-001"].update({"auth": ["cookie"]}), "ONT-004", "exposed on mcp"),
+    (lambda d: d["actions"]["ORD-ACT-002"].update({"exposure": ["mcp"]}), "ONT-004", "can send auth scheme 'cookie'"),
+    (lambda d: d["actions"]["ORD-ACT-002"].update({"exposure": ["mcp"], "auth": ["cookie"]}), "ONT-004", "must accept one of: bearer"),
+    (lambda d: d["actions"]["ORD-ACT-003"].update({"auth": []}), "ONT-001", "at least 1"),
     (lambda d: d["actions"]["ORD-ACT-007"].pop("verb"), "ONT-007", "verb"),
     (lambda d: d["actions"]["ORD-ACT-002"].update({"output": ["id", "note", "created_by"]}), "ONT-007", "internal"),
     (lambda d: d["entities"]["Order"]["fields"]["items"].update({"of": "Order"}), "ONT-003", "resource entity"),
@@ -138,7 +145,8 @@ ITEM_IN = {"description": "A line as sent", "embedded": True, "role": "input",
                       "quantity": {"type": "integer", "class": "INTERNAL", "minimum": 1},
                       "discount_percent": {"type": "decimal", "class": "INTERNAL", "scale": 1, "minimum": 0.1, "maximum": 100}}}
 SUMMARY = {"name": "order_summary", "kind": "summary", "verb": "summary", "entity": "Order", "returns": "OrderTotals",
-           "access": [{"permission": "orders.read", "scope": "all"}], "exposure": ["rest"], "nfr": {"critical": False},
+           "access": [{"permission": "orders.read", "scope": "all"}], "exposure": ["rest"], "auth": ["cookie"],
+           "nfr": {"critical": False},
            "filters": ["status", {"field": "created_at", "as": "date"},
                        {"name": "payment", "derived": ["PAID", "UNPAID"], "description": "Paid mark"}],
            "description": "Figures over the filtered orders."}
@@ -156,6 +164,8 @@ PUBLIC_GET = {"name": "get_feedback", "kind": "get", "entity": "Feedback", "acce
         {"input": [{"name": "items", "of": "OrderItemInput"}, "shipping_address_id", "note"]}),               # D, H
     lambda d: _add(d, entities={"Feedback": FEEDBACK}, actions={"ORD-ACT-008": PUBLIC_GET}),                  # E
     lambda d: d["module"].update({"tenancy": "single"}),                                                     # C
+    lambda d: d["actions"]["ORD-ACT-003"].update({"auth": ["bearer"]}),                  # a rest action for non-browser clients only
+    lambda d: d["actions"]["ORD-ACT-002"].update({"exposure": ["mcp"], "auth": ["bearer"]}),                 # mcp only
     lambda d: [d["entities"]["Order"].update({"deletion": "never"}), d["actions"].pop("ORD-ACT-006"),
                d["permissions"].pop("orders.delete")],                                                         # C
     lambda d: d["actions"]["ORD-ACT-002"].update({"purposes": ["ORDER_FULFILMENT", "CUSTOMER_SUPPORT"]}),    # B
@@ -197,6 +207,8 @@ def test_each_extension_has_a_passing_form(tmp_path, change):
      "ONT-005", "secret"),
     (lambda d: _add(d, entities={"Feedback": FEEDBACK}, actions={"ORD-ACT-008": {**PUBLIC_GET, "addressed_by": "rating"}}),
      "ONT-003", "SECRET field"),
+    (lambda d: _add(d, entities={"Feedback": FEEDBACK}, actions={"ORD-ACT-008": {**PUBLIC_GET, "auth": ["cookie"]}}),
+     "ONT-004", "declares no auth"),
     # F: summary
     (lambda d: _add(d, entities={"OrderTotals": TOTALS},
                     actions={"ORD-ACT-008": {k: v for k, v in SUMMARY.items() if k != "returns"}}), "ONT-007", "summary"),
@@ -288,3 +300,10 @@ def test_two_files_of_one_project_share_ids(tmp_path):
 def test_json_output_is_machine_readable(capsys):
     assert co.main([str(ORDERS), "--format", "json"]) == 0
     assert json.loads(capsys.readouterr().out) == {"exit_code": 0, "findings": []}
+
+
+def test_every_base_channel_names_declared_auth_schemes():
+    base = yaml.safe_load((ROOT / "ontology/base/base.ontology.yaml").read_text(encoding="utf-8"))
+    for name, ch in base["channels"].items():
+        assert set(ch["auth"]) <= set(base["auth_schemes"]), name
+    assert base["channels"]["mcp"]["auth"] == ["bearer"], "an MCP server is not a browser: no cookie"

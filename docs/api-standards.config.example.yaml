@@ -46,7 +46,7 @@ plural_allowlist:
   - personnel
 
 # Stage base.runtime: probe a running, disposable instance with requests generated from the spec (RES-006, STS-003,
-# RES-007, ERR-004, ERR-005, HDR-005, HDR-006, MTH-005, ERR-006). Without base_url the stage runs only with check.py --runtime-url. The requests are hostile on
+# RES-007, ERR-004, ERR-005, HDR-003, HDR-005, HDR-006, MTH-005, ERR-006). Without base_url the stage runs only with check.py --runtime-url. The requests are hostile on
 # purpose (wrong shapes, broken JSON, huge numbers): never a shared or production instance. To make the stage
 # mandatory, add base.runtime to required_stages.
 # runtime:
@@ -54,10 +54,10 @@ plural_allowlist:
 #   start_command: docker compose up api    # optional: check.py starts it, waits for base_url, stops it afterwards
 #   start_timeout_seconds: 60
 #   cookie_env: API_STANDARDS_SESSION_COOKIE  # environment variable holding "name=value" of a test session cookie
-#   # A service that still takes a bearer token (an HDR-003 violation the spec stage reports either way) can give the
-#   # run a session too, so the stage reaches the handlers instead of stopping at 401:
-#   auth: cookie                            # or bearer: send the session as "Authorization: Bearer <token>"
-#   bearer_env: API_STANDARDS_BEARER_TOKEN  # with auth: bearer, the environment variable holding a test token
+#   # An API whose clients send a bearer token (HDR-003: MCP server, mobile app, another service) gives the run a
+#   # token too. The run may hold both; each request carries the one its operation's security accepts:
+#   auth: cookie                            # or bearer: sent when an operation accepts both or the spec does not say; the one login_command prints
+#   bearer_env: API_STANDARDS_BEARER_TOKEN  # environment variable holding a test bearer token
 #   # Optional: log in to the instance once it answers (after start_command). The last line it prints is the session:
 #   # "name=value" for a cookie, the token for bearer. Test credentials come from the environment, never this file.
 #   login_command: ./scripts/test-login.sh

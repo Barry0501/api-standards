@@ -56,7 +56,7 @@ const RULES = [
 
   ["hdr-001", "X-Request-Id on every response", G1, f.hdr001RequestId],
   ["hdr-002", "Content-Type JSON", G1, f.hdr002ContentType],
-  ["hdr-003", "Authentication via an HttpOnly session cookie", G1, f.hdr003SessionCookie],
+  ["hdr-003", "Authentication: session cookie for browsers, bearer token for other clients", G1, f.hdr003SessionCookie],
   ["hdr-004", "Idempotency-Key for critical writes", G1, f.hdr004IdempotencyKey],
   ["hdr-005", "ETag and If-Match for resources with a version", G1, f.hdr005EtagIfMatch],
   ["hdr-007", "Location, Retry-After, Deprecation and Sunset", G3, f.hdr007LocationRetryAfter],

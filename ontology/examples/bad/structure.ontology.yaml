@@ -19,5 +19,6 @@ actions:
     entity: order
     access: [{ permission: orders.read, scope: all }]
     exposure: [rest]
+    auth: [cookie]
     description: List orders.
     colour: blue                           # unknown key; nfr missing

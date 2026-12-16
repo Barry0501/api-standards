@@ -26,8 +26,8 @@ jobs:
       - name: Ontology tests (the orders sample passes, the wrong fixtures raise every ONT rule)
         run: python3 -m pytest ontology/ -q
 
-      - name: Real Spectral — the compliant sample spec must pass
-        run: npx --yes @stoplight/spectral-cli@6 lint examples/orders.openapi.yaml --ruleset spectral/ruleset.mjs --fail-severity warn
+      - name: Real Spectral — the compliant sample specs must pass
+        run: npx --yes @stoplight/spectral-cli@6 lint examples/orders.openapi.yaml examples/auth.openapi.yaml --ruleset spectral/ruleset.mjs --fail-severity warn
 
       - name: Real Spectral — the violating spec must fail
         run: |
@@ -36,4 +36,4 @@ jobs:
           fi
 
       - name: The sample spec is valid OpenAPI
-        run: npx --yes @stoplight/spectral-cli@6 lint examples/orders.openapi.yaml schemas/v1/common.yaml --ruleset spectral/oas-structure.yaml --fail-severity error
+        run: npx --yes @stoplight/spectral-cli@6 lint examples/orders.openapi.yaml examples/auth.openapi.yaml schemas/v1/common.yaml --ruleset spectral/oas-structure.yaml --fail-severity error

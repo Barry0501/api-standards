@@ -24,7 +24,7 @@ Version: [VERSION](VERSION) (currently `v1.8.0`). Design, decisions and next ste
 | Room for a team's own standard | A service can add its own rules through the same gate ([project rules](#project-rules)) |
 | A path for old services | Route recipes, and a skill that drafts a spec from code |
 
-What a pass means: the **OpenAPI spec** follows the 44 rules Spectral checks on it, its error codes are in the catalogs, and, when the runtime stage ran, a running instance passed `RES-006`, `RES-007`, `STS-003`, `ERR-004`, `ERR-005`, `HDR-005`, `HDR-006`, `MTH-005` and `ERR-006`. It does **not** mean the API is compliant: the check does not read handler code. That is the independent review's job.
+What a pass means: the **OpenAPI spec** follows the 44 rules Spectral checks on it, its error codes are in the catalogs, and, when the runtime stage ran, a running instance passed `RES-006`, `RES-007`, `STS-003`, `ERR-004`, `ERR-005`, `HDR-003` (both credentials at once), `HDR-005`, `HDR-006`, `MTH-005` and `ERR-006`. It does **not** mean the API is compliant: the check does not read handler code. That is the independent review's job.
 
 ## Process
 
@@ -132,7 +132,7 @@ Chapters: `GEN` general, `URL` URLs, `MTH` methods, `STS` status codes, `RES` re
 |---|---|---|
 | **Spec** (Spectral) | 44 rules on the OpenAPI spec; a canary must fail on `examples/bad.openapi.yaml` with exactly the expected codes | Anything the spec does not say |
 | **Catalog, copies, coverage, migrations** | `ERR-002`, `ERR-003`, `GEN-002`, `GEN-001` (routes against specs), `REL-002` | Code paths |
-| **Runtime stage** | `RES-006`, `RES-007`, `STS-003`, `ERR-004`, `ERR-005`, `HDR-005`, `HDR-006`, `MTH-005`, `ERR-006` on a running instance, with its own canary | Paths the generated requests do not reach; data of two tenants |
+| **Runtime stage** | `RES-006`, `RES-007`, `STS-003`, `ERR-004`, `ERR-005`, `HDR-003` (both credentials at once), `HDR-005`, `HDR-006`, `MTH-005`, `ERR-006` on a running instance, with its own canary | Paths the generated requests do not reach; data of two tenants |
 | **Independent review** (AI) | The 31 rules marked `AI` or `CI + AI` (5 of them `AI` only, all Group 2), and the rules without a code | Nothing is run |
 | **Probe** (written per service) | What each API answers, as a view for people | Not a gate |
 
@@ -163,7 +163,7 @@ A service with its own standard adds it as a third rule book (`policy: project`,
 | `schemas/v1/common.yaml`, `errors/catalog.yaml` | Shared schemas and shared error codes |
 | `spectral/` | The ruleset and its tests |
 | `scripts/` | The checks, the report, setup, and their tests |
-| `examples/` | `orders.openapi.yaml` (compliant), `bad.openapi.yaml` (the canary), `probe_example.py`, `routes/` |
+| `examples/` | `orders.openapi.yaml` (compliant), `auth.openapi.yaml` (compliant: login, refresh and logout on both channels), `bad.openapi.yaml` (the canary), `probe_example.py`, `routes/` |
 | `skills/`, `.claude-plugin/` | The six skills, and the plugin and marketplace manifests |
 | `eval/` | Measurements of the AI review |
 

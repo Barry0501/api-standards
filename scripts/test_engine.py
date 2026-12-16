@@ -388,6 +388,41 @@ def test_check_starts_and_stops_the_service_with_start_command(service):
         socket.create_connection(("127.0.0.1", port), timeout=1).close()
 
 
+def test_check_runs_an_api_with_login_refresh_and_logout_with_both_credentials(service, monkeypatch):
+    """HDR-003 from end to end: the real command, a started service that answers 401 to a wrong credential, and a spec
+    with cookie-only, bearer-only and token-issuing operations."""
+    import socket
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    sample = ROOT / "examples" / "auth.openapi.yaml"
+    (service / "api" / "openapi.yaml").write_text(sample.read_text().replace("../schemas/v1/common.yaml", "./common.yaml"))
+    cfg = service / "api-standards.config.yaml"
+    base = cfg.read_text()
+
+    def run(*faults):
+        cmd = " ".join([sys.executable, str(ROOT / "scripts" / "runtime_canary.py"), str(sample), str(port), *faults])
+        cfg.write_text(base + f"runtime:\n  base_url: http://127.0.0.1:{port}\n  start_command: {json.dumps(cmd)}\n")
+        return check(service)
+    monkeypatch.setenv("API_STANDARDS_SESSION_COOKIE", "__Host-session=secret-cookie")
+    monkeypatch.setenv("API_STANDARDS_BEARER_TOKEN", "secret-token")
+    code, res, err = run()
+    assert code == 0, (res, err)
+    assert "secret-" not in json.dumps(res)
+    code, res, err = run("both-credentials", "cache")
+    assert code == 1, (res, err)
+    assert {x["rule"] for x in res["findings"] if x["status"] == "fail"} == {"HDR-003", "HDR-006"}
+    # without the bearer token half of the API is out of reach: exit 2, never a pass
+    start = f"API_STANDARDS_BEARER_TOKEN=secret-token {sys.executable} " \
+            f"{ROOT / 'scripts' / 'runtime_canary.py'} {sample} {port}"
+    monkeypatch.delenv("API_STANDARDS_BEARER_TOKEN")
+    cfg.write_text(base + f"runtime:\n  base_url: http://127.0.0.1:{port}\n  start_command: {json.dumps(start)}\n")
+    code, res, err = check(service)
+    assert code == 2, (res, err)
+    assert any("accept only the bearer scheme" in n for n in res["notes"])
+
+
 def test_probe_command_runs_while_the_started_service_is_up_and_leaves_the_gate_alone(service, tmp_path):
     import socket
 

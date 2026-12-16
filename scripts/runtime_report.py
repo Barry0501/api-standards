@@ -202,7 +202,7 @@ VI_RULES = {
     "ERR-004": "message không lộ chi tiết kỹ thuật", "ERR-005": "trace_id bằng X-Request-Id", "ERR-006": "details chỉ rõ field sai",
     "COL-001": "Mọi list có phân trang (page_size ≤ 50, mặc định 10)", "COL-002": "Cấu trúc pagination", "COL-003": "Sắp xếp bằng sort=-field",
     "COL-004": "Phân trang cursor", "COL-005": "Lọc bằng tham số đặt theo tên field",
-    "HDR-001": "X-Request-Id trên mọi response", "HDR-002": "Content-Type JSON UTF-8", "HDR-003": "Đăng nhập bằng cookie phiên HttpOnly",
+    "HDR-001": "X-Request-Id trên mọi response", "HDR-002": "Content-Type JSON UTF-8", "HDR-003": "Đăng nhập: cookie phiên cho trình duyệt, bearer token cho client khác",
     "HDR-004": "Idempotency-Key cho ghi quan trọng", "HDR-005": "ETag và If-Match (khóa lạc quan)", "HDR-006": "Không cache dữ liệu người dùng",
     "HDR-007": "Location, Retry-After, Deprecation và Sunset", "HDR-008": "Header tùy biến",
     "REL-001": "Transaction cho ghi nhiều bước", "REL-002": "Audit trail cho ghi", "REL-003": "Xóa mềm", "REL-006": "Tác vụ dài trả 202 + job",

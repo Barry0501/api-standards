@@ -6,7 +6,7 @@
 codes:
   INVALID_REQUEST: { http: 400, meaning: "Bad syntax, wrong type, or invalid parameter or Content-Type" }
   IF_MATCH_REQUIRED: { http: 400, meaning: "If-Match missing on a resource with optimistic locking" }
-  UNAUTHENTICATED: { http: 401, meaning: "Session missing, invalid, or expired" }
+  UNAUTHENTICATED: { http: 401, meaning: "Session or bearer token missing, invalid, or expired" }
   FORBIDDEN: { http: 403, meaning: "The object is visible but the action is not permitted" }
   NOT_FOUND: { http: 404, meaning: "Does not exist, or the caller is not allowed to know it exists" }
   IDEMPOTENCY_KEY_REUSED: { http: 409, meaning: "Same Idempotency-Key but a different body" }
