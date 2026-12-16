@@ -19,7 +19,7 @@ Stages, each writing findings/<stage>.jsonl:
     base.coverage   the routes the code serves (service.routes_command) vs the operations of the specs, both ways
                     (GEN-001). Runs when routes_command is set; without it nothing compares the code with the spec
     base.runtime    a running, disposable instance of the service, probed with requests generated from the spec
-                    (RES-006, RES-007, STS-003, ERR-004, ERR-005, HDR-005, HDR-006, MTH-005, ERR-006); plus its canary. Runs when runtime.base_url is set or
+                    (RES-006, RES-007, STS-003, ERR-004, ERR-005, HDR-003, HDR-005, HDR-006, MTH-005, ERR-006); plus its canary. Runs when runtime.base_url is set or
                     --runtime-url is given; list it in required_stages to make it mandatory
     project.spec    the service's own Spectral ruleset (project_rules.spectral_ruleset), per spec; plus the witness:
                     project_rules.sample must pass tier 1 and the project ruleset (ENG-004 when not)
@@ -612,9 +612,18 @@ def resolved(path: Path) -> dict:
     return resolve_spec.resolve(resolve_spec.load(path), path)
 
 
+# What the faults both-credentials and cache must give on examples/auth.openapi.yaml: both on the GETs that need a
+# session, no-store also on the token issuers and the other operations that need one, never on the browser login.
+AUTH_CANARY = {("HDR-003", "paths./sessions/{session_id}.get"), ("HDR-003", "paths./tokens/{token_id}.get"),
+               ("HDR-006", "paths./sessions/{session_id}.get"), ("HDR-006", "paths./tokens/{token_id}.get"),
+               ("HDR-006", "paths./tokens.post"), ("HDR-006", "paths./token-refreshes.post")}
+
+
 def runtime_canary_check() -> list[dict]:
-    """The runtime checks must find exactly the planted faults of the fake service (runtime_canary.py); otherwise
-    nothing they say can be trusted (ENG-001)."""
+    """The runtime checks must find exactly the planted faults of the fake service (runtime_canary.py). On one that
+    checks credentials and whose operations accept different schemes, they must also get past the login of every GET,
+    find nothing when it is correct, and find its faults on the right operations. Otherwise nothing they say can be
+    trusted (ENG-001)."""
     doc = resolved(STANDARDS / "examples" / "orders.openapi.yaml")
     with runtime_canary.FakeService(doc, runtime_canary.FAULTS) as url:
         found, _ = runtime_check.check_spec(doc, "canary", runtime_check.Client(url, None, None, 10), {})
@@ -623,6 +632,30 @@ def runtime_canary_check() -> list[dict]:
         missing, extra = sorted(runtime_canary.CANARY_RULES - got), sorted(got - runtime_canary.CANARY_RULES)
         return [engine.engine_failure("runtime-canary", f"the runtime checks against the faulty fake service found "
                                       f"different rules: missing {missing or '-'}, unexpected {extra or '-'}")]
+    doc, cookie, bearer = resolved(STANDARDS / "examples" / "auth.openapi.yaml"), "__Host-session=canary", "canary-token"
+    service = runtime_canary.FakeService(doc, cookie=cookie, bearer=bearer)
+    with service as url:
+        found, _ = runtime_check.check_spec(doc, "canary", runtime_check.Client(url, None, cookie, 10, bearer), {})
+    if found:
+        return [engine.engine_failure("runtime-canary", "the runtime checks against the correct fake service that checks "
+                                      f"credentials found {len(found)} problem(s), the first: {found[0]['message']}")]
+    gets = {f"GET {path}" for path, item in doc["paths"].items() if "get" in item}
+    if service.served != gets:
+        return [engine.engine_failure("runtime-canary", "the runtime checks did not get past the login of "
+                                      f"{sorted(gets - service.served)} with the right credentials")]
+    with runtime_canary.FakeService(doc, ["both-credentials", "cache"], cookie=cookie, bearer=bearer) as url:
+        found, _ = runtime_check.check_spec(doc, "canary", runtime_check.Client(url, None, cookie, 10, bearer), {})
+    got = {(f["rule"], f["target"].partition(":")[2]) for f in found}
+    if got != AUTH_CANARY:
+        return [engine.engine_failure("runtime-canary", "the runtime checks against the faulty fake service that checks "
+                                      f"credentials: missing {sorted(AUTH_CANARY - got) or '-'}, unexpected "
+                                      f"{sorted(got - AUTH_CANARY) or '-'}")]
+    # a service that looks at the values answers 401 to two stale ones: a violation too, not a probe that was stopped
+    with runtime_canary.FakeService(doc, ["both-credentials"], cookie=cookie, bearer=bearer) as url:
+        found, _ = runtime_check.check_spec(doc, "canary", runtime_check.Client(url, None, "__Host-session=old", 10, "old-token"), {})
+    if len([f for f in found if f["rule"] == "HDR-003"]) != 2:
+        return [engine.engine_failure("runtime-canary", "the runtime checks did not report a service that answers 401, not "
+                                      "400, to two stale credentials sent together")]
     return []
 
 

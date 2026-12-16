@@ -21,9 +21,10 @@ function lint(file) {
   return results;
 }
 
-test("compliant sample spec: no Group 1 errors or Group 2 warnings", () => {
-  const results = lint("examples/orders.openapi.yaml").filter((r) => r.severity !== "info");
-  assert.deepEqual(results, []);
+test("compliant sample specs: no Group 1 errors or Group 2 warnings", () => {
+  for (const file of ["examples/orders.openapi.yaml", "examples/auth.openapi.yaml"]) {
+    assert.deepEqual(lint(file).filter((r) => r.severity !== "info"), [], file);
+  }
 });
 
 test("compliant sample spec: Group 3 info results (if any) are listed", () => {
@@ -142,6 +143,8 @@ test("HDR-003: the session cookie under the configured name, or a bearer token; 
   const op = (post) => doc(cookie("__Host-session"), { paths: { "/sessions": { post } } });
   assert.deepEqual(run(op({ security: [], "x-public": true, responses: {} }), "hdr-003"), [], "public endpoint");
   assert.equal(run(op({ security: [], responses: {} }), "hdr-003").length, 1);
+  assert.equal(run(op({ "x-public": true, responses: {} }), "hdr-003").length, 1, "x-public that inherits the session");
+  assert.equal(run(op({ security: [{ S: [] }], "x-public": true, responses: {} }), "hdr-003").length, 1, "x-public that needs a session");
   for (const [place, name] of [["header", "Authorization"], ["query", "session_token"], ["query", "__Host-session"]]) {
     assert.equal(run(op({ parameters: [{ name, in: place }], responses: {} }), "hdr-003").length, 1, `${place} ${name}`);
   }
@@ -154,6 +157,31 @@ test("HDR-003: the session cookie under the configured name, or a bearer token; 
     return d;
   };
   const issuer = { ...returnsToken, "x-token-issuer": true, security: [], "x-public": true };
+  const returns = (prop, extra = {}) => ({
+    ...extra,
+    responses: { "200": { content: { "application/json": { schema: { type: "object", properties: { data: { type: "object", properties: { [prop]: { type: "string" } } } } } } } } },
+  });
+  for (const prop of ["token", "accessToken", "bearer_token", "auth_token", "id_token", "RefreshToken"]) {
+    assert.equal(run(op(returns(prop)), "hdr-003").length, 1, `${prop} in a response body`);
+    assert.equal(run(op({ parameters: [{ name: prop, in: "query" }], responses: {} }), "hdr-003").length, 1, `${prop} in the query`);
+  }
+  for (const prop of ["link_token", "token_id", "token_count", "page_token"]) {
+    assert.deepEqual(run(op(returns(prop)), "hdr-003"), [], `${prop} is not a session token`);
+  }
+  // two fields that share one schema object, as a resolved $ref gives them, are both checked
+  const shared = { type: "string" };
+  const data = (properties) => ({ "200": { content: { "application/json": { schema: { type: "object", properties: { data: { type: "object", properties } } } } } } });
+  assert.equal(run(op({ responses: data({ name: shared, access_token: shared }) }), "hdr-003").length, 1);
+  assert.equal(run(withBearer({ post: { "x-token-issuer": true, security: [], "x-public": true, responses: data({ access_token: shared, refresh_token: shared }) } }), "hdr-003").length, 1, "refresh_token without a max age");
+  // one field, one finding
+  assert.equal(run(op({ responses: data({ token: { type: "array", items: { type: "string" } } }) }), "hdr-003").length, 1);
+  assert.equal(run(op({ responses: data({ token: { oneOf: [{ type: "string" }, { type: "null" }] } }) }), "hdr-003").length, 1);
+  assert.equal(run(op({ responses: { "200": { content: { "application/json": { schema: { allOf: [{ type: "object", properties: { jwt: shared } }] } } } } } }), "hdr-003").length, 1);
+  const pub = { security: [], "x-public": true, "x-token-issuer": true };
+  for (const age of [undefined, 0, -1, "30d", 1.5]) {
+    assert.equal(run(withBearer({ post: returns("refresh_token", { ...pub, "x-refresh-token-max-age": age }) }), "hdr-003").length, 1, `max age ${age}`);
+  }
+  assert.deepEqual(run(withBearer({ post: returns("refresh_token", { ...pub, "x-refresh-token-max-age": 2592000 }) }), "hdr-003"), []);
   assert.deepEqual(run(withBearer({ post: issuer }), "hdr-003"), [], "a public token issuer returns access_token");
   assert.deepEqual(run(withBearer({ post: { ...issuer, security: [{ B: [] }], "x-public": undefined } }), "hdr-003"), [], "refresh, bearer only");
   assert.equal(run(withBearer({ post: { ...issuer, security: [{ S: [] }], "x-public": undefined } }), "hdr-003").length, 1, "an issuer that takes the cookie");

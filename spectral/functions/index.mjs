@@ -17,7 +17,9 @@ const ALLOWED_HEADERS = [
 // HDR-003: a project sets its own name via session_cookie_name in api-standards.config.yaml.
 export const DEFAULT_SESSION_COOKIE_NAME = "session";
 const TOKEN_QUERY_NAMES = ["access_token", "refresh_token", "session_token", "token", "jwt", "api_key", "apikey"];
-const TOKEN_RESPONSE_FIELDS = ["access_token", "refresh_token", "session_token", "id_token", "jwt"];
+// Compared without case and underscores, so accessToken is caught like access_token.
+const TOKEN_RESPONSE_FIELDS = ["accesstoken", "refreshtoken", "sessiontoken", "bearertoken", "authtoken", "idtoken", "token", "jwt"];
+const isTokenField = (name) => TOKEN_RESPONSE_FIELDS.includes(String(name).replaceAll("_", "").toLowerCase());
 // HDR-003: the only token fields the body of an operation marked x-token-issuer may carry.
 const ISSUED_TOKEN_FIELDS = ["access_token", "refresh_token"];
 const CRUD_VERBS = ["get", "list", "create", "add", "update", "edit", "delete", "remove"];
@@ -85,6 +87,8 @@ function eff(schema, depth = 0) {
 }
 
 // Walk every subschema. visit(schema, path, propName, parentSchema)
+// Each schema once: one that several properties share through a $ref is visited under the first name only. A check of
+// property names reads schema.properties of the parent instead.
 function walk(schema, path, visit, seen = new WeakSet(), propName = null, parent = null) {
   if (!isObj(schema) || seen.has(schema)) return;
   seen.add(schema);
@@ -815,6 +819,9 @@ export function hdr003SessionCookie(doc, opts) {
       if (security.length === 0) out.push(res("Endpoints without authentication must be explicitly marked x-public: true", [...o.path, "security"]));
       else if (authKeys.length && !security.every(oneChannel)) out.push(res(`Each security requirement ${REQUIREMENT}`, [...o.path, "security"]));
     }
+    if (o.op["x-public"] === true && !(Array.isArray(security) && security.length === 0)) {
+      out.push(res("x-public: true goes with security: [] on the same operation; without it the operation still requires a session", [...o.path, "x-public"]));
+    }
     if (o.op["x-token-issuer"] === true) {
       if (!hasBearer) out.push(res("x-token-issuer needs a bearer securityScheme (type: http, scheme: bearer): without one the API issues no token", [...o.path, "x-token-issuer"]));
       if (o.method !== "post") out.push(res("An operation that issues a token (x-token-issuer) must be a POST", [...o.path, "x-token-issuer"]));
@@ -824,7 +831,7 @@ export function hdr003SessionCookie(doc, opts) {
       }
     }
     for (const { p, path } of paramsOf(o)) {
-      if (p.in === "query" && [...TOKEN_QUERY_NAMES, name, expected].includes(p.name)) {
+      if (p.in === "query" && (isTokenField(p.name) || [...TOKEN_QUERY_NAMES, name, expected].includes(p.name))) {
         out.push(res(`The session or a token must not be passed in the query ("${p.name}")`, [...path, "name"]));
       }
       if (p.in === "header" && String(p.name).toLowerCase() === "authorization") {
@@ -834,10 +841,15 @@ export function hdr003SessionCookie(doc, opts) {
   }
   for (const r of responseSchemas(doc)) {
     const issuer = hasBearer && r.op["x-token-issuer"] === true && r.method === "post";
-    walk(r.schema, r.spath, (_schema, path, prop) => {
-      if (!TOKEN_RESPONSE_FIELDS.includes(prop)) return;
-      if (issuer && ISSUED_TOKEN_FIELDS.includes(prop)) return;
-      out.push(res(`A response body must not carry a session or token ("${prop}"); only a POST marked x-token-issuer: true returns ${ISSUED_TOKEN_FIELDS.join(" or ")}`, path));
+    walk(r.schema, r.spath, (schema, path) => {
+      for (const prop of Object.keys(schema.properties ?? {})) {
+        if (!isTokenField(prop)) continue;
+        if (issuer && prop === "refresh_token" && !(Number.isInteger(r.op["x-refresh-token-max-age"]) && r.op["x-refresh-token-max-age"] > 0)) {
+          out.push(res("An operation that returns refresh_token must declare its total lifetime in seconds, counted from the login: x-refresh-token-max-age: <positive integer>", ["paths", r.key, r.method]));
+        }
+        if (issuer && ISSUED_TOKEN_FIELDS.includes(prop)) continue;
+        out.push(res(`A response body must not carry a session or token ("${prop}"); only a POST marked x-token-issuer: true returns ${ISSUED_TOKEN_FIELDS.join(" or ")}`, [...path, "properties", prop]));
+      }
     });
   }
   return dedupe(out);

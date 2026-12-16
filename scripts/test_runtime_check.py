@@ -1,6 +1,7 @@
 """Tests for the base.runtime stage: scripts/runtime_check.py against the fake service of scripts/runtime_canary.py."""
 import json
 import sys
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 from pathlib import Path
@@ -44,7 +45,7 @@ def test_a_correct_service_gets_no_finding(doc):
 @pytest.mark.parametrize("fault, rule", [("positional", "RES-006"), ("crash", "STS-003"), ("leak", "ERR-004"),
                                          ("trace-id", "ERR-005"), ("no-if-match", "HDR-005"), ("cache", "HDR-006"),
                                          ("put-partial", "MTH-005"), ("no-details", "ERR-006"), ("first-only", "ERR-006"),
-                                         ("no-body-limit", "RES-007")])
+                                         ("no-body-limit", "RES-007"), ("both-credentials", "HDR-003")])
 def test_each_planted_fault_gives_exactly_its_rule(doc, fault, rule):
     found, _ = run_against(doc, [fault])
     assert rules(found) == {rule}, [f["message"] for f in found]
@@ -495,11 +496,13 @@ def test_each_operation_is_probed_with_the_credential_its_security_names():
         base = f"http://127.0.0.1:{srv.server_port}"
         both = rc.Client(base, None, "a=b", 5, "tok")
         _, notes = rc.check_spec(doc, "api", both, {})
-        assert seen == {"/web": {"cookie"}, "/machine": {"bearer"}, "/maybe": {"bearer"}, "/tokens": {""}, "/open": {"cookie"}}
+        # "cookiebearer" is the HDR-003 probe, on each GET that needs a session
+        assert seen == {"/web": {"cookie", "cookiebearer"}, "/machine": {"bearer", "cookiebearer"},
+                        "/maybe": {"bearer", "cookiebearer"}, "/tokens": {""}, "/open": {"cookie"}}
         assert not any("no such credential" in n for n in notes)
         seen.clear()
         _, notes = rc.check_spec(doc, "api", rc.Client(base, None, "a=b", 5), {})
-        assert seen["/machine"] == {""}, "a cookie is never sent to a bearer-only operation"
+        assert seen["/machine"] == {"", "cookiebearer"}, "a cookie is never sent to a bearer-only operation"
         note = next(n for n in notes if "accept only the bearer scheme" in n)
         assert "GET /machine" in note and "DELETE /machine" in note and "/maybe" not in note and "a=b" not in note
         seen.clear()
@@ -507,3 +510,206 @@ def test_each_operation_is_probed_with_the_credential_its_security_names():
         assert not any("no such credential" in n for n in notes), "no credential at all is the caller's one note"
     finally:
         srv.shutdown()
+
+
+# ---------- HDR-003 and HDR-006 on a service that checks credentials (examples/auth.openapi.yaml) ----------
+
+COOKIE, TOKEN = "__Host-session=s1", "t1"
+
+
+@pytest.fixture(scope="module")
+def auth_doc():
+    spec = ROOT / "examples" / "auth.openapi.yaml"
+    resolve_spec._cache.clear()
+    return resolve_spec.resolve(resolve_spec.load(spec), spec)
+
+
+def run_auth(doc, cookie=COOKIE, bearer=TOKEN, faults=()):
+    with cn.FakeService(doc, faults, cookie=COOKIE, bearer=TOKEN) as url:
+        return rc.check_spec(doc, "api", rc.Client(url, None, cookie, 10, bearer), {})
+
+
+def test_a_service_that_checks_credentials_passes_when_the_run_holds_both(auth_doc):
+    found, _ = run_auth(auth_doc)
+    assert found == [], [f["message"] for f in found]
+
+
+@pytest.mark.parametrize("cookie, bearer, blocked", [(COOKIE, None, "GET /tokens/{token_id}"), (None, TOKEN, "GET /sessions/{session_id}"),
+                                                     ("__Host-session=old", TOKEN, "GET /sessions/{session_id}")])
+def test_a_missing_or_stale_credential_is_not_a_pass(auth_doc, cookie, bearer, blocked):
+    found, _ = run_auth(auth_doc, cookie, bearer)
+    assert rules(found) == {"ENG-001"}
+    assert any(blocked in f["message"] and "401" in f["message"] for f in found)
+
+
+def test_a_service_that_picks_one_of_two_credentials_fails_hdr_003(auth_doc):
+    found, _ = run_auth(auth_doc, faults=["both-credentials"])
+    assert rules(found) == {"HDR-003"} and len(found) == 2
+    # the probe needs no credential of its own: a 401 says the server looked at one of the values
+    found, _ = run_auth(auth_doc, None, None, faults=["both-credentials"])
+    assert any(f["rule"] == "HDR-003" and "got 401" in f["message"] for f in found)
+
+
+def test_the_both_credentials_probe_only_runs_when_the_spec_declares_both_schemes(auth_doc):
+    one = {**auth_doc, "components": {**auth_doc["components"], "securitySchemes": {
+        "SessionCookie": auth_doc["components"]["securitySchemes"]["SessionCookie"]}}}
+    found, _ = run_auth(one, faults=["both-credentials"])
+    assert "HDR-003" not in rules(found)
+
+
+def test_every_response_of_a_token_issuer_needs_no_store(auth_doc):
+    found, _ = run_auth(auth_doc, faults=["cache"])
+    assert {f["target"] for f in found if f["rule"] == "HDR-006"} >= {"api:paths./tokens.post", "api:paths./token-refreshes.post"}
+    assert not any(f["target"] == "api:paths./sessions.post" for f in found), "a public login that issues no token"
+    assert rc.is_private({}, {"x-token-issuer": True, "x-shared-data": True, "security": []}), "never shared data"
+
+
+def test_the_stage_canary_notices_a_run_that_sends_the_wrong_credential(monkeypatch):
+    import check
+    assert check.runtime_canary_check() == []
+    monkeypatch.setattr(rc.Client, "credential", lambda self: "cookie" if self.cookie else None)
+    assert [f["rule"] for f in check.runtime_canary_check()] == ["ENG-001"]
+
+
+class OneAnswer:
+    """A service whose answer to any request is what answer(handler) returns: (status, body)."""
+
+    def __init__(self, answer):
+        self.answer = answer
+
+    def __enter__(self):
+        svc = self
+
+        class H(BaseHTTPRequestHandler):
+            def reply(self):
+                status, body = svc.answer(self)
+                raw = body if isinstance(body, bytes) else json.dumps(body).encode()
+                self.send_response(status)
+                for k, v in (("X-Request-Id", "r1"), ("Cache-Control", "no-store"), ("Content-Length", str(len(raw)))):
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(raw)
+            do_GET = do_POST = do_DELETE = reply
+
+            def log_message(self, *a):
+                pass
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        return f"http://127.0.0.1:{self.srv.server_port}"
+
+    def __exit__(self, *exc):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+def refusal(status, code, message):
+    return status, {"error": {"code": code, "message": message, "details": [], "trace_id": "r1"}}
+
+
+def one_get(params=()):
+    return {"components": {"securitySchemes": {"C": {"type": "apiKey", "in": "cookie", "name": "__Host-session"},
+                                               "B": {"type": "http", "scheme": "bearer"}}},
+            "security": [{"C": []}, {"B": []}], "paths": {"/a": {"get": {"parameters": list(params), "responses": {}}}}}
+
+
+def test_a_made_up_cookie_also_uses_the_name_of_local_http_development():
+    def answer(h):
+        if "session_dev=" in (h.headers.get("Cookie") or "") and h.headers.get("Authorization"):
+            return refusal(400, "INVALID_REQUEST", "Send one credential")
+        return 200, {"data": {}}
+    with OneAnswer(answer) as url:
+        found, _ = rc.check_spec(one_get(), "api", rc.Client(url, None, None, 5, "token-123456"), {})
+    assert found == [], [f["message"] for f in found]
+
+
+@pytest.mark.parametrize("cookie, bearer, form", [
+    ("__Host-session=cookie\"secret/1", "bearer-secret/2", str),
+    ("__Host-session=s%3Asecret%2Fcookie", "bearer-secret", urllib.parse.unquote),
+    ("__Host-session=cookie-secret/1", "bearer-secret/2", None),   # None: "/" written as "\\/" in the JSON
+])
+def test_no_finding_carries_a_credential_the_service_echoes(cookie, bearer, form):
+    def answer(h):
+        sent = f"{h.headers.get('Cookie')} {h.headers.get('Authorization')}"
+        sent = form(sent) if form else sent
+        status, body = refusal(401 if h.headers.get("Cookie") and h.headers.get("Authorization") else 500, "X", sent + " " + "y" * 120 + sent)
+        return status, body if form else json.dumps(body).replace("/", "\\/").encode()
+    with OneAnswer(answer) as url:
+        found, notes = rc.check_spec(one_get(), "api", rc.Client(url, None, cookie, 5, bearer), {})
+    text = json.dumps([found, notes], ensure_ascii=False)
+    assert "HDR-003" in rules(found) and "[credential]" in text
+    assert "secret" not in text
+
+
+def test_a_credential_is_trimmed_and_a_bad_one_is_not_quoted():
+    rt = {"cookie_env": "C", "bearer_env": "B"}
+    client = rc.client_from_config(rt, "http://localhost:1", {"C": "a=b\n", "B": " tok\n"})
+    assert (client.cookie, client.bearer) == ("a=b", "tok")
+    with pytest.raises(rc.RuntimeConfigError) as e:
+        rc.client_from_config(rt, "http://localhost:1", {"B": "sec\nret"})
+    assert "$B" in str(e.value) and "sec" not in str(e.value)
+
+
+def test_a_required_query_parameter_does_not_hide_a_service_that_picks_a_credential():
+    def answer(h):
+        return (200, {"data": {}}) if "q=" in h.path else refusal(400, "INVALID_REQUEST", "q is required")
+    with OneAnswer(answer) as url:
+        client = rc.Client(url, None, "a=b", 5, "t")
+        found, _ = rc.check_spec(one_get([{"name": "q", "in": "query", "required": True, "schema": {"type": "string"}}]), "api", client, {})
+        assert "HDR-003" in rules(found)
+        # the spec does not say q is required: the two answers are the same, so nothing is proved, and a note says so
+        found, notes = rc.check_spec(one_get(), "api", client, {})
+    assert "HDR-003" not in rules(found)
+    assert any("HDR-003 not shown" in n and "GET /a" in n for n in notes)
+
+
+@pytest.mark.parametrize("name, broken", [
+    ("accepted_schemes", lambda doc, op: {"cookie", "bearer"}),
+    ("is_private", lambda doc, op: rc.needs_session(doc, op)),
+    ("declared_schemes", lambda doc: {}),
+])
+def test_the_stage_canary_notices_a_broken_choice(monkeypatch, name, broken):
+    import check
+    monkeypatch.setattr(rc, name, broken)
+    assert [f["rule"] for f in check.runtime_canary_check()] == ["ENG-001"]
+
+
+def test_the_stage_canary_notices_requests_that_always_carry_both(monkeypatch):
+    import check
+    send = rc.Client.send
+    monkeypatch.setattr(rc.Client, "send", lambda self, *a, both=None, **kw: send(
+        self, *a, both=both or ((self.cookie, self.bearer) if self.cookie and self.bearer else None), **kw))
+    assert "ENG-001" in rules(check.runtime_canary_check())
+
+
+@pytest.mark.parametrize("word", ["password", "refresh_token", "INVALID_REQUEST", "UNAUTHENTICATED"])
+def test_hiding_a_credential_never_changes_a_verdict(auth_doc, word):
+    with cn.FakeService(auth_doc, cookie=COOKIE, bearer=word) as url:
+        found, _ = rc.check_spec(auth_doc, "api", rc.Client(url, None, COOKIE, 10, word), {})
+    assert found == [], [f["message"] for f in found]
+
+
+def test_a_crash_without_a_required_query_parameter_is_found():
+    params = [{"name": "from", "in": "query", "required": True, "schema": {"type": "string", "format": "date"}},
+              {"name": "page", "in": "query", "schema": {"type": "integer"}}]
+
+    def answer(h):
+        if h.headers.get("Cookie") and h.headers.get("Authorization"):
+            return refusal(400, "INVALID_REQUEST", "Send one credential")
+        return (200, {"data": {}}) if "from=" in h.path else refusal(500, "INTERNAL_ERROR", "Internal error")
+    with OneAnswer(answer) as url:
+        found, _ = rc.check_spec(one_get(params), "api", rc.Client(url, None, "a=b", 5), {})
+    assert rules(found) == {"STS-003"} and "without the required from" in found[0]["message"]
+
+
+def test_the_fake_service_knows_the_cookie_name_of_the_spec(auth_doc):
+    text = json.dumps(auth_doc).replace("__Host-session", "__Host-shop_session")
+    for cookie in (None, "__Host-shop_session=s1"):
+        with cn.FakeService(json.loads(text)) as url:
+            found, _ = rc.check_spec(json.loads(text), "api", rc.Client(url, None, cookie, 10), {})
+        assert found == [], [f["message"] for f in found]
+
+
+def test_the_stage_canary_notices_a_401_taken_for_a_stopped_probe(monkeypatch):
+    import check
+    monkeypatch.setattr(rc, "BOTH_NOT_REACHED", rc.BOTH_NOT_REACHED | {401, 403})
+    assert [f["rule"] for f in check.runtime_canary_check()] == ["ENG-001"]
