@@ -162,7 +162,7 @@ class FakeService:
         a mistake there must show as a difference between the two."""
         kinds = {name: "cookie" if s["type"] == "apiKey" else "bearer"
                  for name, s in (self.doc.get("components") or {}).get("securitySchemes", {}).items()}
-        return set(kinds.values()), {kinds[name] for req in op.get("security", self.doc.get("security", [])) for name in req}
+        return set(kinds.values()), {kinds[name] for req in op.get("security", self.doc.get("security", [])) for name in req if name in kinds}
 
     def refused(self, h, op, rid) -> bool:
         """HDR-003: both credentials together get 400 before either is read; a missing or wrong one gets 401."""

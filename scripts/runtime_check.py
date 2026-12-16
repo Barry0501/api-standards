@@ -163,7 +163,8 @@ def secret_values(cookie: str | None, bearer: str | None) -> list[str]:
     and escaped in JSON. A part of a token (one segment of a JWT) is not recognized."""
     values = {bearer, cookie}
     for pair in (cookie or "").split(";"):
-        values.add(pair.partition("=")[2].strip())
+        value = pair.partition("=")[2].strip()
+        values |= {value, value.strip('"')}   # a cookie parser hands a quoted value to the service without the quotes
     values = {v for v in values if v and len(v) >= MIN_SECRET}
     values |= {urllib.parse.quote(v, safe="") for v in values} | {urllib.parse.unquote(v) for v in values}
     values |= {json.dumps(v)[1:-1] for v in values} | {json.dumps(v, ensure_ascii=False)[1:-1] for v in values}
@@ -514,10 +515,12 @@ class Run:
             self.add("ERR-005", "err-005", target, location,
                      f"{what}: {r.status} with error.trace_id {trace!r} but X-Request-Id {rid!r}; they must be equal")
         text = json.dumps({"message": err.get("message"), "details": err.get("details")}, ensure_ascii=False) if err else r.text()
-        m = leak(text[:20_000])
-        if m:
+        if leak(text[:20_000]):
+            # quoted from the hidden text: a match in the original can end inside a credential, which then stays in part
+            m = leak(hide(text, r.secrets)[:20_000])
+            shown = r.quote(m.group(0), 80) if m else "[credential]"
             self.add("ERR-004", "err-004", target, location,
-                     f"{what}: the {r.status} response shows technical details ({r.quote(m.group(0), 80)!r}): {r.snippet()}")
+                     f"{what}: the {r.status} response shows technical details ({shown!r}): {r.snippet()}")
 
     def details(self, r: Response, target: str, location: str, what: str, fields: tuple):
         """ERR-006 on every 422 of the run; fields are the body fields the probe made invalid."""
@@ -985,8 +988,9 @@ def login(client: Client, rt: dict, root, environ: dict) -> None:
     lines = [ln.strip() for ln in done.stdout.splitlines() if ln.strip()]
     if done.returncode != 0 or not lines:
         why = f"exited with {done.returncode}" if done.returncode != 0 else "printed nothing"
+        said = hide(done.stderr.strip(), secret_values(client.cookie, client.bearer))   # before the cut
         raise RuntimeConfigError(f"runtime.login_command {why}; it must print the session on its last line. "
-                                 f"Its error output: {done.stderr.strip()[-400:] or '(none)'}")
+                                 f"Its error output: {said[-400:] or '(none)'}")
     set_session(client, rt, lines[-1])
 
 

@@ -674,7 +674,9 @@ def start_service(ctx: Ctx, client) -> subprocess.Popen:
         except runtime_check.RuntimeConfigError:
             if proc.poll() is not None or time.monotonic() > deadline:
                 stop_service(proc)
-                tail = log.read_text(encoding="utf-8", errors="replace")[-800:].strip()
+                said = runtime_check.hide(log.read_text(encoding="utf-8", errors="replace"),
+                                          runtime_check.secret_values(client.cookie, client.bearer))
+                tail = said[-800:].strip()   # cut after hiding, which a cut could leave half a credential for
                 why = f"exited with {proc.returncode}" if proc.returncode is not None else \
                     f"did not listen on {client.url('')} within {rt['start_timeout_seconds']} s"
                 raise runtime_check.RuntimeConfigError(f"runtime.start_command {why}. Its last output: {tail or '(none)'}")

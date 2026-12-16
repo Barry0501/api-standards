@@ -713,3 +713,42 @@ def test_the_stage_canary_notices_a_401_taken_for_a_stopped_probe(monkeypatch):
     import check
     monkeypatch.setattr(rc, "BOTH_NOT_REACHED", rc.BOTH_NOT_REACHED | {401, 403})
     assert [f["rule"] for f in check.runtime_canary_check()] == ["ENG-001"]
+
+
+def test_a_failed_login_command_does_not_print_the_credential():
+    token = "realTestToken123456"
+    client = rc.Client("http://localhost:1", None, None, 2, token)
+    with pytest.raises(rc.RuntimeConfigError) as e:
+        rc.login(client, {"login_command": 'echo "Bearer $T -> 500" >&2; exit 1'}, ROOT, {"T": token, "PATH": "/usr/bin:/bin"})
+    assert "Bearer [credential] -> 500" in str(e.value) and token not in str(e.value)
+
+
+def test_a_service_that_dies_on_start_does_not_print_the_credential(tmp_path):
+    import types
+    import check
+    token = "realTestToken123456"
+    ctx = types.SimpleNamespace(work=tmp_path, root=tmp_path, cfg={"runtime": {
+        "start_command": f'echo "bad token {token}"; exit 3', "start_timeout_seconds": 5}})
+    with pytest.raises(rc.RuntimeConfigError) as e:
+        check.start_service(ctx, rc.Client("http://127.0.0.1:1", None, None, 1, token))
+    assert "bad token [credential]" in str(e.value) and token not in str(e.value)
+
+
+def test_a_quoted_cookie_value_is_hidden_without_its_quotes():
+    value = "Zm9vYmFyYmF6cXV4MTIz"
+    assert rc.hide(f"bad session {value}", rc.secret_values(f'session="{value}"', None)) == "bad session [credential]"
+
+
+def test_the_quoted_leak_of_err_004_holds_no_part_of_a_credential():
+    jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyXzEyMzQ1In0.c2lnbmF0dXJl"
+    run = rc.Run("api", rc.Client("http://localhost:1", None, None, 2, jwt))
+    body = json.dumps({"error": {"message": f"SELECT {jwt} failed", "trace_id": "r1"}}).encode()
+    run.observe(rc.Response(500, {"x-request-id": "r1"}, body, secrets=run.secrets), "t", "GET /", "probe")
+    found = run.findings()
+    assert rules(found) == {"ERR-004"} and "eyJ" not in found[0]["message"]
+
+
+def test_the_fake_service_answers_when_security_names_an_undeclared_scheme():
+    doc = {"paths": {"/things": {"get": {"security": [{"session": []}], "responses": {}}}}}
+    with cn.FakeService(doc) as url:
+        assert rc.Client(url, None, None, 3).send("get", "/things").status == 200

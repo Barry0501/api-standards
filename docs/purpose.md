@@ -57,7 +57,7 @@ Writing the spec by hand first is not a goal. In the ontology approach, the spec
 | Measurement | `eval/`: samples with planted violations and AI grading results (section 9) |
 | Project rules | A service's own rules as a third rule book (`policy: project`), through the same gate, waiver book, report and review (section 11) |
 
-The repo's own tests: 12 Node tests for the Spectral rules, 457 Python tests passing and 1 skipped (the release check, which runs only when HEAD has a `v*` tag), plus `self-test.yml` and `api-checks.yml` on GitHub (not yet run with the current version). The machine has no system pytest: run them in a separate venv with `pytest` and `pyyaml`.
+The repo's own tests: 12 Node tests for the Spectral rules, 462 Python tests passing and 1 skipped (the release check, which runs only when HEAD has a `v*` tag), plus `self-test.yml` and `api-checks.yml` on GitHub (not yet run with the current version). The machine has no system pytest: run them in a separate venv with `pytest` and `pyyaml`.
 
 ## 4. What the machine check does and does not do
 
