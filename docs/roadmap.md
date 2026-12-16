@@ -30,9 +30,9 @@ The numbers are names, not the order of work. The order is in [Work, by priority
 
 | Phase | Work | Done when | Blocked by | Status |
 | --- | --- | --- | --- | --- |
-| **0. Secure the base** | Fix `check_ontology.py` skipping misnamed files, fix the stale numbers in `purpose.md`, turn on branch protection for `main` | A misnamed module file is reported; a PR with red CI cannot be merged | Nothing | Not started |
+| **0. Secure the base** | Fix `check_ontology.py` skipping misnamed files, fix the stale numbers in `purpose.md`, turn on branch protection for `main` | A misnamed module file is reported; a PR with red CI cannot be merged | Nothing | Done 2026-12-17. `main` has the ruleset [main: PR with green CI](https://github.com/Barry0501/api-standards/rules/29718395) |
 | **1. Knowledge** | Write `CONTEXT.md` with an `_Avoid_` line per term; move the decisions in `purpose.md` to `rulings.json` | Every decision has an id, and it is clear which ones still hold | Nothing | Not started |
-| **2. Generator** | Generate OpenAPI from the orders module; wire the ontology check into `check.py` and CI | The generated spec **matches the ontology** (the test of B1) **and** passes tier 1 with 0 findings; two runs give byte-identical files; a hand edit turns CI red | B1, B2 | Built, not merged. [Result](#phase-2-result-go--no-go) |
+| **2. Generator** | Generate OpenAPI from the orders module; wire the ontology check into `check.py` and CI | The generated spec **matches the ontology** (the test of B1) **and** passes tier 1 with 0 findings; two runs give byte-identical files; a hand edit turns CI red | B1, B2 | Done, merged 2026-12-16 ([#16](https://github.com/Barry0501/api-standards/pull/16)). [Result](#phase-2-result-go--no-go) |
 | **3. Graph + query** | `build`, `lint` and `query` over the sources above | "Add a field to Order" returns the right rules, terms and actions; a stale graph is refused | Phase 2, Phase 1 (terms), B3 (rules) | Not started |
 | **4. Agents + measurement** | A skill makes the agent run the query before it writes; try it on a real service | On the same tasks, an agent with the query makes **fewer violations** than one without | Phase 3, B4; the trial needs B5 | Not started |
 | **5. Several projects** | Organisation-level index, graduation of repeated findings into shared rules | Starts only when at least 2 services use this for real | Phase 4, B5 | Not started |
@@ -77,7 +77,6 @@ The meta-schema needed no change beyond the decisions of B2.
 
 What a go does not say yet:
 
-- It has not run on GitHub Actions. `self-test.yml` has the new step; it runs with the first PR.
 - It is proven on one module that fits the supported subset. Public actions, search and derived filters, summaries, `decimal`, `time`, `money` that may be null, and input entries with `field` or `of` are refused as "not supported yet". The real module of the 2026-12-14 trial uses several of them, so they come before the trial in phase 4.
 - A name in the ontology that breaks a convention (an output field called `token`, a command verb ending in "s") is found only after generating, as a tier 1 finding on the generated spec. `check_ontology.py` does not say it first.
 
@@ -101,7 +100,7 @@ How each item is done: branch from `main`, write the test for its "done when" an
 
 ## State on 2026-12-16
 
-Facts behind phase 0:
+Facts behind phase 0, as they were before it was done:
 
 - [`ontology/check_ontology.py`](../ontology/check_ontology.py) reads only `*.ontology.yaml`. A broken module file named `payments.yaml` or `payments.ontology.yml`, next to a correct one, gives `PASS` and exit 0.
 - [purpose.md](purpose.md) section 3 says 57 rules (there are 58) and 45 rules with Spectral rules (the registry maps 44).

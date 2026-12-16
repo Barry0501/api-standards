@@ -46,10 +46,10 @@ Writing the spec by hand first is not a goal. In the ontology approach, the spec
 
 | Part | Contents |
 |---|---|
-| Conventions | [rules.md](rules.md): 57 rules. [AGENTS.md](../AGENTS.md) is the summary for AI, [CLAUDE.md](../CLAUDE.md) the required workflow when Claude Code writes an API |
+| Conventions | [rules.md](rules.md): 58 rules. [AGENTS.md](../AGENTS.md) is the summary for AI, [CLAUDE.md](../CLAUDE.md) the required workflow when Claude Code writes an API |
 | Rule groups | `rules/registry.yaml`: 46 Group 1 rules (always block, each with a machine check), 8 Group 2 (block unless an approved waiver exists), 4 Group 3 (recommendations); plus the framework's 22 criteria that tier 1 does not own (`API-xx`, `policy: framework`). The decisions in section 5 are applied |
-| Who scans a rule | The `Scan:` line in `rules.md`: 27 `CI`, 23 `CI + AI`, 8 `AI` (none of the 8 is Group 1) |
-| Machine check | `scripts/check.py` (the gate) and `scripts/local_check.py` (one command on a developer machine). Checks the **OpenAPI spec**: 45 rules with Spectral rules, plus error codes, migrations, waivers, managed copies, and an HTML/JSON report with fix hints (`rules/fixes.yaml`). With a running, disposable instance, stage `base.runtime` (`scripts/runtime_check.py`) also gates `RES-006`, `RES-007`, `STS-003`, `ERR-004`, `ERR-005`, `HDR-003` (both credentials at once), `HDR-005`, `HDR-006`, `MTH-005`, `ERR-006` with requests generated from the spec, guarded by a canary (`scripts/runtime_canary.py`) |
+| Who scans a rule | The `Scan:` line in `rules.md`: 27 `CI`, 26 `CI + AI`, 5 `AI` (none of the 5 is Group 1) |
+| Machine check | `scripts/check.py` (the gate) and `scripts/local_check.py` (one command on a developer machine). Checks the **OpenAPI spec**: 44 rules with Spectral rules, plus error codes, migrations, waivers, managed copies, and an HTML/JSON report with fix hints (`rules/fixes.yaml`). With a running, disposable instance, stage `base.runtime` (`scripts/runtime_check.py`) also gates `RES-006`, `RES-007`, `STS-003`, `ERR-004`, `ERR-005`, `HDR-003` (both credentials at once), `HDR-005`, `HDR-006`, `MTH-005`, `ERR-006` with requests generated from the spec, guarded by a canary (`scripts/runtime_canary.py`) |
 | Gate | `scripts/gate.py`: reads every `findings/<tier>.<stage>.jsonl`, takes the group from `registry.yaml`, applies one waiver book (`standards/waivers.yaml`) to Group 2 of both tiers. `check.py --emit-only` + `gate.py` are tier 1's part of `make verify` |
 | Use in a service repo | Claude Code plugin with 6 skills (`setup`, `api-workflow`, `check`, `review`, `runtime-report`, `draft-spec`), a reusable CI workflow (`api-checks.yml`: job `contract` runs `check.py`, job `migrations` runs `check_migrations.py`; every input comes from the config file), templates in `docs/` |
 | Probe and runtime report | `scripts/probe_lib.py` (records requests and responses, checks what every response must have), `examples/probe_example.py` (an example for one service, to be adapted for another), `scripts/runtime_report.py` (the module pages, shared with the check report, which shows the probe result as one of its layers; on its own, English by default or `--lang vi` for Vietnamese), skill `runtime-report`. A view for people, with scenarios written per service; `runtime.probe_command` has `local_check.py` run them while the runtime stage has the instance up. The gate for runtime behaviour is stage `base.runtime` |
@@ -57,7 +57,7 @@ Writing the spec by hand first is not a goal. In the ontology approach, the spec
 | Measurement | `eval/`: samples with planted violations and AI grading results (section 9) |
 | Project rules | A service's own rules as a third rule book (`policy: project`), through the same gate, waiver book, report and review (section 11) |
 
-The repo's own tests: 12 Node tests for the Spectral rules, 462 Python tests passing and 1 skipped (the release check, which runs only when HEAD has a `v*` tag), plus `self-test.yml` and `api-checks.yml` on GitHub (not yet run with the current version). The machine has no system pytest: run them in a separate venv with `pytest` and `pyyaml`.
+The repo's own tests: 12 Node tests for the Spectral rules and, on 2026-12-16, 737 Python tests passing and 1 skipped (the release check, which runs only when HEAD has a `v*` tag). `self-test.yml` runs them on GitHub on every PR; the reusable `api-checks.yml` has not run on GitHub yet, as no service calls it. The machine has no system pytest: run them in a separate venv with `pytest` and `pyyaml`.
 
 ## 4. What the machine check does and does not do
 
@@ -203,7 +203,7 @@ After a fix: run all three steps again on what changed. When a shared part chang
 | # | Problem | Certainty |
 |---|---|---|
 | 1 | **Fixed (2026-12-11): the decisions in section 5 were not in the repo.** `URL-001` added; `HDR-004` is Group 1 (`REL-007` went back to Group 2, section 5). Released in `v1.4.0`; services pinned to `v1.3.0` get the new rules when they move to it | Tests and the self-check pass |
-| 2 | **Partly fixed (2026-12-11): the workflow was "write the spec by hand first".** `CLAUDE.md`, `AGENTS.md`, the `api-workflow` skill, the plugin description and `scripts/init.py` now give two paths (edit the ontology → generator → check → independent review; or, for an API not generated from it, spec first → code → check → independent review). Still written around a hand-made spec: `scripts/check.py` and 12 rules (`GEN-001`, `GEN-002`, `MTH-001`, `STS-002`, `DAT-003`, `DAT-008`, `COL-001`, `COL-003`, `HDR-002`, `HDR-003`, `HDR-004`, `HDR-006`); they still hold for a generated spec, so they were left as they are. The generated path has not been tried: there is no generator yet | Cross-checked |
+| 2 | **Partly fixed (2026-12-11): the workflow was "write the spec by hand first".** `CLAUDE.md`, `AGENTS.md`, the `api-workflow` skill, the plugin description and `scripts/init.py` now give two paths (edit the ontology → generator → check → independent review; or, for an API not generated from it, spec first → code → check → independent review). Still written around a hand-made spec: `scripts/check.py` and 12 rules (`GEN-001`, `GEN-002`, `MTH-001`, `STS-002`, `DAT-003`, `DAT-008`, `COL-001`, `COL-003`, `HDR-002`, `HDR-003`, `HDR-004`, `HDR-006`); they still hold for a generated spec, so they were left as they are. The generated path was tried on 2026-12-16 with the orders module, not yet on a real service ([roadmap.md](roadmap.md#phase-2-result-go--no-go)) | Cross-checked |
 | 3 | **Fixed (2026-12-11): the body-shape rule (`RES-006`) was checked only by AI review.** Stage `base.runtime` sends an array of an object's values (and the other container swaps) for every JSON body and requires `400 INVALID_REQUEST`. Not tried on a real service yet: tested against the fake service of `scripts/runtime_canary.py` | Tests pass |
 | 4 | **Fixed (2026-12-09): CI graded differently from a developer machine.** The workflow runs `check.py` itself with the config file; `check_exceptions.py` was removed; `test_plugin.py` keeps the workflow and the templates in step. `self-test.yml` runs on GitHub on every PR; the reusable `api-checks.yml` has not run on GitHub yet, as no service calls it | Checked on a machine |
 
@@ -211,7 +211,7 @@ After a fix: run all three steps again on what changed. When a shared part chang
 
 **Measured (2026-12-10, [eval/README.md](../eval/README.md#results-2026-12-10)):** 12 AI gradings following section 7 on 2 samples (Express with 30 violations, FastAPI with 26), compared with an AI reading only `rules.md`. Both set-ups caught 100% of the planted violations, `RES-006` included; the samples were too easy to measure misses. How well an API is **written** has not been measured.
 
-**Unknown:** whether specs from the framework's generator pass tier 1's Spectral rules; how many tier 1 rules become "correct by default" thanks to the generator.
+**Unknown:** how many tier 1 rules become "correct by default" thanks to the generator. (That a generated spec can pass tier 1's Spectral rules is known since 2026-12-16, for the orders module.)
 
 Proposed order:
 
