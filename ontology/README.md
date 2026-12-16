@@ -7,7 +7,7 @@ The ontology says what an API does, who may call it and which data it may expose
 | [meta-schema.yaml](meta-schema.yaml) | The shape of every ontology file, version 1 (`$defs.base`, `$defs.module`) |
 | [base/base.ontology.yaml](base/base.ontology.yaml) | The `base` layer: types (mapped to `schemas/v1/common.yaml`), data classes, system fields, action kinds, access scopes, auth schemes, channels. Nothing specific to one organisation |
 | [rules.md](rules.md) | Rules `ONT-001` to `ONT-008` on the ontology itself, all Group 1 |
-| [check_ontology.py](check_ontology.py) | Checks a project's ontology files against the meta-schema and the seven rules |
+| [check_ontology.py](check_ontology.py) | Checks a project's ontology files against the meta-schema and the eight rules |
 | [check_conformance.py](check_conformance.py) | Compares an OpenAPI spec with the module it is generated from: nothing missing, nothing extra ([below](#from-a-module-to-a-spec)) |
 | [examples/orders.ontology.yaml](examples/orders.ontology.yaml) | Sample module. [examples/orders.openapi.yaml](../examples/orders.openapi.yaml) is this module written out as OpenAPI; a test keeps the two matching |
 | [examples/bad/](examples/bad) | Deliberately wrong files; the check must raise every rule in [bad.expected-rules.txt](examples/bad.expected-rules.txt) |
@@ -95,7 +95,7 @@ python3 <api-standards>/ontology/check_ontology.py ontology/
 python3 <api-standards>/ontology/check_ontology.py ontology/ --emit findings/framework.ontology.jsonl   # for gate.py
 ```
 
-Exit 0 no findings, 1 findings, 2 the check could not run (`ENG-001`). Needs only PyYAML. Tests: `python3 -m pytest ontology/ -q`.
+Exit 0 no findings, 1 findings, 2 the check could not run (`ENG-001`). In a directory, every module file is named `<name>.ontology.yaml`: another `.yaml` or `.yml` file, a file with `.ontology` in its name, a subdirectory that is a symbolic link or cannot be read: each is reported as `ENG-001` instead of being passed over. Hidden files, `*~` files and specs the generator wrote are left alone. Needs only PyYAML. Tests: `python3 -m pytest ontology/ -q`.
 
 ## Boundary
 

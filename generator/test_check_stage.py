@@ -144,6 +144,12 @@ def test_something_not_supported_yet_is_not_a_pass(service):
     assert code == 2 and [r for r, _, _ in found] == ["ENG-001"] and "not supported yet" in found[0][2]
 
 
+def test_a_misnamed_module_file_is_not_a_pass(service):
+    (service / "ontology" / "payments.yaml").write_text("", encoding="utf-8")
+    code, found = stage(service)
+    assert code == 2 and [r for r, _, _ in found] == ["ENG-001"] and "payments.yaml" in found[0][2]
+
+
 def test_the_configured_directory_does_not_exist(service):
     config(service, ontology={"dir": "nowhere"})
     code, found = stage(service)
