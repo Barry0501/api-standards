@@ -1,4 +1,4 @@
-# Deliberately wrong (ONT-002 to ONT-007): passes the meta-schema, breaks every other rule at least once.
+# Deliberately wrong (ONT-002 to ONT-008): passes the meta-schema, breaks every other rule at least once.
 # Self-test fixture of ontology/check_ontology.py; the rules it must raise are in ../bad.expected-rules.txt.
 ontology: 1
 layer: module
@@ -41,7 +41,7 @@ actions:
     output: [id, note, token]                                  # ONT-005 no purposes; secret in output
     filters: [{ search: [email] }]                             # ONT-005 PII through q
     exposure: [rest, fax]                                      # ONT-004 unknown channel
-    auth: [cookie, basic, cookie]                              # ONT-004 unknown scheme, scheme listed twice
+    auth: [cookie, basic, cookie]                              # ONT-008 unknown scheme, scheme listed twice
     nfr: { critical: true }                                    # ONT-007 critical read
     description: List.
   BAD-ACT-002:
@@ -49,7 +49,7 @@ actions:
     kind: create
     entity: Missing                                            # ONT-003 unknown entity
     access: [{ permission: orders.write, scope: all }]          # ONT-004 undeclared permission
-    exposure: [rest]                                           # ONT-004 no auth
+    exposure: [rest]                                           # ONT-008 no auth
     nfr: { critical: false }
     description: Create.
   ORD-ACT-003:                                                 # ONT-002 wrong module prefix
@@ -62,7 +62,7 @@ actions:
     output: [id]
     errors: [ORDER_LOST]                                       # ONT-006 unknown code
     exposure: [rest, mcp]                                      # ONT-004 write on mcp without confirmation
-    auth: [cookie]                                             # ONT-004 on mcp without bearer
+    auth: [cookie]                                             # ONT-008 on mcp without bearer
     nfr: { critical: false }
     description: Update.
   BAD-ACT-004:
@@ -82,7 +82,7 @@ actions:
     addressed_by: token
     output: [id]
     exposure: [rest, mcp]                                      # ONT-004 public on mcp, no rate limit
-    auth: [cookie]                                             # ONT-004 public with auth
+    auth: [cookie]                                             # ONT-008 public with auth
     nfr: { critical: false }
     description: Public read.
   BAD-ACT-006:

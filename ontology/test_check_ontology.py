@@ -58,7 +58,7 @@ def test_every_ont_code_has_rule_text_and_a_registry_entry():
     anchors = set(re.findall(r'<a id="(ont-\d{3})"></a>', text))
     reg = engine.load_registry()
     in_registry = {c for c, r in reg.rules.items() if r.policy == "ontology"}
-    assert headings == in_registry == {f"ONT-00{n}" for n in range(1, 8)}
+    assert headings == in_registry == {f"ONT-00{n}" for n in range(1, 9)}
     assert anchors == {h.lower() for h in headings}
     assert all(reg.rules[c].group == 1 for c in in_registry)
     assert "ontology" not in gate.EXEMPT_POLICIES   # never waived
@@ -109,12 +109,12 @@ def test_a_file_breaking_the_meta_schema_is_not_checked_further(tmp_path):
         {"gift_message": {"type": "string", "class": "PII", "purposes": ["CUSTOMER_SUPPORT"], "max_length": 200}}),
      "ONT-005", "'items.gift_message'"),
     (lambda d: d["actions"]["ORD-ACT-007"].pop("mcp_confirmation"), "ONT-004", "mcp_confirmation"),
-    (lambda d: d["actions"]["ORD-ACT-003"].pop("auth"), "ONT-004", "declares auth"),
-    (lambda d: d["actions"]["ORD-ACT-003"].update({"auth": ["basic"]}), "ONT-004", "not a base auth scheme"),
-    (lambda d: d["actions"]["ORD-ACT-003"].update({"auth": ["cookie", "cookie"]}), "ONT-004", "listed twice"),
-    (lambda d: d["actions"]["ORD-ACT-001"].update({"auth": ["cookie"]}), "ONT-004", "exposed on mcp"),
-    (lambda d: d["actions"]["ORD-ACT-002"].update({"exposure": ["mcp"]}), "ONT-004", "can send auth scheme 'cookie'"),
-    (lambda d: d["actions"]["ORD-ACT-002"].update({"exposure": ["mcp"], "auth": ["cookie"]}), "ONT-004", "must accept one of: bearer"),
+    (lambda d: d["actions"]["ORD-ACT-003"].pop("auth"), "ONT-008", "declares auth"),
+    (lambda d: d["actions"]["ORD-ACT-003"].update({"auth": ["basic"]}), "ONT-008", "not a base auth scheme"),
+    (lambda d: d["actions"]["ORD-ACT-003"].update({"auth": ["cookie", "cookie"]}), "ONT-008", "listed twice"),
+    (lambda d: d["actions"]["ORD-ACT-001"].update({"auth": ["cookie"]}), "ONT-008", "exposed on mcp"),
+    (lambda d: d["actions"]["ORD-ACT-002"].update({"exposure": ["mcp"]}), "ONT-008", "can send auth scheme 'cookie'"),
+    (lambda d: d["actions"]["ORD-ACT-002"].update({"exposure": ["mcp"], "auth": ["cookie"]}), "ONT-008", "must accept one of: bearer"),
     (lambda d: d["actions"]["ORD-ACT-003"].update({"auth": []}), "ONT-001", "at least 1"),
     (lambda d: d["actions"]["ORD-ACT-007"].pop("verb"), "ONT-007", "verb"),
     (lambda d: d["actions"]["ORD-ACT-002"].update({"output": ["id", "note", "created_by"]}), "ONT-007", "internal"),
@@ -208,7 +208,7 @@ def test_each_extension_has_a_passing_form(tmp_path, change):
     (lambda d: _add(d, entities={"Feedback": FEEDBACK}, actions={"ORD-ACT-008": {**PUBLIC_GET, "addressed_by": "rating"}}),
      "ONT-003", "SECRET field"),
     (lambda d: _add(d, entities={"Feedback": FEEDBACK}, actions={"ORD-ACT-008": {**PUBLIC_GET, "auth": ["cookie"]}}),
-     "ONT-004", "declares no auth"),
+     "ONT-008", "declares no auth"),
     # F: summary
     (lambda d: _add(d, entities={"OrderTotals": TOTALS},
                     actions={"ORD-ACT-008": {k: v for k, v in SUMMARY.items() if k != "returns"}}), "ONT-007", "summary"),

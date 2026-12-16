@@ -6,7 +6,7 @@ The ontology says what an API does, who may call it and which data it may expose
 | --- | --- |
 | [meta-schema.yaml](meta-schema.yaml) | The shape of every ontology file, version 1 (`$defs.base`, `$defs.module`) |
 | [base/base.ontology.yaml](base/base.ontology.yaml) | The `base` layer: types (mapped to `schemas/v1/common.yaml`), data classes, system fields, action kinds, access scopes, auth schemes, channels. Nothing specific to one organisation |
-| [rules.md](rules.md) | Rules `ONT-001` to `ONT-007` on the ontology itself, all Group 1 |
+| [rules.md](rules.md) | Rules `ONT-001` to `ONT-008` on the ontology itself, all Group 1 |
 | [check_ontology.py](check_ontology.py) | Checks a project's ontology files against the meta-schema and the seven rules |
 | [examples/orders.ontology.yaml](examples/orders.ontology.yaml) | Sample module, the ontology counterpart of `examples/orders.openapi.yaml` |
 | [examples/bad/](examples/bad) | Deliberately wrong files; the check must raise every rule in [bad.expected-rules.txt](examples/bad.expected-rules.txt) |

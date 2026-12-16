@@ -5,7 +5,7 @@
 # type (object, array, string, integer, number, boolean, null), enum, const, pattern, minimum, minLength, minItems, minProperties, items, properties, required,
 # additionalProperties (false or a schema), propertyNames, $ref to "#/$defs/...". A file picks its schema with
 # "layer": base or module. Rules that need more than one place in a file (references, ids, purposes) are
-# ONT-002 to ONT-007, checked in code.
+# ONT-002 to ONT-008, checked in code.
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://github.com/Barry0501/api-design-standard/ontology/meta-schema.yaml
 version: 1
@@ -273,7 +273,7 @@ $defs:
       auth:
         description: >-
           The auth schemes the action accepts (HDR-003): cookie, bearer or both. Every action that is not public
-          has it; a public action has none.
+          has it; a public action has none (ONT-008).
         type: array
         minItems: 1
         items: { $ref: "#/$defs/snake" }

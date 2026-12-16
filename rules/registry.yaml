@@ -108,10 +108,11 @@ rules:
   ONT-001: { group: 1, policy: ontology, title: "The ontology file matches the meta-schema" }
   ONT-002: { group: 1, policy: ontology, title: "Every id and name in the ontology is unique" }
   ONT-003: { group: 1, policy: ontology, title: "Every reference in the ontology resolves" }
-  ONT-004: { group: 1, policy: ontology, title: "Every action has a permission, an exposure and its auth schemes" }
+  ONT-004: { group: 1, policy: ontology, title: "Every action has a permission and an exposure" }
   ONT-005: { group: 1, policy: ontology, title: "Personal data is classified and tied to a purpose" }
   ONT-006: { group: 1, policy: ontology, title: "Error codes come from the catalog or the module" }
   ONT-007: { group: 1, policy: ontology, title: "An action's shape matches its kind" }
+  ONT-008: { group: 1, policy: ontology, title: "Every action declares the auth schemes it accepts" }
   # Engine codes: the checking kit itself. Group 1, never exempted.
   ENG-001: { group: 1, policy: engine, title: "A check could not run or did not reach what it checks (a tool failed, its output was unusable, or its requests were stopped before the handler); the message says which" }
   # ENG-002 is reserved (not used yet).
