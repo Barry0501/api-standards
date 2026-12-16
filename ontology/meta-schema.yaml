@@ -215,6 +215,12 @@ $defs:
       class: { $ref: "#/$defs/upper_snake" }
       purposes: { type: array, minItems: 1, items: { $ref: "#/$defs/upper_snake" } }
       nullable: { type: boolean }
+      required:
+        type: boolean
+        description: >-
+          A client must send the field in a create, command or job body, and in every object of an embedded entity
+          that has it. Default false. An update requires nothing and a replace everything, whatever this says.
+          Whether null may be sent is nullable.
       read_only: { type: boolean }
       internal: { type: boolean, description: "Never in a DTO (tenant_id, created_by)" }
       max_length: { type: integer, minimum: 1 }

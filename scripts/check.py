@@ -12,6 +12,8 @@ Run from the service repo root, with a checkout of api-standards at the version 
 
 Stages, each writing findings/<stage>.jsonl:
     base.preflight  every spec exists and is readable YAML (GEN-001)
+    base.generate   only with `ontology` in the config, and then required: the ontology is valid (ONT-xxx), and the
+                    specs generated from it are exactly what it gives and are listed under `specs` (GEN-001)
     base.spec       Spectral: OpenAPI structure + the conventions ruleset, per spec; plus the canary
     base.copies     managed copies: api/common.yaml (GEN-002), AGENTS.md, PR template, CODEOWNERS (ENG-003)
     base.catalog    error codes: spec + service code vs the shared and the service catalog, and vs the catalog
@@ -65,7 +67,7 @@ import runtime_check  # noqa: E402
 import sync_copies  # noqa: E402
 
 STANDARDS = toolchain.STANDARDS
-STAGES = ("spec", "copies", "catalog", "coverage", "runtime", "project")
+STAGES = ("generate", "spec", "copies", "catalog", "coverage", "runtime", "project")
 DEFAULT_STAGES = ("spec", "copies", "catalog")   # coverage joins them with routes_command, runtime with a base URL
 CANARY_SPEC = STANDARDS / "examples" / "bad.openapi.yaml"
 CANARY_EXPECTED = STANDARDS / "examples" / "bad.expected-rules.txt"
@@ -86,6 +88,8 @@ class Ctx:
         self._base = None           # cached base-branch resolution
         self.specs_ok: list[dict] = []
         self.probe_out: Path | None = None   # --probe-out: where runtime.probe_command writes (local_check only)
+        self.cli_specs = False               # --spec was given: the specs of the config are not the ones in use
+        self.config_path: Path | None = None
 
     def rel(self, p) -> str:
         p = Path(p)
@@ -214,6 +218,53 @@ def stage_preflight(ctx: Ctx) -> list[dict]:
         usable.append(s)
     ctx.specs_ok = usable
     return out
+
+
+# ---------- stage: generate (specs that come from an ontology) ----------
+
+def tier2(script: str, *args) -> tuple[int, dict]:
+    """Run a tier 2 command with --format json. Tier 1 never imports tier 2 (docs/purpose.md, section 12)."""
+    p = subprocess.run([sys.executable, "-B", str(STANDARDS / script), *map(str, args), "--format", "json"],
+                       capture_output=True, text=True, timeout=120)
+    try:
+        data = json.loads(p.stdout)
+    except ValueError:
+        data = None
+    if p.returncode not in (0, 1, 2) or not isinstance(data, dict) or data.get("exit_code") != p.returncode:
+        said = (p.stderr or p.stdout).strip()[-500:]
+        raise run_tool.ToolFailure(f"{script} exited {p.returncode} without a usable result: {said}")
+    return p.returncode, data
+
+
+def stage_generate(ctx: Ctx) -> list[dict]:
+    stage = "base.generate"
+    src = ctx.root / ctx.cfg["ontology"]["dir"]
+    if not src.is_dir():
+        return [engine.engine_failure(stage, f"ontology.dir is {ctx.cfg['ontology']['dir']}, and there is no such directory")]
+    try:
+        code, checked = tier2("ontology/check_ontology.py", src)
+        if code == 2:
+            said = "; ".join(f["message"] for f in checked.get("findings") or []) or "no detail"
+            return [engine.engine_failure(stage, f"the ontology could not be checked: {said}")]
+        if code == 1:   # nothing is generated from an invalid ontology, so there is nothing to compare yet
+            return [{**f, "location": f.get("location", "").replace(f"{ctx.root}/", "")} for f in checked["findings"]]
+        code, data = tier2("generator/generate.py", "--service", ctx.root, "--config", ctx.config_path, "--check")
+    except (run_tool.ToolFailure, subprocess.TimeoutExpired) as e:
+        return [engine.engine_failure(stage, str(e))]
+    if code == 2:
+        return [engine.engine_failure(stage, f"the specs could not be generated: {data.get('error', 'no detail')}")]
+
+    def found(kind: str, path: str, message: str) -> dict:
+        rel = ctx.rel(path)
+        return engine.finding("GEN-001", "api-standards", f"generated-{kind}", None, f"src:{rel}", rel, f"{rel} {message}")
+
+    findings = [found(p["kind"], p["path"], p["message"]) for p in data["problems"]]
+    if not ctx.cli_specs:
+        listed = {s["path"].resolve() for s in ctx.specs}
+        findings += [found("unlisted", f, "is generated from the ontology and is not listed under `specs` in the config, "
+                           "so nothing else in this check would read it: add it")
+                     for f in data["files"] if Path(f).resolve() not in listed]
+    return findings
 
 
 # ---------- stage 1: spec (Spectral) ----------
@@ -772,7 +823,7 @@ def probe_all(ctx: Ctx, client) -> list[dict]:
 
 # ---------- main ----------
 
-STAGE_FUNCS = {"spec": stage_spec, "copies": stage_copies, "catalog": stage_catalog, "coverage": stage_coverage,
+STAGE_FUNCS = {"generate": stage_generate, "spec": stage_spec, "copies": stage_copies, "catalog": stage_catalog, "coverage": stage_coverage,
                "runtime": stage_runtime}
 
 
@@ -853,17 +904,22 @@ def main() -> int:
         p = (root / s["path"]).resolve() if not Path(s["path"]).is_absolute() else Path(s["path"])
         specs.append({**s, "path": p, "rel": str(p.relative_to(root)) if p.is_relative_to(root) else str(p)})
 
+    if "generate" in args.stage and not cfg.get("ontology"):
+        print("api-standards: --stage generate needs ontology in the config", file=sys.stderr)
+        return 2
     runtime_on = bool(args.runtime_url or cfg["runtime"]["base_url"])
     coverage_on = bool(cfg["service"]["routes_command"])
     if "coverage" in args.stage and not coverage_on:
         print("api-standards: --stage coverage needs service.routes_command in the config", file=sys.stderr)
         return 2
-    defaults = (DEFAULT_STAGES + (("coverage",) if coverage_on else ()) + (("runtime",) if runtime_on else ())
+    defaults = (DEFAULT_STAGES + (("generate",) if cfg.get("ontology") else ()) + (("coverage",) if coverage_on else ()) + (("runtime",) if runtime_on else ())
                 + (("project",) if cfg["project_rules"] else ()))
     selected = [st for st in STAGES if (st in args.stage if args.stage else st in defaults)]
     with tempfile.TemporaryDirectory(prefix="api-standards-") as work:
         ctx = Ctx(root, cfg, specs, Path(work), args.runtime_url, registry)
         ctx.probe_out = args.probe_out.resolve() if args.probe_out else None
+        ctx.cli_specs = bool(args.spec)
+        ctx.config_path = Path(config_path).resolve()
         ran = []
         try:
             stage_results = {"preflight": run_stage(ctx, "preflight", stage_preflight)}

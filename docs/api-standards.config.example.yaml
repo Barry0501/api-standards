@@ -18,6 +18,12 @@ specs:
   # - name: admin
   #   path: services/admin/admin.openapi.yaml
 
+# Stage base.generate: specs generated from an ontology (ontology/README.md, "Using it in a service"). Without the key
+# the stage does not exist; with it the stage is required, and every generated spec must also be listed under specs.
+# ontology:
+#   dir: ontology                       # the *.ontology.yaml files
+#   out: api                            # default: where <module>.openapi.yaml is written
+
 # Defaults shown; list only what differs.
 # paths:
 #   common_schema: api/common.yaml

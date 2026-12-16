@@ -2,9 +2,12 @@ openapi: 3.1.0
 info:
   title: Orders API
   version: 1.0.0
-  description: Sample spec compliant with API Conventions v1.0. Used as a reference and to test the ruleset.
+  description: |
+    Sample spec compliant with API Conventions v1.0. Used as a reference and to test the ruleset.
+    It is the module ontology/examples/orders.ontology.yaml written out as OpenAPI: change the two together
+    (ontology/check_conformance.py compares them).
 servers:
-  - url: https://api.example.internal/v1
+  - url: /v1
 security:                    # HDR-003: either channel; a browser uses the cookie, other clients may use the token
   - SessionCookie: []
   - BearerToken: []
@@ -20,7 +23,6 @@ paths:
       parameters:
         - $ref: "../schemas/v1/common.yaml#/components/parameters/Page"
         - $ref: "../schemas/v1/common.yaml#/components/parameters/PageSize"
-        - $ref: "../schemas/v1/common.yaml#/components/parameters/Query"
         - name: sort
           in: query
           description: "Allowed fields: created_at, order_number. A leading - means descending (COL-003)."
@@ -29,7 +31,7 @@ paths:
             pattern: "^-?(created_at|order_number)(,-?(created_at|order_number))*$"
         - name: status
           in: query
-          schema: { type: string, pattern: "^[A-Z_]+(,[A-Z_]+)*$" }
+          schema: { type: string, pattern: "^(PENDING|PAID|SHIPPING|DELIVERED|CANCELLED)(,(PENDING|PAID|SHIPPING|DELIVERED|CANCELLED))*$" }
         - name: created_at_from
           in: query
           schema: { $ref: "../schemas/v1/common.yaml#/components/schemas/Timestamp" }
@@ -46,6 +48,8 @@ paths:
               schema: { $ref: "#/components/schemas/OrderListResponse" }
         "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "403": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "429": { $ref: "../schemas/v1/common.yaml#/components/responses/TooManyRequests" }
     post:
       operationId: create_order
       summary: Create an order
@@ -70,9 +74,11 @@ paths:
               schema: { $ref: "#/components/schemas/OrderResponse" }
         "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
-        "409":
-          $ref: "../schemas/v1/common.yaml#/components/responses/Error"
+        "403": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "409": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "413": { $ref: "../schemas/v1/common.yaml#/components/responses/PayloadTooLarge" }
         "422": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "429": { $ref: "../schemas/v1/common.yaml#/components/responses/TooManyRequests" }
 
   /orders/{order_id}:
     parameters:
@@ -93,6 +99,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/OrderResponse" }
+        "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "404": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
     patch:
@@ -117,8 +124,10 @@ paths:
               schema: { $ref: "#/components/schemas/OrderResponse" }
         "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "403": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "404": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "412": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "413": { $ref: "../schemas/v1/common.yaml#/components/responses/PayloadTooLarge" }
         "422": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
     put:
       operationId: replace_order
@@ -142,8 +151,10 @@ paths:
               schema: { $ref: "#/components/schemas/OrderResponse" }
         "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "403": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "404": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "412": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "413": { $ref: "../schemas/v1/common.yaml#/components/responses/PayloadTooLarge" }
         "422": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
     delete:
       operationId: delete_order
@@ -153,7 +164,9 @@ paths:
         - $ref: "../schemas/v1/common.yaml#/components/parameters/IfMatch"
       responses:
         "204": { $ref: "../schemas/v1/common.yaml#/components/responses/NoContent" }
+        "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "403": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "404": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "412": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
 
@@ -175,9 +188,11 @@ paths:
           description: Cancelled
           headers:
             X-Request-Id: { $ref: "../schemas/v1/common.yaml#/components/headers/XRequestId" }
+            ETag: { $ref: "../schemas/v1/common.yaml#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/OrderResponse" }
+        "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "403": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "404": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
@@ -202,7 +217,10 @@ paths:
                 period_end_date: { $ref: "../schemas/v1/common.yaml#/components/schemas/Date" }
       responses:
         "202": { $ref: "../schemas/v1/common.yaml#/components/responses/Accepted" }
+        "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "403": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
+        "413": { $ref: "../schemas/v1/common.yaml#/components/responses/PayloadTooLarge" }
         "422": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
 
   /jobs/{job_id}:
@@ -223,6 +241,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "../schemas/v1/common.yaml#/components/schemas/JobResponse" }
+        "400": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "401": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
         "404": { $ref: "../schemas/v1/common.yaml#/components/responses/Error" }
 
@@ -244,24 +263,27 @@ components:
       required: [product_id, quantity, unit_price]
       properties:
         product_id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
-        quantity: { type: integer, minimum: 1 }
+        quantity: { type: integer, minimum: 1, maximum: 1000 }
         unit_price: { $ref: "../schemas/v1/common.yaml#/components/schemas/Money" }
     Order:
       type: object
-      required: [id, order_number, status, items, shipping_address_id, total_amount, note, created_at, updated_at, version]
+      required: [id, order_number, customer_id, status, items, shipping_address_id, total_amount, note, created_at, updated_at, version]
       properties:
         id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
-        order_number: { type: string }
+        order_number: { type: string, maxLength: 32 }
+        customer_id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
         status: { $ref: "#/components/schemas/OrderStatus" }
         items:
           type: array
+          minItems: 1
+          maxItems: 100
           items: { $ref: "#/components/schemas/OrderItem" }
         shipping_address_id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
         total_amount:
           readOnly: true
           allOf:
             - $ref: "../schemas/v1/common.yaml#/components/schemas/Money"
-        note: { type: [string, "null"] }
+        note: { type: [string, "null"], maxLength: 500 }
         created_at: { $ref: "../schemas/v1/common.yaml#/components/schemas/Timestamp" }
         updated_at: { $ref: "../schemas/v1/common.yaml#/components/schemas/Timestamp" }
         version: { type: integer, minimum: 1 }
@@ -285,12 +307,13 @@ components:
         items:
           type: array
           minItems: 1
+          maxItems: 100
           items:
             type: object
             required: [product_id, quantity]
             properties:
               product_id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
-              quantity: { type: integer, minimum: 1 }
+              quantity: { type: integer, minimum: 1, maximum: 1000 }
         shipping_address_id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
         note: { type: [string, "null"], maxLength: 500 }
     UpdateOrderRequest:
@@ -305,11 +328,12 @@ components:
         items:
           type: array
           minItems: 1
+          maxItems: 100
           items:
             type: object
             required: [product_id, quantity]
             properties:
               product_id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
-              quantity: { type: integer, minimum: 1 }
+              quantity: { type: integer, minimum: 1, maximum: 1000 }
         shipping_address_id: { $ref: "../schemas/v1/common.yaml#/components/schemas/Id" }
         note: { type: [string, "null"], maxLength: 500 }

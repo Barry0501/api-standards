@@ -297,6 +297,68 @@ def test_two_files_of_one_project_share_ids(tmp_path):
     assert "entity 'Order'" in msgs and "resource 'orders'" in msgs and "action name 'list_orders'" in msgs
 
 
+def test_the_orders_sample_marks_what_a_create_must_send():
+    fields = orders()["entities"]["Order"]["fields"]
+    assert {n for n, f in fields.items() if f.get("required")} == {"items", "shipping_address_id"}
+
+
+@pytest.mark.parametrize("field", ["order_number", "total_amount"])
+def test_a_read_only_field_cannot_be_required(tmp_path, field):
+    data = orders()
+    data["entities"]["Order"]["fields"][field]["required"] = True
+    findings, code = run_data(tmp_path, data)
+    assert code == 1 and rules_of(findings) == {"ONT-003"}
+    assert "required" in findings[0]["message"]
+
+
+def test_a_create_takes_every_required_field(tmp_path):
+    data = orders()
+    data["actions"]["ORD-ACT-003"]["input"] = ["items", "note"]
+    findings, code = run_data(tmp_path, data)
+    assert code == 1 and rules_of(findings) == {"ONT-007"}
+    assert "shipping_address_id" in findings[0]["message"] and "required" in findings[0]["message"]
+
+
+def test_a_get_that_returns_version_is_on_a_versioned_entity(tmp_path):
+    """HDR-005 asks for ETag and If-Match wherever a GET returns version; versioned is what makes them generated."""
+    data = orders()
+    del data["entities"]["Order"]["versioned"]
+    findings, code = run_data(tmp_path, data)
+    assert code == 1 and rules_of(findings) == {"ONT-007"}
+    assert "versioned" in findings[0]["message"]
+
+
+def _embedded(data, **parent):
+    data["entities"]["Trail"] = {"description": "One step", "embedded": True,
+                                 "fields": {"code": {"type": "string", "class": "INTERNAL", "max_length": 8, "required": True}}}
+    data["entities"]["Order"]["fields"]["trail"] = {"type": "list", "of": "Trail", "class": "INTERNAL", "max_items": 5, **parent}
+
+
+@pytest.mark.parametrize("parent", [{"read_only": True}, {"internal": True}], ids=["read_only", "internal"])
+def test_required_inside_an_entity_that_is_never_sent(tmp_path, parent):
+    data = orders()
+    _embedded(data, **parent)
+    findings, code = run_data(tmp_path, data)
+    assert code == 1 and rules_of(findings) == {"ONT-003"}
+    assert "Trail" in findings[0]["target"] and "required" in findings[0]["message"]
+
+
+def test_required_inside_an_entity_that_is_sent(tmp_path):
+    data = orders()
+    _embedded(data)
+    for aid in ("ORD-ACT-003", "ORD-ACT-005"):
+        data["actions"][aid]["input"].append("trail")
+    assert run_data(tmp_path, data) == ([], 0)
+
+
+def test_required_inside_an_output_entity(tmp_path):
+    data = orders()
+    data["entities"]["OrderTotals"] = {"description": "Figures", "embedded": True, "role": "output",
+                                       "fields": {"total": {"type": "integer", "class": "INTERNAL", "required": True}}}
+    findings, code = run_data(tmp_path, data)
+    assert code == 1 and rules_of(findings) == {"ONT-003"}
+
+
 def test_json_output_is_machine_readable(capsys):
     assert co.main([str(ORDERS), "--format", "json"]) == 0
     assert json.loads(capsys.readouterr().out) == {"exit_code": 0, "findings": []}
