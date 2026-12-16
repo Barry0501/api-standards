@@ -53,10 +53,14 @@ Found on 2026-12-16. Each one has to be solved before the work it blocks can sta
 
 ### B2 open points
 
-- A field has `nullable` but no `required`, so "may be left out, but may not be sent as `null`" cannot be said.
-- There is no place for the server URL or the session cookie name.
-- It is not written how the declared status codes follow from an action (the sample spec has `403` on cancel but not on update).
-- The sample spec has `export_sales_report` and `GET /jobs/{job_id}`; the orders ontology has neither. Decide whether they are in scope for phase 2.
+All four decided on 2026-12-16 by the repo owner. The rules that follow from them are in [ontology/README.md](../ontology/README.md#from-a-module-to-a-spec).
+
+| Open point | Decision |
+| --- | --- |
+| A field has `nullable` but no `required` | New field key `required: true`; a field without it may be left out of a create, command or job body |
+| No place for the server URL or the session cookie name | The generator always writes the relative URL `/v1`. The cookie name already is in the service config (`session_cookie_name`) |
+| How the declared status codes follow from an action | Derived by a fixed table; nobody lists them by hand |
+| Whether `export_sales_report` and `GET /jobs/{job_id}` are in phase 2 | Yes. The orders ontology has the job action, and a module with a job action gets the shared endpoint |
 
 ## Work, by priority
 

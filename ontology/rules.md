@@ -21,7 +21,7 @@ An action id is what waivers, findings and traces name (`ontology.action_id`, AP
 <a id="ont-003"></a>
 ### ONT-003 Every reference resolves
 
-A field's `type` is a base type or `list`/`object`; `list` and `object` name an embedded entity (or, for `list`, a base type) in `of`; an `enum` has `values`; a limit (`max_length`, `pattern`, `format`, `minimum`, `maximum`, `scale`, `values`) is used only on a type that takes it, and a `pattern` compiles. Only base system fields take `only_when`.
+A field's `type` is a base type or `list`/`object`; `list` and `object` name an embedded entity (or, for `list`, a base type) in `of`; an `enum` has `values`; a limit (`max_length`, `pattern`, `format`, `minimum`, `maximum`, `scale`, `values`) is used only on a type that takes it, and a `pattern` compiles. Only base system fields take `only_when`. A field is `required: true` only where a client can send it: not a `read_only` or `internal` field, and not a field of an embedded entity that no request body contains.
 
 A resource entity has `resource` and `deletion` (`soft`, `hard` or `never`); its `owner`, when set, is a read-only `id` field. An embedded entity has none of `resource`, `deletion`, `owner`, `versioned`; its `role` is `both` (default), `input` (only sent: never the `of` of a stored field) or `output` (only returned, through `returns`).
 
@@ -67,7 +67,7 @@ The base `action_kinds` say what each kind takes and returns:
 | `job` | the fields it names; needs `verb` and `nfr.async: true` (REL-006) | the shared Job |
 | `summary` | none; needs `verb` | the embedded entity in `returns` |
 
-`input` and `output` are allowlists (API-06): listed, never implied. A client never sends a `read_only` or `internal` field; a response never holds an `internal` one (API-03). Every string a client can send has `max_length` and every list `max_items` (API-14). A body key appears once, and a field is set by one body key. Only a `list` or `summary` takes `filters`, only a `list` takes `sort`, only an item kind is `addressed_by`. An entity with `deletion: never` has no `delete` action. A read is never `critical`; `nfr.async` is true exactly for a `job`.
+`input` and `output` are allowlists (API-06): listed, never implied. A `create` takes every writable field marked `required: true`. A `get` returns `version` only from an entity with `versioned: true`, since HDR-005 then asks for `ETag` and `If-Match`. A client never sends a `read_only` or `internal` field; a response never holds an `internal` one (API-03). Every string a client can send has `max_length` and every list `max_items` (API-14). A body key appears once, and a field is set by one body key. Only a `list` or `summary` takes `filters`, only a `list` takes `sort`, only an item kind is `addressed_by`. An entity with `deletion: never` has no `delete` action. A read is never `critical`; `nfr.async` is true exactly for a `job`.
 
 <a id="ont-008"></a>
 ### ONT-008 Every action declares the auth schemes it accepts

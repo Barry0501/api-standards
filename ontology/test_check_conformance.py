@@ -2,8 +2,8 @@
 
 Run: python3 -m pytest ontology/test_check_conformance.py
 
-The matching spec is examples/orders.openapi.yaml plus the few changes in matching(): that sample was written by
-hand and is not exactly the orders ontology (test_the_hand_written_sample_is_not_a_match).
+The matching spec is examples/orders.openapi.yaml as it is: the sample is the orders ontology written out by hand,
+and every wrong spec below is that file with one thing changed. A change to the orders ontology changes the sample.
 """
 import copy
 import shutil
@@ -23,23 +23,23 @@ SAMPLE = ROOT / "examples" / "orders.openapi.yaml"
 COMMON = "../schemas/v1/common.yaml#/components"
 
 
-def sample() -> dict:
-    return yaml.safe_load(SAMPLE.read_text(encoding="utf-8"))
+# The failure statuses of each operation, written out by hand from the table in ontology/README.md. It is not
+# computed here on purpose: a test that derived them the way the checker does would agree with any mistake in it.
+FAILURES = {
+    ("get", "/orders"): "400 401 403 429",
+    ("post", "/orders"): "400 401 403 409 413 422 429",
+    ("get", "/orders/{order_id}"): "400 401 404",
+    ("patch", "/orders/{order_id}"): "400 401 403 404 412 413 422",
+    ("put", "/orders/{order_id}"): "400 401 403 404 412 413 422",
+    ("delete", "/orders/{order_id}"): "400 401 403 404 412",
+    ("post", "/orders/{order_id}/cancel"): "400 401 403 404 409",
+    ("post", "/reports/sales-export"): "400 401 403 413 422",
+    ("get", "/jobs/{job_id}"): "400 401 404",
+}
 
 
 def matching() -> dict:
-    d = sample()
-    del d["paths"]["/reports/sales-export"], d["paths"]["/jobs/{job_id}"]     # not actions of the module
-    listing = d["paths"]["/orders"]["get"]
-    listing["parameters"] = [p for p in listing["parameters"] if not p.get("$ref", "").endswith("/Query")]   # no search
-    s = d["components"]["schemas"]
-    s["Order"]["properties"]["customer_id"] = {"$ref": f"{COMMON}/schemas/Id"}
-    s["Order"]["required"].append("customer_id")
-    for name in ("CreateOrderRequest", "ReplaceOrderRequest"):
-        items = s[name]["properties"]["items"]
-        items["maxItems"] = 100
-        items["items"]["properties"]["quantity"]["maximum"] = 1000
-    return d
+    return yaml.safe_load(SAMPLE.read_text(encoding="utf-8"))
 
 
 def compare(tmp_path: Path, spec: dict, ontology: dict | None = None):
@@ -55,8 +55,14 @@ def compare(tmp_path: Path, spec: dict, ontology: dict | None = None):
     return cc.run(module, spec_path)
 
 
-def test_a_spec_that_says_what_the_ontology_says_passes(tmp_path):
-    assert compare(tmp_path, matching()) == ([], 0)
+def test_the_sample_spec_says_what_the_orders_ontology_says():
+    assert cc.run(ORDERS, SAMPLE) == ([], 0)
+
+
+@pytest.mark.parametrize("method,path", sorted(FAILURES))
+def test_the_sample_declares_the_failure_statuses_of_the_table(method, path):
+    responses = matching()["paths"][path][method]["responses"]
+    assert {c for c in responses if not c.startswith("2")} == set(FAILURES[method, path].split())
 
 
 def test_the_spec_that_fooled_tier_1_fails(tmp_path):
@@ -74,14 +80,6 @@ def test_the_spec_that_fooled_tier_1_fails(tmp_path):
                     "DELETE /orders/{order_id}:", "POST /orders/{order_id}/cancel:"):
         assert missing in text, f"{missing} was not reported:\n{text}"
     assert "total_amount" in text and "status" in text
-
-
-def test_the_hand_written_sample_is_not_a_match(tmp_path):
-    problems, code = compare(tmp_path, sample())
-    text = "\n".join(problems)
-    assert code == 1
-    for words in ("customer_id", "maxItems", "maximum", "'q'", "/reports/sales-export", "/jobs/{job_id}"):
-        assert words in text, f"{words} was not reported:\n{text}"
 
 
 def op(d, method, path):
@@ -236,7 +234,7 @@ STATUS = "#/components/schemas/OrderStatus"
 # Found by the independent review of the first version: each of these was reported as a match.
 WRONG.update({
     # a path that collided with a real one
-    "public delete behind /v1": (rogue("/v1/orders/{order_id}", "delete"), ["purge"]),
+    "public delete behind /v1": (rogue("/v1/orders/{order_id}", "delete"), ["DELETE /v1/orders/{order_id}", "no REST action"]),
     "operation under another version": (rogue("/v2/orders", "get"), ["/v2/orders", "no REST action"]),
     # $ref siblings and allOf
     "field added beside a $ref": (set_prop("OrderResponse", "data", {
@@ -354,6 +352,152 @@ def test_a_spec_it_cannot_read_never_raises(tmp_path, name):
     UNREADABLE[name](d)
     problems, code = compare(tmp_path, d)
     assert code in (1, 2) and problems
+
+
+EXPORT = "/reports/sales-export"
+JOB = "/jobs/{job_id}"
+
+
+def add_status(method, path, code):
+    return lambda d: op(d, method, path)["responses"].update({code: {"$ref": f"{COMMON}/responses/Error"}})
+
+
+def drop_status(method, path, code):
+    return lambda d: op(d, method, path)["responses"].pop(code)
+
+
+def export_schema(d):
+    return op(d, "post", EXPORT)["requestBody"]["content"]["application/json"]["schema"]
+
+
+# The decisions of 2026-12-16 (docs/roadmap.md, B2): required fields, the server URL, failure statuses, jobs.
+WRONG.update({
+    # required: true in the ontology, and only that, is required in a create, command or job body
+    "create: required field optional": (lambda d: schema(d, "CreateOrderRequest")["required"].remove("items"),
+                                        ["POST /orders", "'items'", "must be required"]),
+    "create: optional field required": (lambda d: schema(d, "CreateOrderRequest")["required"].append("note"),
+                                        ["POST /orders", "'note'", "must not be required"]),
+    "create: nested required field optional": (lambda d: schema(d, "CreateOrderRequest")["properties"]["items"]["items"]
+                                               .update(required=["product_id"]), ["items[].quantity", "must be required"]),
+    "update: a field required": (lambda d: schema(d, "UpdateOrderRequest").update(required=["note"]),
+                                 ["PATCH", "'note'", "must not be required"]),
+    "body itself optional": (lambda d: op(d, "post", "/orders")["requestBody"].pop("required"),
+                             ["POST /orders", "request body must be required"]),
+    "required names no field": (lambda d: schema(d, "CreateOrderRequest")["required"].append("coupon"),
+                                ["POST /orders", "coupon"]),
+    # the server URL is /v1
+    "absolute server URL": (lambda d: d.update(servers=[{"url": "https://api.example.internal/v1"}]), ["servers", "/v1"]),
+    "no servers": (lambda d: d.pop("servers"), ["servers", "/v1"]),
+    "a second server": (lambda d: d["servers"].append({"url": "/v2"}), ["servers", "/v2"]),
+    "servers on an operation": (lambda d: op(d, "get", ITEM).update(servers=[{"url": "https://elsewhere.test"}]),
+                                ["GET /orders/{order_id}", "servers"]),
+    "servers on a path": (lambda d: d["paths"][ITEM].update(servers=[{"url": "https://elsewhere.test"}]),
+                          ["/orders/{order_id}", "servers"]),
+    # failure statuses
+    "403 missing on a write": (drop_status("patch", ITEM, "403"), ["PATCH", "403", "not declared"]),
+    "403 missing on a list": (drop_status("get", "/orders", "403"), ["GET /orders", "403"]),
+    "403 on a get": (add_status("get", ITEM, "403"), ["GET /orders/{order_id}", "403", "does not give"]),
+    "404 missing": (drop_status("delete", ITEM, "404"), ["DELETE", "404"]),
+    "404 on a create": (add_status("post", "/orders", "404"), ["POST /orders", "404", "does not give"]),
+    "400 missing with two schemes": (drop_status("get", ITEM, "400"), ["GET /orders/{order_id}", "400"]),
+    "413 missing": (drop_status("put", ITEM, "413"), ["PUT", "413"]),
+    "413 without a body": (add_status("delete", ITEM, "413"), ["DELETE", "413"]),
+    "422 without a body": (add_status("post", CANCEL, "422"), ["cancel", "422"]),
+    "409 missing on a critical write": (drop_status("post", "/orders", "409"), ["POST /orders", "409"]),
+    "409 on a write that is not critical": (add_status("patch", ITEM, "409"), ["PATCH", "409"]),
+    "412 missing": (drop_status("delete", ITEM, "412"), ["DELETE", "412"]),
+    "429 missing": (drop_status("get", "/orders", "429"), ["GET /orders", "429"]),
+    "429 without a rate limit": (add_status("patch", ITEM, "429"), ["PATCH", "429"]),
+    "500 declared": (add_status("get", "/orders", "500"), ["GET /orders", "500"]),
+    "a default response": (add_status("get", "/orders", "default"), ["GET /orders", "default"]),
+    # jobs
+    "job action missing": (lambda d: d["paths"].pop(EXPORT), ["POST /reports/sales-export", "missing"]),
+    "job answers 200": (lambda d: op(d, "post", EXPORT)["responses"].update(
+        {"200": op(d, "post", EXPORT)["responses"].pop("202")}), ["sales-export", "202"]),
+    "job returns something else": (lambda d: op(d, "post", EXPORT)["responses"].update(
+        {"202": copy.deepcopy(op(d, "get", ITEM)["responses"]["200"])}), ["sales-export", "JobResponse"]),
+    "job input missing": (lambda d: export_schema(d)["properties"].pop("period_end_date"),
+                          ["sales-export", "period_end_date", "missing"]),
+    "job input optional": (lambda d: export_schema(d).update(required=["period_start_date"]),
+                           ["sales-export", "period_end_date", "must be required"]),
+    "date is a plain string": (lambda d: export_schema(d)["properties"].update(period_end_date={"type": "string"}),
+                               ["period_end_date", "Date"]),
+    "job poll missing": (lambda d: d["paths"].pop(JOB), ["GET /jobs/{job_id}", "missing"]),
+    "job poll renamed": (lambda d: op(d, "get", JOB).update(operationId="job_status"), ["GET /jobs/{job_id}", "get_job"]),
+    "job poll public": (lambda d: op(d, "get", JOB).update(security=[]), ["GET /jobs/{job_id}", "security"]),
+    "job poll returns something else": (lambda d: op(d, "get", JOB)["responses"].update(
+        {"200": copy.deepcopy(op(d, "get", ITEM)["responses"]["200"])}), ["GET /jobs/{job_id}", "JobResponse"]),
+    "job poll without 404": (drop_status("get", JOB, "404"), ["GET /jobs/{job_id}", "404"]),
+    "job poll with a query": (lambda d: op(d, "get", JOB)["parameters"].append(
+        {"name": "verbose", "in": "query", "schema": {"type": "string"}}), ["GET /jobs/{job_id}", "verbose"]),
+})
+
+
+def test_no_job_action_means_no_poll_endpoint(tmp_path):
+    o = yaml.safe_load(ORDERS.read_text(encoding="utf-8"))
+    del o["actions"]["ORD-ACT-010"], o["entities"]["Report"], o["permissions"]["orders.export"]
+    d = matching()
+    del d["paths"][EXPORT]
+    problems, code = compare(tmp_path, d, ontology=o)
+    assert code == 1 and problems == ["GET /jobs/{job_id}: no REST action of the ontology gives this operation"]
+
+
+def test_with_one_auth_scheme_a_get_has_no_400(tmp_path):
+    """400 on a get exists only because an API with both schemes refuses a request that carries both (HDR-003)."""
+    o = yaml.safe_load(ORDERS.read_text(encoding="utf-8"))
+    for a in o["actions"].values():
+        a["auth"], a["exposure"] = ["cookie"], ["rest"]
+        a.pop("mcp_confirmation", None)
+    d = matching()
+    d["security"] = [{"SessionCookie": []}]
+    problems, code = compare(tmp_path, d, ontology=o)
+    assert code == 1
+    assert sorted(problems) == sorted(
+        f"{where}: status 400 is declared, the table does not give it to this operation"
+        for where in ("GET /orders/{order_id}", "GET /jobs/{job_id}"))
+
+
+def test_the_status_of_a_module_error_is_added(tmp_path):
+    o = yaml.safe_load(ORDERS.read_text(encoding="utf-8"))
+    o["errors"]["ORDER_TOO_OLD"] = {"http": 422, "meaning": "The order is older than a year"}
+    o["actions"]["ORD-ACT-007"]["errors"].append("ORDER_TOO_OLD")
+    d = matching()
+    op(d, "post", CANCEL)["responses"]["422"] = {"$ref": f"{COMMON}/responses/Error", "x-error-codes": ["ORDER_TOO_OLD"]}
+    assert compare(tmp_path, d, ontology=o) == ([], 0)
+
+
+def servers_beside_a_ref(d):
+    d["components"]["pathItems"] = {"Item": d["paths"][ITEM]}
+    d["paths"][ITEM] = {"$ref": "#/components/pathItems/Item", "servers": [{"url": "https://elsewhere.test/v2"}]}
+
+
+# Found by the independent review of the version with jobs and statuses: each of these was reported as a match.
+WRONG.update({
+    "servers on the job poll": (lambda d: op(d, "get", JOB).update(servers=[{"url": "https://elsewhere.test"}]),
+                                ["GET /jobs/{job_id}", "servers"]),
+    "job poll marked critical": (lambda d: op(d, "get", JOB).update({"x-critical-write": True}),
+                                 ["GET /jobs/{job_id}", "x-critical-write"]),
+    "job poll with a module error": (lambda d: op(d, "get", JOB)["responses"].update({"404": {
+        "$ref": f"{COMMON}/responses/Error", "x-error-codes": ["ORDER_ALREADY_SHIPPED"]}}),
+        ["GET /jobs/{job_id}", "ORDER_ALREADY_SHIPPED"]),
+    "servers beside a path item $ref": (servers_beside_a_ref, ["/orders/{order_id}", "servers"]),
+    "429 without Retry-After": (lambda d: op(d, "get", "/orders")["responses"].update(
+        {"429": {"$ref": f"{COMMON}/responses/Error"}}), ["GET /orders", "429", "TooManyRequests"]),
+})
+
+
+def test_a_resource_named_jobs_beside_a_job_action_is_not_supported(tmp_path):
+    """Its GET /jobs/{job_id} and the shared one would be the same operation."""
+    o = yaml.safe_load(ORDERS.read_text(encoding="utf-8"))
+    o["entities"]["Job"] = {"description": "A job posting", "resource": "jobs", "deletion": "never",
+                            "fields": {"title": {"type": "string", "class": "INTERNAL", "read_only": True}}}
+    o["permissions"]["postings.read"] = {"description": "See postings"}
+    o["actions"]["ORD-ACT-011"] = {"name": "get_posting", "kind": "get", "entity": "Job",
+                                   "access": [{"permission": "postings.read", "scope": "all"}], "output": ["id", "title"],
+                                   "exposure": ["rest"], "auth": ["cookie", "bearer"], "nfr": {"critical": False},
+                                   "description": "Get a posting"}
+    problems, code = compare(tmp_path, matching(), ontology=o)
+    assert code == 2 and "not supported yet" in "\n".join(problems), problems
 
 
 @pytest.mark.parametrize("name", sorted(WRONG))

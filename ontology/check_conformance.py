@@ -8,12 +8,13 @@ the spec with the ontology it is generated from, in both directions (nothing mis
 
 - one operation per action exposed on rest, at the path and method of its kind, with its operationId;
 - the success status, and the fields of the response, down into embedded entities: names, types, null, enum values;
-- the fields of the request body and their limits;
+- the fields of the request body, which of them are required, and their limits;
 - filters, sort, pagination, If-Match on a versioned entity, Idempotency-Key on a critical write;
-- security against auth; x-error-codes against the action's errors.
+- security against auth; the failure statuses against the table in ontology/README.md; x-error-codes against the
+  action's errors;
+- the server URL, which is /v1, and GET /jobs/{job_id}, which exists exactly when the module has a job action.
 
-Not compared: what the ontology cannot say yet (docs/roadmap.md, B2: which fields a request requires, server URL,
-cookie name, the declared failure statuses), prose, and access (permissions do not appear in a spec).
+Not compared: the cookie's name (the service's config), prose, and access (permissions do not appear in a spec).
 
 Exit code: 0 they match, 1 they differ, 2 the comparison could not run or met something it does not support yet.
 A development check for the generator: it emits no rule codes and is not a gate stage.
@@ -39,8 +40,11 @@ KINDS = {
     "replace": ("put", True, "200"),
     "delete": ("delete", True, "204"),
     "command": ("post", True, "200"),
+    "job": ("post", False, "202"),
 }
-SHARED = {"id": "Id", "timestamp": "Timestamp", "money": "Money"}
+SERVERS = [{"url": "/v1"}]
+JOB_PATH = "/jobs/{job_id}"
+SHARED = {"id": "Id", "timestamp": "Timestamp", "date": "Date", "money": "Money"}
 PLAIN = {"string": "string", "integer": "integer", "boolean": "boolean", "enum": "string"}
 # ontology key -> OpenAPI keyword
 LIMITS = {"max_length": "maxLength", "pattern": "pattern", "format": "format", "minimum": "minimum",
@@ -182,10 +186,33 @@ def snake(pascal: str) -> str:
     return re.sub(r"(?<!^)(?=[A-Z])", "_", pascal).lower()
 
 
+def failure_statuses(kind: str, on_item: bool, has_body: bool, has_query: bool, if_match: bool, critical: bool,
+                     rate_limited: bool, both_schemes: bool, error_statuses: set[str]) -> set[str]:
+    """The 4xx an operation that needs a session declares: the table in ontology/README.md. 500 and 503 are never
+    declared."""
+    when = {
+        # both_schemes: a request with the cookie and a token is refused on every operation (HDR-003)
+        "400": has_body or has_query or if_match or critical or both_schemes,
+        "401": True,
+        # every write checks Origin (HDR-003), and a list can be refused as a whole; an item one may not read is 404
+        "403": kind != "get",
+        "404": on_item,
+        "409": critical,
+        "412": if_match,
+        "413": has_body,
+        "422": has_body,
+        "429": rate_limited,
+    }
+    return {code for code, applies in when.items() if applies} | error_statuses
+
+
 def unsupported(module: dict, base: dict) -> list[str]:
     """What the module uses that this check cannot compare yet. It never passes what it did not look at."""
     out = []
     entities = module["entities"]
+    rest = [a for a in module["actions"].values() if "rest" in a["exposure"]]
+    if any(a["kind"] == "job" for a in rest) and any(entities[a["entity"]].get("resource") == "jobs" for a in rest):
+        out.append("a resource named jobs in a module with a job action (both want GET /jobs/{job_id})")
     for aid, a in module["actions"].items():
         if "rest" not in a["exposure"]:
             continue
@@ -221,6 +248,10 @@ class Comparison:
         self.entities = module["entities"]
         self.problems: list[str] = []
         self.where = ""
+        rest = [a for a in module["actions"].values() if "rest" in a["exposure"]]
+        self.both_schemes = {s for a in rest for s in a.get("auth") or []} >= {"cookie", "bearer"}
+        self.jobs = [a for a in rest if a["kind"] == "job"]
+        self.catalog = co.load_yaml(co.CATALOG)["codes"]
 
     def say(self, message: str) -> None:
         self.problems.append(f"{self.where}: {message}")
@@ -228,10 +259,14 @@ class Comparison:
     # ---------- operations ----------
 
     def run(self) -> list[str]:
+        servers = self.spec.root.get("servers")
+        if servers != SERVERS:
+            self.problems.append(f"servers is {servers!r}; a generated spec has exactly one, the relative URL /v1")
         actual = {}
-        for raw, item in (self.spec.root.get("paths") or {}).items():
+        for path, item in self.spec.root["paths"].items():
+            if self.path_has_servers(item):
+                self.problems.append(f"{path}: servers on a path overrides /v1")
             item, file, _ = self.spec.deref(item, self.spec.path)
-            path = re.sub(r"^/v1(?=/)", "", raw)      # URL-001: the version may start every path
             for method in METHODS:
                 if method in item:
                     if (method, path) in actual:
@@ -258,12 +293,70 @@ class Comparison:
                 self.operation(a, entity, status, id_param if on_item else None, *found)
             except SpecError as e:
                 self.say(str(e))
+        if self.jobs:
+            self.where = f"GET {JOB_PATH}"
+            found = actual.pop(("get", JOB_PATH), None)
+            if found is None:
+                self.say("operation is missing (the module has a job action, and a job is followed here)")
+            else:
+                try:
+                    self.poll(*found)
+                except SpecError as e:
+                    self.say(str(e))
         for method, path in actual:
             self.where = f"{method.upper()} {path}"
             self.say("no REST action of the ontology gives this operation")
         return self.problems
 
+    def path_has_servers(self, node) -> bool:
+        """servers on the path item, beside its $ref or in what the $ref reaches."""
+        file, seen = self.spec.path, set()
+        while isinstance(node, dict):
+            if "servers" in node:
+                return True
+            if "$ref" not in node:
+                break
+            node, file, key = self.spec.follow(node["$ref"], file)
+            if key in seen:
+                break
+            seen.add(key)
+        return False
+
+    def poll(self, op: dict, shared_params: list, file: Path) -> None:
+        """GET /jobs/{job_id} (REL-006): no action declares it; every job action of the module needs it."""
+        if op.get("operationId") != "get_job":
+            self.say(f"operationId is {op.get('operationId')!r}, the shared endpoint is named 'get_job'")
+        responses = {str(code): r for code, r in (op.get("responses") or {}).items()}
+        success = sorted(c for c in responses if c.startswith("2"))
+        if success != ["200"]:
+            self.say(f"it answers 200, the spec declares {', '.join(success) or 'no 2xx'}")
+        if "200" in responses:
+            self.job_body("200", responses["200"], file)
+        if op.get("requestBody") is not None:
+            self.say("it has no request body")
+        if "servers" in op:
+            self.say("servers on an operation overrides /v1")
+        if op.get("x-critical-write"):
+            self.say("x-critical-write is set on a read")
+        self.errors([], responses, file)
+        found = self.collect(op, shared_params, file)
+        self.compare_parameters({("path", "job_id")}, found)
+        auth = sorted({s for a in self.jobs for s in a["auth"]})
+        self.security(auth, op)
+        self.statuses(responses, file,
+                      failure_statuses("get", True, False, False, False, False, False, self.both_schemes, set()))
+
+    def job_body(self, status: str, node, file: Path) -> None:
+        node, file, _ = self.spec.deref(node, file)
+        if not isinstance(node, dict):
+            raise SpecError(f"response {status} is empty")
+        body = self.body(node, file, f"response {status}")
+        if body is None or body.shared != "JobResponse" or body.nullable or body.unread:
+            self.say(f"response {status} must be the shared schema JobResponse of common.yaml")
+
     def operation(self, a: dict, entity: dict, status: str, id_param, op: dict, shared_params: list, file: Path) -> None:
+        if "servers" in op:
+            self.say("servers on an operation overrides /v1")
         if op.get("operationId") != a["name"]:
             self.say(f"operationId is {op.get('operationId')!r}, the action is named {a['name']!r}")
         fields = co.entity_fields(entity, self.base, self.module["module"]["tenancy"])
@@ -272,11 +365,32 @@ class Comparison:
         if success != [status]:
             self.say(f"a {a['kind']} action answers {status}, the spec declares {', '.join(success) or 'no 2xx'}")
         if status in responses:
-            self.response(a, fields, status, responses[status], file)
+            if a["kind"] == "job":
+                self.job_body(status, responses[status], file)
+            else:
+                self.response(a, fields, status, responses[status], file)
         self.request(a, fields, op, file)
         self.parameters(a, entity, id_param, op, shared_params, file)
-        self.security(a, op)
-        self.errors(a, responses, file)
+        self.security(a["auth"], op)
+        self.errors(a.get("errors") or [], responses, file)
+        self.statuses(responses, file, failure_statuses(
+            a["kind"], id_param is not None, bool(a.get("input")), a["kind"] == "list",
+            bool(entity.get("versioned")) and a["kind"] in ("update", "replace", "delete"), a["nfr"]["critical"],
+            bool(a["nfr"].get("rate_per_minute")), self.both_schemes,
+            {str(self.error_status(c)) for c in a.get("errors") or []}))
+
+    def statuses(self, responses: dict, file: Path, wanted: set[str]) -> None:
+        have = {c for c in responses if not c.startswith("2")}
+        for code in sorted(wanted - have):
+            self.say(f"status {code} is not declared, the table gives it to this operation")
+        for code in sorted(have - wanted):
+            self.say(f"status {code} is declared, the table does not give it to this operation")
+        if "429" in wanted & have and self.spec.deref(responses["429"], file)[2] != "TooManyRequests":
+            self.say("status 429 must $ref the shared response TooManyRequests of common.yaml, which has Retry-After")
+
+    def error_status(self, code: str) -> int:
+        declared = self.module.get("errors") or {}
+        return (declared.get(code) or self.catalog[code])["http"]
 
     # ---------- bodies ----------
 
@@ -346,7 +460,7 @@ class Comparison:
             data = Value(self.spec, *data.items)
             label += "[]"
         wanted = {n: (n, fields[n]) for n in a["output"]}
-        self.object(data, wanted, f"response {status}", label, "", sending=False, all_required=True)
+        self.object(data, wanted, f"response {status}", label, "", sending=False, rule="all")
 
     def request(self, a: dict, fields: dict, op: dict, file: Path) -> None:
         names = a.get("input") or []
@@ -359,27 +473,33 @@ class Comparison:
             self.say(f"request body is missing (input: {', '.join(names)})")
             return
         node, file, _ = self.spec.deref(node, file)
+        if node.get("required") is not True:
+            self.say("request body must be required")
         body = self.body(node, file, "request")
         if body is None:
             self.say("request body has no application/json schema")
             return
         wanted = {n: (n, fields[n]) for n in names}
-        self.object(body, wanted, "request", "request", "", sending=True, all_required=a["kind"] == "replace")
+        rule = {"replace": "all", "update": "none"}.get(a["kind"], "marked")
+        self.object(body, wanted, "request", "request", "", sending=True, rule=rule)
 
-    def object(self, value: Value, wanted: dict, label: str, where: str, prefix: str, sending: bool,
-               all_required: bool) -> None:
+    def object(self, value: Value, wanted: dict, label: str, where: str, prefix: str, sending: bool, rule: str) -> None:
+        """rule: which fields are required. all (a response, a replace), none (an update), marked (required: true)."""
         if not self.is_object(value, where):
             return
         for name in sorted(set(wanted) - set(value.properties)):
             self.say(f"{label}: field {prefix + name!r} is missing")
         for name in sorted(set(value.properties) - set(wanted)):
             self.say(f"{label}: field {prefix + name!r} is not in the ontology for this action")
+        for name in sorted(value.required - set(value.properties)):
+            self.say(f"{label}: {prefix + name!r} is in required and is not a property")
         for name in sorted(set(wanted) & set(value.properties)):
-            if all_required and name not in value.required:
-                self.say(f"{label}: field {prefix + name!r} must be required")
-            self.field(Value(self.spec, *value.properties[name]), wanted[name][1], label, prefix + name, sending, all_required)
+            must = rule == "all" or (rule == "marked" and bool(wanted[name][1].get("required")))
+            if must != (name in value.required):
+                self.say(f"{label}: field {prefix + name!r} must {'' if must else 'not '}be required")
+            self.field(Value(self.spec, *value.properties[name]), wanted[name][1], label, prefix + name, sending, rule)
 
-    def field(self, value: Value, f: dict, label: str, path: str, sending: bool, all_required: bool) -> None:
+    def field(self, value: Value, f: dict, label: str, path: str, sending: bool, rule: str) -> None:
         def say(message: str) -> None:
             self.say(f"{label}: field {path!r} {message}")
 
@@ -420,15 +540,31 @@ class Comparison:
             inner = self.entities[f["of"]].get("fields") or {}
             keep = {n: (n, x) for n, x in inner.items()
                     if not x.get("internal") and not (sending and x.get("read_only"))}
-            self.object(Value(self.spec, *value.items), keep, label, f"{label} {path}[]", path + "[].", sending, all_required)
+            # a list is sent whole, so inside it an update is like a create
+            inner_rule = "marked" if rule == "none" else rule
+            self.object(Value(self.spec, *value.items), keep, label, f"{label} {path}[]", path + "[].", sending, inner_rule)
 
     # ---------- parameters ----------
 
-    def parameters(self, a: dict, entity: dict, id_param, op: dict, shared_params: list, file: Path) -> None:
+    def collect(self, op: dict, shared_params: list, file: Path) -> dict:
         found: dict[tuple[str, str], tuple] = {}
         for raw in list(shared_params) + list(op.get("parameters") or []):
             p, p_file, shared = self.spec.deref(raw, file)
             found[(p["in"], p["name"])] = (p, p_file, shared)
+        return found
+
+    def compare_parameters(self, wanted: set, found: dict) -> None:
+        for where, name in sorted(wanted - set(found)):
+            self.say(f"{where} parameter {name!r} is missing")
+        for where, name in sorted(set(found) - wanted):
+            self.say(f"{where} parameter {name!r} is not in the ontology for this action")
+        for where, name in sorted(wanted & set(found)):
+            required = where != "query"
+            if bool(found[(where, name)][0].get("required")) != required:
+                self.say(f"{where} parameter {name!r} must {'' if required else 'not '}be required")
+
+    def parameters(self, a: dict, entity: dict, id_param, op: dict, shared_params: list, file: Path) -> None:
+        found = self.collect(op, shared_params, file)
         fields = co.entity_fields(entity, self.base, self.module["module"]["tenancy"])
         wanted = set()
         if id_param:
@@ -446,15 +582,7 @@ class Comparison:
             wanted.add(("header", "If-Match"))
         if a["nfr"]["critical"]:
             wanted.add(("header", "Idempotency-Key"))
-        for where, name in sorted(wanted - set(found)):
-            self.say(f"{where} parameter {name!r} is missing")
-        for where, name in sorted(set(found) - wanted):
-            self.say(f"{where} parameter {name!r} is not in the ontology for this action")
-        for where, name in sorted(wanted & set(found)):
-            p = found[(where, name)][0]
-            required = where != "query"
-            if bool(p.get("required")) != required:
-                self.say(f"{where} parameter {name!r} must {'' if required else 'not '}be required")
+        self.compare_parameters(wanted, found)
         if a["kind"] == "list":
             self.query_schemas(a, fields, found)
         if bool(op.get("x-critical-write")) != bool(a["nfr"]["critical"]):
@@ -490,7 +618,7 @@ class Comparison:
 
     # ---------- security and errors ----------
 
-    def security(self, a: dict, op: dict) -> None:
+    def security(self, auth: list, op: dict) -> None:
         if op.get("x-public"):
             self.say("x-public is set, the action is not public")
         schemes = (self.spec.root.get("components") or {}).get("securitySchemes") or {}
@@ -507,13 +635,11 @@ class Comparison:
                 else:
                     kinds.append(f"unknown scheme {name}")
             got.append(" + ".join(kinds) or "none")
-        if sorted(got) != sorted(a["auth"]):
-            self.say(f"security accepts [{', '.join(sorted(got))}], the action's auth is [{', '.join(sorted(a['auth']))}]")
+        if sorted(got) != sorted(auth):
+            self.say(f"security accepts [{', '.join(sorted(got))}], the ontology's auth is [{', '.join(sorted(auth))}]")
 
-    def errors(self, a: dict, responses: dict, file: Path) -> None:
-        declared = self.module.get("errors") or {}
-        shared = co.load_yaml(co.CATALOG)["codes"]
-        want = {(c, str((declared.get(c) or shared[c])["http"])) for c in a.get("errors") or []}
+    def errors(self, codes_of_action: list, responses: dict, file: Path) -> None:
+        want = {(c, str(self.error_status(c))) for c in codes_of_action}
         have = set()
         for status, raw in responses.items():
             node, _, _ = self.spec.deref(raw, file)

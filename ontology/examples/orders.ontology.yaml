@@ -20,6 +20,7 @@ permissions:
   orders.update: { description: "Change an order's note, items or address" }
   orders.delete: { description: "Delete an order" }
   orders.cancel: { description: "Cancel an order that has not shipped" }
+  orders.export: { description: "Staff export the sales figures of a period" }
 
 errors:
   ORDER_ALREADY_SHIPPED: { http: 409, meaning: "The order has shipped and can no longer be cancelled" }
@@ -39,8 +40,8 @@ entities:
         class: INTERNAL
         read_only: true
         values: [PENDING, PAID, SHIPPING, DELIVERED, CANCELLED]
-      items: { type: list, of: OrderItem, class: INTERNAL, min_items: 1, max_items: 100 }
-      shipping_address_id: { type: id, class: INTERNAL }
+      items: { type: list, of: OrderItem, class: INTERNAL, required: true, min_items: 1, max_items: 100 }
+      shipping_address_id: { type: id, class: INTERNAL, required: true }
       total_amount: { type: money, class: INTERNAL, read_only: true }
       note:
         type: string
@@ -54,9 +55,17 @@ entities:
     description: One line of an order.
     embedded: true
     fields:
-      product_id: { type: id, class: INTERNAL }
-      quantity: { type: integer, class: INTERNAL, minimum: 1, maximum: 1000 }
+      product_id: { type: id, class: INTERNAL, required: true }
+      quantity: { type: integer, class: INTERNAL, required: true, minimum: 1, maximum: 1000 }
       unit_price: { type: money, class: INTERNAL, read_only: true }
+
+  Report:
+    description: A sales report of the tenant for a period.
+    resource: reports
+    deletion: never
+    fields:
+      period_start_date: { type: date, class: INTERNAL, required: true }
+      period_end_date: { type: date, class: INTERNAL, required: true }
 
 actions:
   ORD-ACT-001:
@@ -153,3 +162,15 @@ actions:
     mcp_confirmation: true
     nfr: { critical: true }
     description: Cancel an order that has not shipped.
+
+  ORD-ACT-010:
+    name: export_sales_report
+    kind: job
+    verb: sales-export
+    entity: Report
+    access: [{ permission: orders.export, scope: all }]
+    input: [period_start_date, period_end_date]
+    exposure: [rest]
+    auth: [cookie, bearer]
+    nfr: { critical: false, async: true }
+    description: Export the sales of a period. Runs as a job, followed at GET /jobs/{job_id}.

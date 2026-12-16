@@ -225,6 +225,7 @@ def check_project(docs: list[Doc], base: dict, catalog: dict, fx: Findings) -> N
                        f"action id must start with the module code: {d['module']['code']}-ACT-<nnn>")
 
     all_entities = {n: e for doc in docs for n, e in doc.data["entities"].items()}
+    sendable = sendable_entities(docs, all_entities)
 
     for doc in docs:
         d = doc.data
@@ -255,6 +256,11 @@ def check_project(docs: list[Doc], base: dict, catalog: dict, fx: Findings) -> N
             for fname, f in (e.get("fields") or {}).items():
                 fp = p + ("fields", fname)
                 check_field(doc, fp, f, types, classes, purposes, all_entities, fx)
+                never_sent = e.get("embedded") and ename not in sendable
+                if never_sent and f.get("required") and not f.get("read_only") and not f.get("internal"):
+                    fx.add("ONT-003", doc, fp + ("required",),
+                           f"no client sends {ename} (it is only returned, or only under read-only or internal fields), "
+                           "so its fields cannot be required")
 
         # ONT-004: every permission is used
         used = {x["permission"] for a in d["actions"].values() if isinstance(a["access"], list) for x in a["access"]}
@@ -275,6 +281,27 @@ def check_project(docs: list[Doc], base: dict, catalog: dict, fx: Findings) -> N
 
         for aid, a in d["actions"].items():
             check_action(doc, aid, a, base, tenancy, all_entities, purposes, perms, errors, shared_codes, fx)
+
+
+def sendable_entities(docs: list[Doc], entities: dict) -> set[str]:
+    """The embedded entities a request body can contain: role input, the of of an input entry, and what a writable
+    field of a resource or of another sendable entity holds."""
+    out = {n for n, e in entities.items() if e.get("embedded") and e.get("role") == "input"}
+    out |= {x["of"] for doc in docs for a in doc.data["actions"].values() for x in a.get("input") or []
+            if isinstance(x, dict) and x.get("of")}
+    queue = [n for n, e in entities.items() if not e.get("embedded") or n in out]
+    seen = set()
+    while queue:
+        name = queue.pop()
+        if name in seen or name not in entities:
+            continue
+        seen.add(name)
+        for f in (entities[name].get("fields") or {}).values():
+            of = f.get("of")
+            if of in entities and not f.get("read_only") and not f.get("internal") and entities[of].get("role") != "output":
+                out.add(of)
+                queue.append(of)
+    return out
 
 
 def check_field(doc, fp, f, types, classes, purposes, entities, fx) -> None:
@@ -299,6 +326,8 @@ def check_field(doc, fp, f, types, classes, purposes, entities, fx) -> None:
         fx.add("ONT-003", doc, fp, "an enum field needs values")
     if "only_when" in f:
         fx.add("ONT-003", doc, fp + ("only_when",), "only a base system field takes only_when")
+    if f.get("required") and (f.get("read_only") or f.get("internal")):
+        fx.add("ONT-003", doc, fp + ("required",), "a read-only or internal field is never sent, so it cannot be required")
     allowed = set(types.get(t, {}).get("limits") or []) | ({"min_items", "max_items"} if t == "list" else set())
     for limit in ("max_length", "pattern", "format", "min_items", "max_items", "minimum", "maximum", "scale", "values"):
         if limit in f and limit not in allowed:
@@ -536,6 +565,13 @@ def check_action(doc, aid, a, base, tenancy, entities, purposes, perms, errors, 
                     fx.add("ONT-007", doc, p + ("input",), f"input field {n!r} is a string without max_length (API-14)")
                 if f["type"] == "list" and "max_items" not in f:
                     fx.add("ONT-007", doc, p + ("input",), f"input field {n!r} is a list without max_items (API-14)")
+    if a["kind"] == "get" and entity and "version" in (out or []) and not entity.get("versioned"):
+        fx.add("ONT-007", doc, p + ("output",),
+               f"a get that returns version needs versioned: true on {a['entity']}: the API then has ETag and If-Match (HDR-005)")
+    if a["kind"] == "create" and entity and inp:
+        sent = {e["field"] for e in inputs}
+        for name in sorted(n for n in w if fields[n].get("required") and n not in sent):
+            fx.add("ONT-007", doc, p + ("input",), f"a create takes every required field; {name!r} is required and not in input")
     if kind["output"] in ("list", "one") and not out:
         fx.add("ONT-007", doc, p, f"a {a['kind']} action lists its output fields (an allowlist, API-06)")
     if kind["output"] in ("none", "job", "returns") and out:

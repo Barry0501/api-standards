@@ -8,7 +8,8 @@ The ontology says what an API does, who may call it and which data it may expose
 | [base/base.ontology.yaml](base/base.ontology.yaml) | The `base` layer: types (mapped to `schemas/v1/common.yaml`), data classes, system fields, action kinds, access scopes, auth schemes, channels. Nothing specific to one organisation |
 | [rules.md](rules.md) | Rules `ONT-001` to `ONT-008` on the ontology itself, all Group 1 |
 | [check_ontology.py](check_ontology.py) | Checks a project's ontology files against the meta-schema and the seven rules |
-| [examples/orders.ontology.yaml](examples/orders.ontology.yaml) | Sample module, the ontology counterpart of `examples/orders.openapi.yaml` |
+| [check_conformance.py](check_conformance.py) | Compares an OpenAPI spec with the module it is generated from: nothing missing, nothing extra ([below](#from-a-module-to-a-spec)) |
+| [examples/orders.ontology.yaml](examples/orders.ontology.yaml) | Sample module. [examples/orders.openapi.yaml](../examples/orders.openapi.yaml) is this module written out as OpenAPI; a test keeps the two matching |
 | [examples/bad/](examples/bad) | Deliberately wrong files; the check must raise every rule in [bad.expected-rules.txt](examples/bad.expected-rules.txt) |
 
 ## A module file in brief
@@ -30,6 +31,7 @@ entities:
     fields:
       customer_id: { type: id, class: INTERNAL, read_only: true }
       note: { type: string, class: PII, purposes: [ORDER_FULFILMENT], max_length: 500, nullable: true }
+      shipping_address_id: { type: id, class: INTERNAL, required: true }   # a create must send it; default: may be left out
 actions:
   ORD-ACT-007:                  # <CODE>-ACT-<nnn>: the id waivers, findings and traces use
     name: cancel_order
@@ -46,6 +48,43 @@ actions:
     mcp_confirmation: true
     nfr: { critical: true }     # explicit on every action
 ```
+
+## From a module to a spec
+
+What the generator has to produce, and what `check_conformance.py` compares. Decided 2026-12-16.
+
+**Server.** Always `servers: [{ url: /v1 }]`, a relative URL, and no `servers` on a path or an operation. The session cookie's name is not in the ontology: it is `session_cookie_name` of the service's `api-standards.config.yaml`.
+
+**Operations.** One per action exposed on `rest`, `operationId` = the action's `name`. A module with at least one `job` action also has `GET /jobs/{job_id}` (`operationId: get_job`, `200` with the shared `JobResponse`, the auth schemes of its job actions).
+
+**Required fields of a request body.** The body itself is always required.
+
+| Body of | Required fields |
+| --- | --- |
+| `create`, `command`, `job` | the fields with `required: true` |
+| `update` | none (JSON Merge Patch); inside a list, which is sent whole, the fields with `required: true` |
+| `replace` | every field, at every level (MTH-005) |
+
+**Failure statuses.** An operation declares exactly these, plus the status of every code in the action's `errors`:
+
+| Status | Declared when |
+| --- | --- |
+| `400` | there is a request body, query parameters, `If-Match` or `Idempotency-Key`, or the module accepts both `cookie` and `bearer` (a request with both is refused, HDR-003) |
+| `401` | always (public actions are not supported by the check yet) |
+| `403` | every kind except `get`: a write checks `Origin` (HDR-003) and permission, a list can be refused as a whole; an item the caller may not read is a `404` |
+| `404` | the path has the item's id (and on `GET /jobs/{job_id}`) |
+| `409` | `nfr.critical: true` (`Idempotency-Key` reused or in progress, HDR-004) |
+| `412` | the operation takes `If-Match` (HDR-005) |
+| `413`, `422` | there is a request body |
+| `429` | `nfr.rate_per_minute` is set; use the shared `TooManyRequests`, which has `Retry-After` |
+
+`500` and `503` can come from any operation and are not declared.
+
+```bash
+python3 <api-standards>/ontology/check_conformance.py orders.ontology.yaml orders.openapi.yaml
+```
+
+Exit 0 they match, 1 they differ, 2 the comparison could not run or the module uses something it does not support yet (public actions, summaries, search and derived filters, `decimal` and `time` fields, input entries with `field` or `of`).
 
 ## Running the check
 
