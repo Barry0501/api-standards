@@ -49,7 +49,7 @@ Found on 2026-12-16. Each one has to be solved before the work it blocks can sta
 | **B2** | **The meta-schema does not hold all a spec needs** | Phase 2 | See [the open points](#b2-open-points) | Each open point has a decision approved by a person: add to the meta-schema, read from the service config, or derive by a fixed rule in the generator |
 | **B3** | **No link from a rule to what it applies to** | Phase 3 | `rules/registry.yaml` gives a rule its `group`, `policy` and `title` only. A query cannot know that `DAT-005` concerns a money field, and principle 2 forbids linking by similar names | Every tier 1 rule has an `applies_to` (money field, list action, write, ...), proposed by AI and approved by a person |
 | **B4** | **The eval cannot tell good from bad, and does not measure writing** | Phase 4 | [purpose.md](purpose.md) section 9: both set-ups caught 100% of the planted violations, and how well an API is written has never been measured | A set of API writing tasks on which an agent without the query makes real violations, with that baseline recorded **before** the skill is written |
-| **B5** | **No real service uses this** | The trial in phase 4, all of phase 5 | Phase 5 needs at least 2 services. Code cannot solve this | A service and its team agree to try it. Longest wait, so start asking early |
+| **B5** | **No real service uses this** | The trial in phase 4, all of phase 5 | Phase 5 needs at least 2 services. Code cannot solve this | A service and its team agree to try it. Longest wait, so start asking early. **Solved 2026-12-17** for the trial in phase 4: one team agreed to try tier 1 on one module of its service, report only, no merge gate. Phase 5 still needs a second service |
 
 ### B2 open points
 
