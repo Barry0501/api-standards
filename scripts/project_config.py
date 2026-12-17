@@ -78,6 +78,8 @@ V2_DEFAULTS = {
     "standards_repo": "my-org/api-standards",
     "tenancy": "multi",
     "plural_allowlist": [],
+    # URL-003: first path segments that group resources and name none themselves (/admin/orders).
+    "path_prefixes": [],
     "session_cookie_name": "session",
     "specs": V2_DEFAULT_SPECS,
     "paths": V2_PATHS,
@@ -153,6 +155,11 @@ def validate_v2(raw: dict) -> dict:
     v1_part = validate({"version": 1, "tenancy": cfg["tenancy"], "plural_allowlist": cfg["plural_allowlist"],
                         "session_cookie_name": cfg["session_cookie_name"]})
     cfg["plural_allowlist"] = v1_part["plural_allowlist"]
+    prefixes = _str_list(cfg["path_prefixes"], "path_prefixes")
+    bad = [w for w in prefixes if not SEGMENT.match(w)]
+    if bad:
+        raise ConfigError(f"path_prefixes entries must be lowercase kebab-case URL segments, without /: {', '.join(bad)}")
+    cfg["path_prefixes"] = sorted(set(prefixes))
     cfg["specs"] = validate_specs(cfg["specs"])
     cfg["paths"] = _mapping(cfg["paths"], "paths", V2_PATHS)
     for k, v in cfg["paths"].items():
@@ -374,6 +381,8 @@ def load(path) -> dict:
 
 def ruleset_module(cfg: dict, rules_module: str = "./rules.mjs") -> str:
     spectral = {"plural_allowlist": cfg["plural_allowlist"]}
+    if cfg.get("path_prefixes"):
+        spectral["path_prefixes"] = cfg["path_prefixes"]
     if cfg["session_cookie_name"] != DEFAULTS["session_cookie_name"]:
         spectral["session_cookie_name"] = cfg["session_cookie_name"]
     return (

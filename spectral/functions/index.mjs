@@ -159,6 +159,52 @@ function looksPlural(seg, allowlist = []) {
   return lastWord.endsWith("s") || allowlist.includes(seg) || allowlist.includes(lastWord);
 }
 
+// A list whose array is wrapped in an object under `data` ({ data: { items, next_cursor } }) is a list too: without
+// this, wrapping the array would take an endpoint out of RES-002 and COL-001. Returns the name of the array field, or
+// null when `data` is not such a wrapper. RES-002 cannot be waived, so this stays narrow: one array, and nothing next
+// to it but pagination fields. A field that only a paginated result has makes it a list on any path. Anything that a
+// single resource can have too (`limit`, `page`, `meta`, the name `items`) counts only on a collection path.
+const CONTINUES_FIELDS = ["next_cursor", "prev_cursor", "next_page_token", "has_more", "has_next", "has_prev", "total_pages", "total_items", "total_count"];
+const WEAK_PAGING_FIELDS = ["cursor", "page", "page_size", "per_page", "size", "limit", "offset", "next", "previous"];
+const COUNT_FIELDS = ["total", "count"];
+const PAGING_OBJECTS = ["pagination", "meta", "page_info"];
+const WRAPPER_NAMES = ["items", "results", "rows", "records", "list", "data"];
+const SCALAR_TYPES = ["string", "integer", "number", "boolean", "null"];
+function wrappedListField(key, data) {
+  const props = Object.entries(data?.properties ?? {}).map(([name, s]) => [name, eff(s)]);
+  const arrays = props.filter(([, s]) => typesOf(s).includes("array"));
+  if (arrays.length !== 1) return null;
+  const rest = props.filter(([, s]) => !typesOf(s).includes("array"));
+  const isScalar = (s) => typesOf(s).length > 0 && typesOf(s).every((t) => SCALAR_TYPES.includes(t));
+  const fits = ([name, s]) => (PAGING_OBJECTS.includes(name)
+    ? typesOf(s).includes("object") || isObj(s?.properties)
+    : [...CONTINUES_FIELDS, ...WEAK_PAGING_FIELDS, ...COUNT_FIELDS].includes(name) && isScalar(s));
+  if (!rest.every(fits)) return null;
+  const [name, array] = arrays[0];
+  if (rest.some(([n]) => CONTINUES_FIELDS.includes(n) || n === "pagination")) return name;
+  const segs = segmentsOf(key).filter((s) => !isVersionSeg(s));
+  if (segs.at(-1) === "search") segs.pop();
+  const last = segs.at(-1);
+  if (!last || isParamSeg(last) || !last.split("-").at(-1).endsWith("s")) return null;
+  const item = eff(array.items);
+  const ofObjects = typesOf(item).includes("object") || isObj(item?.properties);
+  const paged = rest.some(([n]) => WEAK_PAGING_FIELDS.includes(n) || PAGING_OBJECTS.includes(n));
+  const named = WRAPPER_NAMES.includes(name) || name === last.replaceAll("-", "_") || name === last.split("-").at(-1);
+  return (paged && (named || ofObjects)) || (named && ofObjects) ? name : null;
+}
+
+// Only a read can be a list: GET, or POST on a `search` path.
+const isListMethod = (o) => o.method === "get" || (o.method === "post" && segmentsOf(o.key).at(-1) === "search");
+
+// Index of the segment that is a declared path prefix (`admin` in /admin/orders), or -1. A prefix is the first segment
+// after the version and stands in front of a plural collection. Anywhere else (on its own, before an id, before a
+// singular name or an action such as /order/search) the same word names a resource and is checked like any other.
+function prefixIndex(segs, prefixes, allowlist) {
+  const i = segs.findIndex((s) => !isVersionSeg(s));
+  const next = segs[i + 1];
+  return i >= 0 && prefixes.includes(segs[i]) && next !== undefined && !isParamSeg(next) && looksPlural(next, allowlist) ? i : -1;
+}
+
 function dataSchemaOf(schema) {
   const e = eff(schema);
   return isObj(e?.properties?.data) ? eff(e.properties.data) : null;
@@ -212,8 +258,9 @@ export function url003PluralResources(doc, opts) {
   for (const [key, item] of Object.entries(doc?.paths ?? {})) {
     const segs = segmentsOf(key);
     const action = isActionPath(key, item, allow);
+    const prefix = prefixIndex(segs, opts.prefixes ?? [], allow);
     segs.forEach((s, i) => {
-      if (isVersionSeg(s) || isParamSeg(s)) return;
+      if (isVersionSeg(s) || isParamSeg(s) || i === prefix) return;
       if (action && i === segs.length - 1) return;
       if (CRUD_VERBS.includes(s)) return; // URL-004 reports this separately
       if (!looksPlural(s, allow)) out.push(res(`Segment "${s}" in "${key}" must be a plural noun (approximate check: the segment must end in \"s\" or be in the allowlist; the real rule is in api-standards/docs/rules.md#url-003)`, ["paths", key]));
@@ -283,6 +330,7 @@ export function url008MaxDepth(doc, opts) {
     const segs = segmentsOf(key);
     let resources = segs.filter((s) => !isVersionSeg(s) && !isParamSeg(s)).length;
     if (isActionPath(key, item, allow)) resources -= 1;
+    if (prefixIndex(segs, opts.prefixes ?? [], opts.pluralWords ?? []) >= 0) resources -= 1;
     if (resources > max) out.push(res(`"${key}" nests ${resources} resource levels; should be at most ${max}`, ["paths", key]));
   }
   return out;
@@ -404,6 +452,11 @@ export function res002ListPagination(doc) {
     if (!is2xx(r.code)) continue;
     const e = eff(r.schema);
     const data = e?.properties?.data && eff(e.properties.data);
+    const wrapped = data && r.code === "200" && isListMethod(r) ? wrappedListField(r.key, data) : null;
+    if (wrapped) {
+      out.push(res(`List response ${r.code} must return the array itself as "data", with "pagination" next to it; here the array is data.${wrapped}`, r.spath));
+      continue;
+    }
     if (!data || !typesOf(data).includes("array")) continue;
     if (!isObj(e.properties.pagination) || !(e.required ?? []).includes("pagination")) {
       out.push(res(`List response ${r.code} must have the required key "pagination"`, r.spath));
@@ -624,11 +677,11 @@ export function err002ErrorCodePattern(doc) {
 function listOperations(doc) {
   const out = [];
   for (const o of operations(doc)) {
-    if (o.method !== "get" && !(o.method === "post" && segmentsOf(o.key).at(-1) === "search")) continue;
+    if (!isListMethod(o)) continue;
     const ok = o.op.responses?.["200"];
     const e = eff(jsonMedia(ok?.content)?.media?.schema);
     const data = e?.properties?.data && eff(e.properties.data);
-    if (data && typesOf(data).includes("array")) out.push({ ...o, listSchema: e, listPath: [...o.path, "responses", "200"] });
+    if (data && (typesOf(data).includes("array") || wrappedListField(o.key, data))) out.push({ ...o, listSchema: e, listPath: [...o.path, "responses", "200"] });
   }
   return out;
 }

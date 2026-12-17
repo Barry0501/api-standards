@@ -64,6 +64,11 @@ that the segment ends in "s"; uncountable and singleton names (`me`, `settings`)
 `api-standards.config.yaml`. There is no shared list: a project declares every such name it uses. AI checks the real
 plural.
 
+A first segment that only groups resources and names none itself (`admin` in `/admin/orders`) is not a collection. The
+project declares it in `path_prefixes` of the config. CI skips it only in front of a plural collection: on its own
+(`/admin`), before an ID (`/admin/{admin_id}`) or before a singular name (`/admin/order`) it is checked. A skipped
+prefix does not count as a nesting level (URL-008).
+
 <a id="url-004"></a>
 ### URL-004 No verbs for CRUD operations
 Scan: CI
@@ -214,7 +219,9 @@ MUST contain only `data`, `pagination`, `error`; `meta` is reserved.
 Scan: CI
 
 A list response MUST have `data` (an array) and the required key `pagination`: COL-002 for page-based lists, COL-004
-for cursor-based lists. A top-level array is forbidden.
+for cursor-based lists. A top-level array is forbidden. A list that wraps its array in an object
+(`{ "data": { "items": [...], "next_cursor": null } }`) is still a list, and fails this rule. CI recognises such a
+wrapper when nothing but pagination fields stands next to the array; the review covers the other shapes.
 
 <a id="res-004"></a>
 ### RES-004 Request bodies are not wrapped

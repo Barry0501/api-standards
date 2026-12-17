@@ -51,6 +51,11 @@ session_cookie_name: session
 plural_allowlist:
   - personnel
 
+# First path segments that only group resources and name none themselves, such as admin in /admin/orders. URL-003 does
+# not ask them to be plural, but only in front of a plural collection: /admin, /admin/{admin_id} and /admin/order are
+# still checked.
+# path_prefixes: [admin]
+
 # Stage base.runtime: probe a running, disposable instance with requests generated from the spec (RES-006, STS-003,
 # RES-007, ERR-004, ERR-005, HDR-003, HDR-005, HDR-006, MTH-005, ERR-006). Without base_url the stage runs only with check.py --runtime-url. The requests are hostile on
 # purpose (wrong shapes, broken JSON, huge numbers): never a shared or production instance. To make the stage
