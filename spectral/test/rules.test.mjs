@@ -256,3 +256,128 @@ test("HDR-005: a versioned resource declares ETag, a required If-Match and 412 o
   const unversioned = { openapi: "3.1.0", paths: { "/v1/tags/{tag_id}": { get: { responses: { "200": {} } }, patch: { responses: {} } } } };
   assert.deepEqual(rule.fn(unversioned), [], "no version, no locking required");
 });
+
+test("RES-002, COL-001: a list whose array is wrapped in an object under data is still a list", () => {
+  const str = { type: "string" }, int = { type: "integer" }, bool = { type: "boolean" };
+  const arr = { type: "array", items: { type: "object" } };
+  const cursor = { type: ["string", "null"] };
+  const q = (name) => ({ name, in: "query", schema: name === "page_size" ? { type: "integer", maximum: 50, default: 10 } : str });
+  const run = (path, properties, { method = "get", params = [], code = "200" } = {}) => {
+    const doc = { openapi: "3.1.0", paths: { [path]: { [method]: {
+      parameters: params.map(q),
+      responses: { [code]: { description: "OK", content: { "application/json": { schema: {
+        type: "object", required: ["data"], properties: { data: { type: "object", properties } },
+      } } } } },
+    } } } };
+    return makeRuleFunctions()
+      .filter((r) => ["res-002", "col-001", "col-002", "col-004"].includes(r.id))
+      .flatMap((r) => (r.fn(doc, r.options) ?? []).map(() => r.id));
+  };
+  const list = ["res-002", "col-001"];
+  assert.deepEqual(run("/orders", { items: arr }), list, "data.items alone");
+  assert.deepEqual(run("/orders", { results: arr }), list, "data.results alone");
+  assert.deepEqual(run("/orders", { orders: arr }), list, "the array is named after the collection");
+  assert.deepEqual(run("/orders/{order_id}/notes", { notes: arr }), list, "a nested collection");
+  assert.deepEqual(run("/orders", { items: arr, total: int }), list, "with a count");
+  assert.deepEqual(run("/feed", { entries: arr, next_cursor: cursor }), list, "a cursor field makes it a list, whatever the names");
+  assert.deepEqual(run("/orders", { entries: arr, has_more: bool }), list, "has_more makes it a list");
+  assert.deepEqual(run("/orders", { items: arr, next_cursor: cursor }, { params: ["cursor", "page_size"] }), ["res-002"], "right parameters, wrong envelope");
+  assert.deepEqual(run("/orders", { items: arr, next_cursor: cursor }, { params: ["cursor"] }), ["res-002", "col-004"], "a cursor list without page_size");
+  assert.deepEqual(run("/orders", { items: arr }, { params: ["page", "page_size"] }), ["res-002"], "page parameters, wrong envelope");
+  assert.deepEqual(run("/orders/search", { items: arr }, { method: "post" }), list, "a search is a list");
+
+  assert.deepEqual(run("/orders/{order_id}", { id: str, items: arr }), [], "an order that has items is one resource");
+  assert.deepEqual(run("/orders/{order_id}", { items: arr }), [], "one resource whose only declared field is items");
+  assert.deepEqual(run("/carts/{cart_id}", { items: arr, total: { type: "object" } }), [], "items and a Money total");
+  assert.deepEqual(run("/orders", { items: arr, name: str }), [], "another field next to the array");
+  assert.deepEqual(run("/orders", { items: arr, errors: arr }), [], "two arrays");
+  assert.deepEqual(run("/me", { roles: arr }), [], "a singleton with one array field");
+  assert.deepEqual(run("/settings", { locales: arr }), [], "a plural singleton with a field of another name");
+  assert.deepEqual(run("/orders", { items: arr }, { method: "post", code: "201" }), [], "a write is not a list");
+  assert.deepEqual(run("/orders/{order_id}/cancel", { items: arr }, { method: "post" }), [], "an action is not a list");
+});
+
+test("URL-003: a declared path prefix is not a collection name, but only as a prefix", () => {
+  const url003 = (config, paths) => {
+    const rule = makeRuleFunctions(config).find((r) => r.id === "url-003");
+    return rule.fn({ openapi: "3.1.0", paths: Object.fromEntries(paths.map((p) => [p, { get: { responses: {} } }])) }, rule.options)
+      .map((r) => `${r.message.match(/Segment "([^"]+)"/)[1]} ${r.path[1]}`);
+  };
+  const admin = { path_prefixes: ["admin"] };
+  assert.deepEqual(url003({}, ["/admin/orders"]), ["admin /admin/orders"], "not declared: flagged");
+  assert.deepEqual(url003(admin, ["/admin/orders", "/admin/orders/{order_id}", "/v1/admin/orders"]), [], "declared, in front of a collection");
+  assert.deepEqual(url003(admin, ["/admin/{admin_id}"]), ["admin /admin/{admin_id}"], "followed by an id it names a collection");
+  assert.deepEqual(url003(admin, ["/admin"]), ["admin /admin"], "on its own it names a resource");
+  assert.deepEqual(url003(admin, ["/orders/{order_id}/admin/notes"]), ["admin /orders/{order_id}/admin/notes"], "only the first segment is a prefix");
+  assert.deepEqual(url003(admin, ["/admin/order/{order_id}"]), ["admin /admin/order/{order_id}", "order /admin/order/{order_id}"], "in front of a singular name it is not a prefix");
+  assert.deepEqual(url003(admin, ["/staff/orders"]), ["staff /staff/orders"], "another word is still flagged");
+});
+
+test("URL-008: a declared path prefix is not a nesting level", () => {
+  const url008 = (config, path) => {
+    const rule = makeRuleFunctions(config).find((r) => r.id === "url-008");
+    return rule.fn({ openapi: "3.1.0", paths: { [path]: { get: { responses: {} } } } }, rule.options).length;
+  };
+  const path = "/admin/orders/{order_id}/notes";
+  assert.equal(url008({}, path), 1);
+  assert.equal(url008({ path_prefixes: ["admin"] }, path), 0);
+  assert.equal(url008({ path_prefixes: ["admin"] }, "/admin/orders/{order_id}/notes/{note_id}/files"), 1);
+});
+
+test("RES-002, COL-001: which wrappers count as a list, and which objects do not", () => {
+  const str = { type: "string" }, int = { type: "integer" }, obj = { type: "object" };
+  const arr = { type: "array", items: obj };
+  const strings = { type: "array", items: str };
+  const link = { type: ["string", "null"] };
+  const run = (path, properties) => {
+    const doc = { openapi: "3.1.0", paths: { [path]: { get: { responses: { "200": { description: "OK", content: { "application/json": { schema: {
+      type: "object", required: ["data"], properties: { data: { type: "object", properties } },
+    } } } } } } } } };
+    return makeRuleFunctions()
+      .filter((r) => ["res-002", "col-001"].includes(r.id))
+      .flatMap((r) => (r.fn(doc, r.options) ?? []).map(() => r.id));
+  };
+  const list = ["res-002", "col-001"];
+  const lists = [
+    ["/invoices", { results: arr, count: int, next: link, previous: link }],
+    ["/orders", { items: arr, pagination: obj }],
+    ["/orders", { items: arr, meta: obj }],
+    ["/orders", { items: arr, page_info: obj }],
+    ["/orders", { items: arr, next_cursor: link, prev_cursor: link }],
+    ["/orders", { items: arr, next_page_token: link }],
+    ["/orders", { items: arr, page: int, size: int, total: int }],
+    ["/orders", { data: arr }],
+    ["/orders", { list: arr }],
+    ["/orders", { entries: arr, limit: int, offset: int }],
+    ["/feed", { entries: arr, has_more: { type: "boolean" } }],
+    ["/feed", { entries: arr, pagination: obj }],
+  ];
+  for (const [path, props] of lists) assert.deepEqual(run(path, props), list, `${path} ${Object.keys(props)}`);
+  const notLists = [
+    ["/plans/{plan_id}", { limit: int, features: strings }],
+    ["/me/upload-policy", { limit: int, allowed_types: strings }],
+    ["/books/{book_id}/pages/{page_id}", { page: int, blocks: arr }],
+    ["/videos/{video_id}/caption", { offset: int, languages: strings }],
+    ["/drafts/{draft_id}/state", { cursor: str, selections: arr }],
+    ["/me/permissions", { permissions: strings }],
+    ["/carts/{cart_id}", { items: arr, meta: obj }],
+    ["/orders", { items: arr, total: { oneOf: [obj, { type: "null" }] } }],
+    ["/orders", { items: arr, summary: obj }],
+  ];
+  for (const [path, props] of notLists) assert.deepEqual(run(path, props), [], `${path} ${Object.keys(props)}`);
+});
+
+test("URL-003: a path prefix is skipped only in front of a plural collection", () => {
+  const url003 = (config, path, method = "post") => {
+    const rule = makeRuleFunctions(config).find((r) => r.id === "url-003");
+    return rule.fn({ openapi: "3.1.0", paths: { [path]: { [method]: { responses: {} } } } }, rule.options)
+      .map((r) => r.message.match(/Segment "([^"]+)"/)[1]);
+  };
+  const admin = { path_prefixes: ["admin"] };
+  assert.deepEqual(url003(admin, "/admin/order"), ["admin"], "a singular create behind the prefix must not pass");
+  for (const p of ["/order/search", "/order/export", "/order/cancel"]) {
+    assert.deepEqual(url003({ path_prefixes: ["order"] }, p), ["order"], p);
+  }
+  assert.deepEqual(url003(admin, "/admin/orders"), []);
+  assert.deepEqual(url003({ ...admin, plural_allowlist: ["personnel"] }, "/admin/personnel", "get"), [], "a declared uncountable collection counts as plural");
+});

@@ -203,7 +203,9 @@ fixes:
       Put the object of a successful response under a required `data` key. The top level of a response holds only
       `data`, `pagination` and `error`; `meta` is reserved.
   RES-002:
-    how: A list response has a required `data` array and a required `pagination` object; never a top-level array.
+    how: >-
+      A list response has a required `data` array and a required `pagination` object; never a top-level array. If the
+      array is wrapped (`data.items`), move it up to `data` and move the pagination fields into `pagination`.
   RES-004:
     how: >-
       Remove the top-level `data` key from the request body: only responses are wrapped.
@@ -248,7 +250,8 @@ fixes:
     decision: true
     how: >-
       A segment that names a collection must be a plural noun (`/orders`). For an uncountable or singleton name that
-      really is the resource (`me`, `settings`) add it to `plural_allowlist` in `api-standards.config.yaml`. Endpoints
+      really is the resource (`me`, `settings`) add it to `plural_allowlist` in `api-standards.config.yaml`. A first
+      segment that only groups resources (`admin` in `/admin/orders`) goes in `path_prefixes` instead. Endpoints
       that are not resources (`/health`, `/auth/login`) are a decision for the team: this is Group 1, so no waiver is
       possible; either reshape the path (for example `/sessions`) or add the word to the allowlist on purpose.
   URL-004:
