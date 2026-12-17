@@ -15,7 +15,7 @@ Version: [VERSION](VERSION) (currently `v1.9.0`). Design, decisions and next ste
 
 | You get | Because |
 |---|---|
-| One rule book | 57 rules in [docs/rules.md](docs/rules.md), each with a code (`URL-003`), a group and who checks it (`CI`, `AI`, `CI + AI`) |
+| One rule book | 58 rules in [docs/rules.md](docs/rules.md), each with a code (`URL-003`), a group and who checks it (`CI`, `AI`, `CI + AI`) |
 | The same verdict locally and in CI | One gate, `check.py`, with pinned tools (`tools.lock`) and one config file per service |
 | Invariants that cannot be merged | Every Group 1 rule has a machine check; a Group 2 finding needs a time-limited waiver approved by a person |
 | No silent pass | A step that could not run is `INCOMPLETE` (exit 2) or `NOT RUN`, never `PASS` |
@@ -32,9 +32,9 @@ What a pass means: the **OpenAPI spec** follows the 44 rules Spectral checks on 
   change the API            check (machine)              review (AI)              merge
 ┌──────────────────┐   ┌────────────────────────┐   ┌────────────────────┐   ┌──────────────┐
 │ ontology, then   │   │ local_check.py / CI:   │   │ a new agent grades │   │ CI passes;   │
-│ generate         │──▶│ spec, catalog, copies, │──▶│ every endpoint     │──▶│ Group 2 has  │
-│ — or —           │   │ coverage, runtime,     │   │ against every      │   │ an approved  │
-│ spec, then code  │   │ migrations, project    │   │ chapter            │   │ waiver       │
+│ generate         │──▶│ generate, spec,        │──▶│ every endpoint     │──▶│ Group 2 has  │
+│ — or —           │   │ catalog, copies,       │   │ against every      │   │ an approved  │
+│ spec, then code  │   │ coverage, runtime, ... │   │ chapter            │   │ waiver       │
 └──────────────────┘   └────────────────────────┘   └────────────────────┘   └──────────────┘
          ▲                    │ FAIL: fix_list                │ FAIL / UNCLEAR
          └────────────────────┴───────────────────────────────┘
@@ -131,6 +131,7 @@ Chapters: `GEN` general, `URL` URLs, `MTH` methods, `STS` status codes, `RES` re
 | Checker | Covers | Does not see |
 |---|---|---|
 | **Spec** (Spectral) | 44 rules on the OpenAPI spec; a canary must fail on `examples/bad.openapi.yaml` with exactly the expected codes | Anything the spec does not say |
+| **Generate** (with `ontology` in the config) | The ontology (`ONT-001` to `ONT-008`), and that the generated specs are exactly what it gives (`GEN-001`) | Whether the code does what the ontology says |
 | **Catalog, copies, coverage, migrations** | `ERR-002`, `ERR-003`, `GEN-002`, `GEN-001` (routes against specs), `REL-002` | Code paths |
 | **Runtime stage** | `RES-006`, `RES-007`, `STS-003`, `ERR-004`, `ERR-005`, `HDR-003` (both credentials at once), `HDR-005`, `HDR-006`, `MTH-005`, `ERR-006` on a running instance, with its own canary | Paths the generated requests do not reach; data of two tenants |
 | **Independent review** (AI) | The 31 rules marked `AI` or `CI + AI` (5 of them `AI` only, all Group 2), and the rules without a code | Nothing is run |
@@ -162,6 +163,7 @@ A service with its own standard adds it as a third rule book (`policy: project`,
 | `rules/` | `registry.yaml` (group, policy, tool ids), `fixes.yaml` (how to fix each rule) |
 | `schemas/v1/common.yaml`, `errors/catalog.yaml` | Shared schemas and shared error codes |
 | `spectral/` | The ruleset and its tests |
+| `ontology/`, `generator/` | Tier 2: the meta-schema and its checks; the OpenAPI generator |
 | `scripts/` | The checks, the report, setup, and their tests |
 | `examples/` | `orders.openapi.yaml` (compliant), `auth.openapi.yaml` (compliant: login, refresh and logout on both channels), `bad.openapi.yaml` (the canary), `probe_example.py`, `routes/` |
 | `skills/`, `.claude-plugin/` | The six skills, and the plugin and marketplace manifests |
@@ -169,7 +171,7 @@ A service with its own standard adds it as a third rule book (`policy: project`,
 
 ### Status
 
-Released: `v1.4.0` (runtime gate, one waiver book for both tiers, framework criteria in the registry), `v1.5.0` (project rules, route recipes, `draft-spec`), `v1.6.0` (`HDR-005`, `HDR-006`, `HDR-008`, `MTH-005` moved to Group 1), `v1.7.0` (`ERR-006` moved to Group 1), `v1.8.0` (`RES-007`, a request body size limit, added to Group 1) and `v1.9.0` (`HDR-003` allows a bearer token for clients that are not browsers). Draft, not released: the ontology meta-schema, `base` layer and checker ([ontology/](ontology/README.md)). Not done: the ontology generator, the other tier 2 checks, and a run of the runtime stage and of `api-checks.yml` on a real service. Details: [docs/purpose.md](docs/purpose.md), sections 8 and 9.
+Released: `v1.4.0` (runtime gate, one waiver book for both tiers, framework criteria in the registry), `v1.5.0` (project rules, route recipes, `draft-spec`), `v1.6.0` (`HDR-005`, `HDR-006`, `HDR-008`, `MTH-005` moved to Group 1), `v1.7.0` (`ERR-006` moved to Group 1), `v1.8.0` (`RES-007`, a request body size limit, added to Group 1) and `v1.9.0` (`HDR-003` allows a bearer token for clients that are not browsers). Merged, not released yet: the OpenAPI generator and stage `base.generate` ([ontology/](ontology/README.md)); the ontology is still a draft. Not done: generated DTOs and handler skeletons, the other tier 2 checks, and a run of the runtime stage and of `api-checks.yml` on a real service. Details: [docs/purpose.md](docs/purpose.md), sections 8 and 9.
 
 ### Release and tests
 
@@ -181,6 +183,14 @@ node --test spectral/test/rules.test.mjs
 
 ```bash
 python3 -m pytest scripts/ -q
+```
+
+```bash
+python3 -m pytest ontology/ -q
+```
+
+```bash
+python3 -m pytest generator/ -q
 ```
 
 The Python tests need `pytest` and `pyyaml`. The release tag test is skipped unless `HEAD` has a `v*` tag or `RELEASE_TAG` is set.
