@@ -1,6 +1,6 @@
 # Ontology (tier 2, draft phase 1)
 
-The ontology says what an API does, who may call it and which data it may expose. The generator (not built yet) turns it into the OpenAPI spec, DTOs and handler skeletons; tier 1 then checks that spec like any other. This directory holds what every organisation shares; a project's own ontology lives in its repo, under `ontology/`, and `extends: base`.
+The ontology says what an API does, who may call it and which data it may expose. The [generator](../generator/generate.py) turns it into the OpenAPI spec (DTOs and handler skeletons are not generated yet); tier 1 then checks that spec like any other. This directory holds what every organisation shares; a project's own ontology lives in its repo, under `ontology/`, and `extends: base`.
 
 | File | What it is |
 | --- | --- |
@@ -102,6 +102,8 @@ Exit 0 no findings, 1 findings, 2 the check could not run (`ENG-001`). In a dire
 This is tier 2 code. It may use tier 1 (`scripts/engine.py`, `errors/catalog.yaml`, `schemas/v1/common.yaml`); tier 1 never imports it ([purpose.md](../docs/purpose.md), section 12; `scripts/test_repo_boundaries.py`).
 
 ## Using it in a service
+
+Needs a release after `v1.9.0`: `v1.9.0` has no generator and refuses the `ontology` key (exit 2).
 
 1. Put the modules in `ontology/` and name the directory in `api-standards.config.yaml`:
    ```yaml
