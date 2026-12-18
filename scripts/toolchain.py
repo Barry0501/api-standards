@@ -7,6 +7,7 @@ version and lock content, never taken from the machine:
     ~/.cache/api-standards/<VERSION>-<hash of the lock files>/
         venv/       Python with PyYAML (pip --require-hashes, scripts/requirements.lock)
         spectral/   npm ci of spectral/package-lock.json (integrity hashes), --ignore-scripts
+        oasdiff/    the release archive of tools.lock, downloaded over https and unpacked only when its sha256 matches
 
     python3 scripts/toolchain.py install     # install everything now (check.py does this on demand)
     python3 scripts/toolchain.py paths       # print the tool paths as JSON
@@ -17,10 +18,13 @@ Standard library only: this module runs before the venv exists.
 import hashlib
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
+import urllib.request
 from pathlib import Path
 
 STANDARDS = Path(__file__).resolve().parent.parent
@@ -165,9 +169,100 @@ def ensure_spectral() -> Path:
     return spectral_bin()
 
 
+# ---------- oasdiff (breaking changes, API-11) ----------
+
+OASDIFF_MAX_BYTES = 200 * 1024 * 1024
+
+
+def oasdiff_platform() -> str | None:
+    """The key of tools.lock oasdiff.sha256 for this machine, or None when no build is pinned for it."""
+    system, machine = platform.system(), platform.machine().lower()
+    if system == "Darwin":
+        return "darwin_all"
+    if system == "Linux":
+        return {"x86_64": "linux_amd64", "amd64": "linux_amd64", "aarch64": "linux_arm64", "arm64": "linux_arm64"}.get(machine)
+    return None
+
+
+def oasdiff_bin() -> Path:
+    return cache_dir() / "oasdiff" / "oasdiff"
+
+
+def _download(url: str, dest: Path) -> None:
+    """Fetch url over https into dest, at most OASDIFF_MAX_BYTES. The bytes are trusted only after the checksum."""
+    if not url.startswith("https://"):
+        raise ToolchainError(f"refusing to download {url}: tools.lock urls must be https")
+    try:
+        with urllib.request.urlopen(url, timeout=120) as r, dest.open("wb") as out:   # noqa: S310 - https only, checked above
+            size = 0
+            for chunk in iter(lambda: r.read(1 << 20), b""):
+                size += len(chunk)
+                if size > OASDIFF_MAX_BYTES:
+                    raise ToolchainError(f"{url} is larger than {OASDIFF_MAX_BYTES} bytes: not an oasdiff release archive")
+                out.write(chunk)
+    except OSError as e:
+        raise ToolchainError(f"could not download {url}: {e}") from e
+
+
+def unpack_oasdiff(archive: Path, expected_sha256: str, dest: Path) -> Path:
+    """Check the archive against its pinned sha256, then unpack only the member `oasdiff` into dest. Nothing is unpacked
+    when the checksum differs."""
+    got = _sha256(archive)
+    if got != expected_sha256:
+        raise ToolchainError(f"oasdiff archive has sha256 {got}, tools.lock pins {expected_sha256}: not installing it")
+    dest.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive) as tar:
+        member = next((m for m in tar.getmembers() if m.isfile() and m.name in ("oasdiff", "./oasdiff")), None)
+        if member is None:
+            raise ToolchainError("the oasdiff archive has no file named oasdiff")
+        src = tar.extractfile(member)
+        target = dest / "oasdiff"
+        with src as s, target.open("wb") as out:
+            shutil.copyfileobj(s, out)
+    target.chmod(0o755)
+    return target
+
+
+def ensure_oasdiff() -> Path:
+    """The pinned oasdiff, installed on demand. Raises ToolchainError when it cannot be installed or verified: the
+    stage that needs it is then NOT RUN, never a pass."""
+    spec = lock().get("oasdiff")
+    if not spec:
+        raise ToolchainError("tools.lock pins no oasdiff")
+    plat = oasdiff_platform()
+    if plat is None or plat not in spec["sha256"]:
+        raise ToolchainError(f"tools.lock pins no oasdiff build for this machine ({platform.system()} {platform.machine()}); "
+                             f"pinned: {', '.join(sorted(spec['sha256']))}")
+    version = spec["version"]
+    marker = "binary.sha256"
+
+    def build(d: Path):
+        archive = d / "download.tar.gz"
+        _download(spec["url"].format(version=version, platform=plat), archive)
+        binary = unpack_oasdiff(archive, spec["sha256"][plat], d)
+        archive.unlink()
+        r = subprocess.run([str(binary), "--version"], capture_output=True, text=True)
+        if r.returncode != 0 or r.stdout.strip() != f"oasdiff version {version}":
+            raise ToolchainError(f"oasdiff reports {r.stdout.strip() or r.stderr.strip()!r}, tools.lock pins {version}")
+        (d / marker).write_text(_sha256(binary) + "\n", encoding="utf-8")
+
+    def verify(d: Path):
+        recorded = (d / marker).read_text(encoding="utf-8").strip() if (d / marker).exists() else None
+        if not (d / "oasdiff").exists() or recorded != _sha256(d / "oasdiff"):
+            raise ToolchainError(f"the cached oasdiff differs from what was installed: delete {d} and run again")
+
+    _install_dir(cache_dir() / "oasdiff", build, verify)
+    return oasdiff_bin()
+
+
 def ensure_all() -> dict:
     require_commands("node", "npm", "git")
-    return {"python": str(ensure_python()), "spectral": str(ensure_spectral())}
+    paths = {"python": str(ensure_python()), "spectral": str(ensure_spectral())}
+    try:
+        paths["oasdiff"] = str(ensure_oasdiff())
+    except ToolchainError as e:   # the stage framework.breaking is then NOT RUN; the other tools are still usable
+        paths["oasdiff"] = f"not installed: {e}"
+    return paths
 
 
 def main(argv) -> int:
@@ -180,7 +275,7 @@ def main(argv) -> int:
                 print(f"  {k}: {v}")
         elif cmd == "paths":
             print(json.dumps({"cache": str(cache_dir()), "python": str(venv_python()),
-                              "spectral": str(spectral_bin())}, indent=2))
+                              "spectral": str(spectral_bin()), "oasdiff": str(oasdiff_bin())}, indent=2))
         else:
             print(__doc__, file=sys.stderr)
             return 2

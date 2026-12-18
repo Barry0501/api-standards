@@ -108,7 +108,7 @@ The old reason for not trusting the spec checker was "the spec is not tied to th
 | API-15 | Timeouts: REL-007 (tier 1, Group 2). Rate limiting: tier 2 |
 | API-19, API-25, API-29 | HDR-005, STS-002 + HDR-007, REL-006 (tier 1) |
 | API-14 | Pagination: COL-001, request body size limit: RES-007 (tier 1). `maxLength`, `maxItems`: tier 2 |
-| API-11 | Error codes: ERR-003 (tier 1). Breaking changes in the spec (oasdiff): tier 2 |
+| API-11 | Error codes: ERR-003 (tier 1). Breaking changes in the spec (oasdiff): tier 2, `framework/check_breaking.py`, stage `framework.breaking` |
 
 After the split, the framework keeps 22 criteria on the ontology, security and operations. The framework document was updated to match on 2026-12-13, when it moved into the repo as [framework.md](framework.md) (section 12): its catalogue has an Owner column, and `scripts/test_repo_boundaries.py` keeps its owners and groups equal to `registry.yaml`.
 

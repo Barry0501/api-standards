@@ -312,7 +312,37 @@ def service(tmp_path):
 def test_check_correct_spec_passes(service):
     code, res, err = check(service)
     assert code == 0, (res, err)
-    assert set(res["stages"]) == {"base.preflight", "base.spec", "base.copies", "base.catalog"}
+    assert set(res["stages"]) == {"base.preflight", "base.spec", "base.copies", "base.catalog", "framework.breaking"}
+
+
+def change_a_breaking_field(service):
+    """`note` was always in the order that clients read; now it may be missing: a response property became optional."""
+    spec = service / "api" / "openapi.yaml"
+    text = spec.read_text()
+    old = "total_amount, note, created_at"
+    assert old in text
+    spec.write_text(text.replace(old, "total_amount, created_at"))
+
+
+def test_check_a_breaking_change_fails_with_api_11(service):
+    change_a_breaking_field(service)
+    code, res, err = check(service, "--stage", "breaking")
+    assert code == 1, (res, err)
+    api11 = [x for x in res["findings"] if x["rule"] == "API-11"]
+    assert api11 and all(x["group"] == 1 and x["status"] == "fail" for x in api11)
+    assert res["stages"] == ["base.preflight", "framework.breaking"]
+
+
+def test_check_no_merge_base_is_not_run_and_exit_2_when_the_stage_is_required(service):
+    shutil.rmtree(service / ".git")
+    code, res, err = check(service, "--stage", "breaking")
+    assert code == 0 and "framework.breaking" not in res["stages"], (res, err)
+    assert any("NOT RUN" in n and "merge base" in n for n in res["notes"])
+    cfg = service / "api-standards.config.yaml"
+    cfg.write_text(cfg.read_text() + "required_stages: [framework.breaking]\n")
+    code, res, err = check(service)
+    assert code == 2, (res, err)
+    assert any("framework.breaking" in p and "NOT RUN" in p for p in res["problems"])
 
 
 def test_check_bad_spec_fails_with_codes_and_groups(service):
@@ -398,6 +428,9 @@ def test_check_runs_an_api_with_login_refresh_and_logout_with_both_credentials(s
         port = s.getsockname()[1]
     sample = ROOT / "examples" / "auth.openapi.yaml"
     (service / "api" / "openapi.yaml").write_text(sample.read_text().replace("../schemas/v1/common.yaml", "./common.yaml"))
+    # this test is about HDR-003, not API-11: the auth sample is the base the working tree is compared with
+    sh(service, "git", "add", "-A")
+    sh(service, "git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "the auth sample")
     cfg = service / "api-standards.config.yaml"
     base = cfg.read_text()
 

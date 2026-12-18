@@ -26,7 +26,7 @@ def test_every_role_file_has_an_owner():
     assert table.get("*"), ".github/CODEOWNERS has no default owner"
 
 
-TIER2_DIRS = {"ontology", "generator"}
+TIER2_DIRS = {"ontology", "generator", "framework"}
 
 
 def _py_imports_tier2(path: Path) -> list[str]:
