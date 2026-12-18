@@ -48,6 +48,41 @@ def test_skills_reach_scripts_through_the_plugin_root_variable_and_those_files_e
         assert "$CLAUDE_PLUGIN_ROOT" not in text.replace("${CLAUDE_PLUGIN_ROOT}", "")
 
 
+# ---------- the fix loop: every place that tells an agent to fix findings bounds it the same way ----------
+
+def between(rel, start, end):
+    text = (ROOT / rel).read_text(encoding="utf-8")
+    return text.split(start, 1)[1].split(end, 1)[0]
+
+
+FIX_LOOPS = {
+    "skills/api-workflow/SKILL.md": ("3. **Run the checks**", "4. **Independent review.**"),
+    "CLAUDE.md": ("3. **Run the check**", "4. **Independent review**"),
+    "AGENTS.md": ("## Check before opening a PR", "Exit 2 means"),
+}
+
+
+def test_the_fix_loop_has_the_order_the_cap_and_the_stop_rule():
+    for rel, (start, end) in FIX_LOOPS.items():
+        step = between(rel, start, end)
+        assert "Fix every `central`" in step, rel
+        assert step.index("Fix every `central`") < step.index("Fix every `local`"), rel
+        assert "`contract`" in step and "`decision: true`" in step and "ask the user" in step.lower(), rel
+        assert "3 rounds" in step, rel
+        assert "stop" in step.lower() and "Never call" in step, rel
+
+
+def test_no_agent_instruction_still_says_to_fix_until_it_passes():
+    for rel in [*FIX_LOOPS, "skills/check/SKILL.md"]:
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert not re.search(r"until (it )?exits? 0", text, re.I), rel
+
+
+def test_the_check_skill_points_at_the_fix_loop():
+    text = (ROOT / "skills/check/SKILL.md").read_text(encoding="utf-8")
+    assert "fix loop in step 3 of the `api-workflow` skill" in text
+
+
 # ---------- CI: the reusable workflow gives the same verdict as a local run ----------
 
 def workflow():

@@ -10,7 +10,7 @@ All scripts need python3. The checks also need node, npm and git. Tools are pinn
 
 | Command | Purpose |
 |---|---|
-| `scripts/check.py` | The gate. Runs stages, writes `findings/<stage>.jsonl`, prints the verdict. `--spec [NAME=]PATH` (repeatable) and `--stage spec\|copies\|catalog\|coverage\|runtime\|project` for a quick, partial check; `--runtime-url` to probe a running instance; `--format json` for agents and CI; `--emit-only` to write findings without a verdict |
+| `scripts/check.py` | The gate. Runs stages, writes `findings/<stage>.jsonl`, prints the verdict. `--spec [NAME=]PATH` (repeatable) and `--stage generate\|spec\|copies\|catalog\|coverage\|runtime\|project` for a quick, partial check; `--runtime-url` to probe a running instance; `--format json` for agents and CI; `--emit-only` to write findings without a verdict |
 | `scripts/local_check.py` | What a developer runs: `check.py` + error codes + migrations, then writes the report. `--spec` for one file, `--runtime-url` for the runtime stage, `--root`, `--migrations <dir>`, `--probe` and `--review` (files for the [report](../README.md#report)), `--report-dir`, `--no-report`. Run inside this repo, the error codes step reads the samples' business codes from `docs/catalog.example.yaml` |
 | `scripts/runtime_check.py`, `scripts/runtime_canary.py` | The [runtime stage](#runtime-stage), and its fake service (canary, tests, demo) |
 | `scripts/gate.py` | The verdict over every `findings/*.jsonl`: Group 1 fails, Group 2 fails unless an approved, unexpired waiver matches, Group 3 is printed. Run by `check.py`; can be run alone after `check.py --emit-only` |
@@ -22,6 +22,8 @@ All scripts need python3. The checks also need node, npm and git. Tools are pinn
 | `scripts/project_config.py` | Validates the config and can emit the Spectral ruleset for it |
 | `scripts/resolve_spec.py` | Resolves `$ref` in a spec and prints JSON |
 | `scripts/toolchain.py` | `install` or `paths` for the pinned tools |
+| `generator/generate.py` | Writes the OpenAPI specs of a service's ontology modules, and their error codes into the service catalog: `--service .`. See [ontology/README.md](../ontology/README.md#using-it-in-a-service) |
+| `ontology/check_ontology.py`, `ontology/check_conformance.py` | Check ontology files against the meta-schema and `ONT-001` to `ONT-008`; compare an OpenAPI spec with the module it is generated from |
 
 Exit code, for `check.py`, `gate.py` and `local_check.py`: **0** pass, **1** violations, **2** the check could not run (bad config, version mismatch, tool failure, base branch not found). Exit 2 is never a pass.
 
@@ -45,6 +47,7 @@ Stages of `check.py`, each writing its own findings file:
 | Stage | Checks |
 |---|---|
 | `base.preflight` | Every configured spec exists and is OpenAPI 3.1 YAML (GEN-001); a 3.0 spec is reported and still checked by the other stages |
+| `base.generate` | Only with `ontology` in the config, and then required: the ontology is valid (`ONT-xxx`), and every generated spec is exactly what the ontology gives and is listed under `specs` (GEN-001: a hand edit, a stale or missing file, a file no module gives any more, a module error code missing from the catalog) |
 | `base.spec` | Spectral: OpenAPI structure and the conventions ruleset, per spec; then the **canary**: `examples/bad.openapi.yaml` must fail with exactly the rule codes in `examples/bad.expected-rules.txt`, otherwise the chain is broken (`ENG-001`) |
 | `base.copies` | Managed copies are in step with the version in use: shared schema, `AGENTS.md`, PR template, CODEOWNERS (GEN-002, ENG-003) |
 | `base.catalog` | Error codes from the specs (and from `service.error_codes_command`, if set) against the shared and the service catalog, and against the catalog at the merge base with `base_branch` (ERR-002, ERR-003) |
@@ -73,6 +76,7 @@ A tool failure becomes a finding `ENG-001` and fails the run: there is no `|| tr
 | `path_prefixes` | First path segments that group resources and name none themselves, e.g. `admin` in `/admin/orders`: URL-003 does not ask them to be plural, URL-008 does not count them as a level. Not in `v1.9.0` |
 | `service` | Optional `error_codes_command` (prints `[{"code", "location"}]`), `routes_command` (prints `[{"method", "path", "location"}]`, full paths as a client calls them; turns on `base.coverage`), `infra_routes` (`/healthz`, `GET /metrics`, `/docs/*`: routes that are not a client API) |
 | `runtime` | Optional, for the [runtime stage](#runtime-stage): `base_url`, `start_command`, `start_timeout_seconds`, `cookie_env`, `auth` (`cookie` or `bearer`), `bearer_env`, `login_command`, `path_params`, `origin`, `allow_non_local`, `timeout_seconds`; `probe_command` and `probe_timeout_seconds` for the [probe](#the-probe) |
+| `ontology` | Optional, for specs generated from an ontology: `dir` (the `*.ontology.yaml` files) and `out` (where the specs go, default `api`). Turns on `base.generate`. Not in `v1.9.0` |
 | `project_rules` | Optional, the service's own rules: `prefix`, `dir`, `doc`, `registry`, `spectral_ruleset`, `sample`, `bad_sample`, `bad_expected`, `checks`. See [Project rules](#project-rules) |
 
 ## Runtime stage
@@ -165,7 +169,7 @@ The workflow has two jobs and runs the same commands as a developer machine, so 
 
 | Job | Runs | Covers |
 |---|---|---|
-| `contract` | `scripts/check.py --config <config_path>` | GEN-001, GEN-002, Spectral rules, managed copies, error codes (ERR-002, ERR-003 against the base branch), Group 2 waivers; with `runtime` in the config, the runtime stage (the optional secret `runtime_session_cookie` becomes `API_STANDARDS_SESSION_COOKIE`) |
+| `contract` | `scripts/check.py --config <config_path>` | GEN-001, GEN-002, Spectral rules, managed copies, error codes (ERR-002, ERR-003 against the base branch), Group 2 waivers; with `ontology` in the config, stage `base.generate`; with `runtime` in the config, the runtime stage (the optional secret `runtime_session_cookie` becomes `API_STANDARDS_SESSION_COOKIE`) |
 | `migrations` | `scripts/check_migrations.py` | REL-002 |
 
 Its inputs are `standards_repo`, `standards_ref` (must equal `standards_version` in the config), `config_path` and `migrations_dir`. The specs, paths and base branch come from `api-standards.config.yaml`, not from the workflow. Exit 1 (violations) and exit 2 (the check could not run) both fail the job.

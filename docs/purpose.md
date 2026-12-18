@@ -1,6 +1,6 @@
 # api-standards: purpose, role, next steps
 
-Updated 2026-12-13. This is the repo's only design document; the other design documents were dropped (see section 10).
+Updated 2026-12-17. This is the repo's only design document; the other design documents were dropped (see section 10).
 
 ## 1. Purpose
 
@@ -220,7 +220,7 @@ Proposed order:
 3. ~~**Add tier 2's API-xx codes to `registry.yaml`**~~ Done 2026-12-11: 22 criteria (condition 1, section 6). The framework document was updated to match on 2026-12-13 ([framework.md](framework.md)): API-10 and API-24 report as `ERR-004` and `STS-003`, and the waiver format is the one in `docs/waivers.example.yaml`.
 4. ~~**Replace the "write the spec by hand first" workflow.**~~ Done 2026-12-11 for the guidance and the skills (problem 2, section 8); to try on the first generated module.
 5. ~~**Machine checks for the Group 1 rules that only AI checked.**~~ Done 2026-12-11 (condition 3, section 6). Next: run the runtime stage on a real service, with `runtime.start_command` in its CI, and compare with the 2026-12-09 probe of the same backend.
-6. **Run tier 1 on the specs the generator produces** for the golden path module; each violation is a generator bug.
+6. ~~**Run tier 1 on the specs the generator produces** for the golden path module; each violation is a generator bug.~~ Done 2026-12-16 for the orders module ([roadmap.md](roadmap.md#phase-2-result-go--no-go)). Next: a module of a real service.
 7. ~~**Let a service add its own rules.**~~ Done 2026-12-11 (section 11), released as `v1.5.0`. Next: try it on a service that already has a standard.
 
 ## 10. Dropped
@@ -294,6 +294,6 @@ The first proposal ran the project ruleset on `examples/orders.openapi.yaml` and
 
 **Boundary: tier 1 never imports tier 2.** Dependencies go one way (section 2). `generator/` may read tier 1 files (`schemas/v1/common.yaml`, `errors/catalog.yaml`, `rules.md`); tier 1 code (`scripts/`, `spectral/`) never imports code from `ontology/` or `generator/`, and never puts them on its import path. `gate.py` is the shared evaluator: it may read ontology **data** (the `critical` flag, sensitive DataFields, to raise Group 2 and 3 to Group 1), but imports no code from either directory. Machine check: `scripts/test_repo_boundaries.py`. The rule holds from the first file in `ontology/`, so the boundary exists before anything can cross it.
 
-**First content (2026-12-13, draft, phase 1).** [ontology/](../ontology/README.md) holds the meta-schema (version 1), the `base` layer, a sample module (`orders`) and `ontology/check_ontology.py` with rules `ONT-001` to `ONT-008` ([ontology/rules.md](../ontology/rules.md)). The ONT codes are in `rules/registry.yaml` under a fourth policy, `ontology`: Group 1, never waived. Not yet wired into `check.py`, the CI workflow or `init.py`; no generator yet.
+**First content (2026-12-13, draft, phase 1).** [ontology/](../ontology/README.md) holds the meta-schema (version 1), the `base` layer, a sample module (`orders`) and `ontology/check_ontology.py` with rules `ONT-001` to `ONT-008` ([ontology/rules.md](../ontology/rules.md)). The ONT codes are in `rules/registry.yaml` under a fourth policy, `ontology`: Group 1, never waived. Since 2026-12-16 [generator/](../generator) writes the OpenAPI spec of a module, and a service with `ontology` in its config gets stage `base.generate` in `check.py`, and so in `api-checks.yml`: the ontology check, and the generated specs compared with what it gives (`GEN-001`). Merged after `v1.9.0`, not released yet; `init.py` does not set up the `ontology` key yet.
 
 **Owners.** The framework document is in the repo since 2026-12-13, as [framework.md](framework.md) (English translation of the 2026-12-02 original), so that CODEOWNERS can protect it. `.github/CODEOWNERS` names three roles: the framework owner (`docs/framework.md`), the G4 signer (`rules/registry.yaml`: lowering a group) and the waiver approver (`scripts/gate.py`, `docs/waivers.example.yaml`). Until the roles are staffed one person holds all three, so the framework's "owner differs from approver" cannot hold yet and "Require review from Code Owners" stays off. In a service repo the waiver approver is the owner of `standards/waivers.yaml` in that service's CODEOWNERS (`docs/CODEOWNERS.example`).
