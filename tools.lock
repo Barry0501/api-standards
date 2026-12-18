@@ -7,5 +7,14 @@
     "version": "6.17.1",
     "package": "spectral/package.json",
     "lockfile": "spectral/package-lock.json"
+  },
+  "oasdiff": {
+    "version": "1.46.0",
+    "url": "https://github.com/oasdiff/oasdiff/releases/download/v{version}/oasdiff_{version}_{platform}.tar.gz",
+    "sha256": {
+      "darwin_all": "a3e21a4d715f4b53ab2cef7cc5c8ec3da5916eefb60c318bf34a829ec0ab05ec",
+      "linux_amd64": "f426537c8798109d096d2b72e63b02bfcc1de03f3b732c215032b872f76b39c9",
+      "linux_arm64": "10b4eaab5e1f43021a9963b9087710b0603c430cb14b24c5897568cffce275a9"
+    }
   }
 }

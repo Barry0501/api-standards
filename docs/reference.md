@@ -6,11 +6,11 @@ Contents: [Commands](#commands) · [Configuration](#configuration) · [Runtime s
 
 ## Commands
 
-All scripts need python3. The checks also need node, npm and git. Tools are pinned in `tools.lock` and installed on first use into `~/.cache/api-standards/<VERSION>-<hash>/` (a Python venv with PyYAML via `pip --require-hashes`, and Spectral via `npm ci`); `API_STANDARDS_CACHE` changes the folder. Nothing is taken from the machine's own packages.
+All scripts need python3. The checks also need node, npm and git. Tools are pinned in `tools.lock` and installed on first use into `~/.cache/api-standards/<VERSION>-<hash>/` (a Python venv with PyYAML via `pip --require-hashes`, Spectral via `npm ci`, and `oasdiff` as a release binary checked against its pinned sha256); `API_STANDARDS_CACHE` changes the folder. Nothing is taken from the machine's own packages.
 
 | Command | Purpose |
 |---|---|
-| `scripts/check.py` | The gate. Runs stages, writes `findings/<stage>.jsonl`, prints the verdict. `--spec [NAME=]PATH` (repeatable) and `--stage generate\|spec\|copies\|catalog\|coverage\|runtime\|project` for a quick, partial check; `--runtime-url` to probe a running instance; `--format json` for agents and CI; `--emit-only` to write findings without a verdict |
+| `scripts/check.py` | The gate. Runs stages, writes `findings/<stage>.jsonl`, prints the verdict. `--spec [NAME=]PATH` (repeatable) and `--stage generate\|spec\|copies\|catalog\|breaking\|coverage\|runtime\|project` for a quick, partial check; `--runtime-url` to probe a running instance; `--format json` for agents and CI; `--emit-only` to write findings without a verdict |
 | `scripts/local_check.py` | What a developer runs: `check.py` + error codes + migrations, then writes the report. `--spec` for one file, `--runtime-url` for the runtime stage, `--root`, `--migrations <dir>`, `--probe` and `--review` (files for the [report](../README.md#report)), `--report-dir`, `--no-report`. Run inside this repo, the error codes step reads the samples' business codes from `docs/catalog.example.yaml` |
 | `scripts/runtime_check.py`, `scripts/runtime_canary.py` | The [runtime stage](#runtime-stage), and its fake service (canary, tests, demo) |
 | `scripts/gate.py` | The verdict over every `findings/*.jsonl`: Group 1 fails, Group 2 fails unless an approved, unexpired waiver matches, Group 3 is printed. Run by `check.py`; can be run alone after `check.py --emit-only` |
@@ -51,12 +51,30 @@ Stages of `check.py`, each writing its own findings file:
 | `base.spec` | Spectral: OpenAPI structure and the conventions ruleset, per spec; then the **canary**: `examples/bad.openapi.yaml` must fail with exactly the rule codes in `examples/bad.expected-rules.txt`, otherwise the chain is broken (`ENG-001`) |
 | `base.copies` | Managed copies are in step with the version in use: shared schema, `AGENTS.md`, PR template, CODEOWNERS (GEN-002, ENG-003) |
 | `base.catalog` | Error codes from the specs (and from `service.error_codes_command`, if set) against the shared and the service catalog, and against the catalog at the merge base with `base_branch` (ERR-002, ERR-003) |
+| `framework.breaking` | API-11 (tier 2, run as a subprocess: `framework/check_breaking.py`). Each spec against the same spec at the merge base with `base_branch`, with the `oasdiff` pinned in `tools.lock`. `$ref`s are resolved first and the server path (`/v1`) is added to the path keys, so an operation is known by the path a client calls. `deprecated` and `x-stability-level` are removed from both sides before the comparison, because oasdiff forgives breaks behind them: **removing a deprecated operation, field or parameter needs an approval like any other removal** (the change id still reads `...-without-deprecation`). A breaking change is a Group 1 finding unless an owner approved it in `paths.breaking_changes`; a new major version next to the old one (`/v2` beside `/v1`) is not breaking, but removing `/v1` is. The run is classed `major` (a breaking change or a new major version), `minor` (operations or optional fields added, or a new spec) or `patch`, shown in the notes and `findings/_run.json`. **Without a merge base (not a git repo, base branch missing) or without oasdiff it is NOT RUN: a note, never a pass, and exit 2 when `framework.breaking` is in `required_stages`.** See [Breaking changes](#breaking-changes-api-11) |
 | `base.coverage` | Only with `service.routes_command`: every route the code serves is in a spec, and every spec operation is served (GEN-001). Paths are compared after the server URL path is added to the spec paths; `{id}` and `:id` placeholders match |
 | `base.runtime` | Only with a running instance: the [runtime stage](#runtime-stage) (RES-006, RES-007, STS-003, ERR-004, ERR-005, HDR-003, HDR-005, HDR-006, MTH-005, ERR-006), then its canary |
 | `project.spec` | Only with `project_rules.spectral_ruleset`: the service's own Spectral ruleset, per spec; then the **witness**: `project_rules.sample` must pass both tier 1 and the project ruleset, otherwise `ENG-004` (exit 2); then the **canary**: on `bad_sample` the ruleset must report exactly `bad_expected`, otherwise `ENG-001`. See [Project rules](#project-rules) |
 | `project.<name>` | Each command in `project_rules.checks`, after its `canary` |
 
 A tool failure becomes a finding `ENG-001` and fails the run: there is no `|| true` and no "empty output means pass".
+
+### Breaking changes (API-11)
+
+`standards/breaking-changes.yaml` (`paths.breaking_changes`) lists the breaking changes that owners accepted. Group 1 is never waived, so this is not the waiver book: an approval names **one operation and one kind of change**, so it cannot cover more than it was written for.
+
+```yaml
+approvals:
+  - id: BC-001
+    operation: "GET /v1/orders/{order_id}"          # METHOD /path as a client calls it; `*` and a path glob are allowed
+    change: response-required-property-removed       # one oasdiff change id, no wildcard (the finding's message names it)
+    reason: "the three consumers agreed on 2026-12-15"
+    approved_by: "@backend-leads"
+    created: 2026-12-18
+    expires: 2026-12-31                               # at most 30 days after created
+```
+
+An approval that matches nothing, or has expired, is reported as a note: remove it. A malformed file is exit 2, never "approve nothing" or "approve everything". CODEOWNERS gives the file to the backend leads and the client representatives ([CODEOWNERS.example](CODEOWNERS.example)). **An AI never writes an approval: it asks the user.** oasdiff runs on spec files with no external reference, in an empty directory with its own home, and never reads the network.
 
 ## Configuration
 

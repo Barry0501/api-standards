@@ -26,6 +26,9 @@ jobs:
       - name: Ontology tests (the orders sample passes, the wrong fixtures raise every ONT rule)
         run: python3 -m pytest ontology/ -q
 
+      - name: Framework tests (API-11 against the real, pinned oasdiff; an approval names one change and runs out)
+        run: python3 -m pytest framework/ -q
+
       - name: Generator tests (the orders module generates the committed spec, matches its ontology and passes tier 1; a hand edit fails check.py)
         run: python3 -m pytest generator/ -q
 

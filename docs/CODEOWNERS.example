@@ -9,6 +9,7 @@
 # scripts its checks run) get these owners too; sync_copies.py --write adds the directory from the config, and check.py
 # fails (ENG-003) when it has no owner.
 /standards/waivers.yaml           @my-org/backend-leads
+/standards/breaking-changes.yaml  @my-org/backend-leads @my-org/client-reps
 /migrations/.audit-exempt         @my-org/backend-leads
 /api-standards.config.yaml        @my-org/backend-leads
 

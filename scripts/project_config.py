@@ -49,6 +49,8 @@ V2_PATHS = {
     "common_schema": "api/common.yaml",
     "catalog": "errors/catalog.yaml",
     "waivers": "standards/waivers.yaml",
+    # API-11: approvals of breaking changes (framework/check_breaking.py). CODEOWNERS protects it; an AI never writes it.
+    "breaking_changes": "standards/breaking-changes.yaml",
     # The tier 1 register before v1.4.0: read only so that an entry left in it fails the gate (exit 2).
     "exceptions": "api/exceptions.yaml",
 }

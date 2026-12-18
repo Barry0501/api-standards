@@ -29,6 +29,7 @@ specs:
 #   common_schema: api/common.yaml
 #   catalog: errors/catalog.yaml
 #   waivers: standards/waivers.yaml     # the Group 2 waiver book of both tiers
+#   breaking_changes: standards/breaking-changes.yaml   # approvals of breaking changes (API-11); an owner writes it, never an AI
 #   exceptions: api/exceptions.yaml     # the register before v1.4.0: an entry left there fails the gate
 
 # Branch to compare with for released error codes (ERR-003).

@@ -32,6 +32,7 @@ Do every step; skip none, even for a small change.
 
 Notes:
 - Treat `SHOULD` as mandatory. To do otherwise, ask the user first; do not add waivers yourself.
+- An `API-11` finding (a breaking change against the merge base) is a decision for the user: keep the old version running and add the change under a new major version, or ask for an approval in `standards/breaking-changes.yaml`. Never write an approval yourself, and never remove the operation or field it points at.
 - Do not edit the conventions, the shared schemas or the checking tools to make your spec pass.
 - The check command cannot see all runtime behaviour. Review runtime behaviour (cookie, `Origin`, transactions, auditing, authorization) yourself and write tests for it.
 

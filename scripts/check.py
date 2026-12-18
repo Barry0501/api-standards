@@ -18,6 +18,10 @@ Stages, each writing findings/<stage>.jsonl:
     base.copies     managed copies: api/common.yaml (GEN-002), AGENTS.md, PR template, CODEOWNERS (ENG-003)
     base.catalog    error codes: spec + service code vs the shared and the service catalog, and vs the catalog
                     at the merge base with base_branch (ERR-002, ERR-003)
+    framework.breaking  API-11: each spec against the same spec at the merge base (oasdiff, pinned in tools.lock); a breaking
+                    change is a finding unless a new major version carries it or standards/breaking-changes.yaml
+                    approves it. Tier 2 code, run as a subprocess. Without a merge base or without oasdiff it is NOT RUN
+                    (a note, and exit 2 when it is in required_stages), never a pass
     base.coverage   the routes the code serves (service.routes_command) vs the operations of the specs, both ways
                     (GEN-001). Runs when routes_command is set; without it nothing compares the code with the spec
     base.runtime    a running, disposable instance of the service, probed with requests generated from the spec
@@ -67,8 +71,22 @@ import runtime_check  # noqa: E402
 import sync_copies  # noqa: E402
 
 STANDARDS = toolchain.STANDARDS
-STAGES = ("generate", "spec", "copies", "catalog", "coverage", "runtime", "project")
-DEFAULT_STAGES = ("spec", "copies", "catalog")   # coverage joins them with routes_command, runtime with a base URL
+STAGES = ("generate", "spec", "copies", "catalog", "breaking", "coverage", "runtime", "project")
+DEFAULT_STAGES = ("spec", "copies", "catalog", "breaking")   # coverage joins them with routes_command, runtime with a base URL
+STAGE_IDS = {"breaking": "framework.breaking"}   # every other stage is base.<name>
+
+
+def stage_key(name: str) -> str:
+    return STAGE_IDS.get(name) or (name if "." in name else f"base.{name}")
+
+
+class NotRun(Exception):
+    """A stage that cannot run here (no merge base, no oasdiff). It writes no findings file, so it is never a pass: the
+    run says why, and the gate exits 2 when the stage is in required_stages."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
 CANARY_SPEC = STANDARDS / "examples" / "bad.openapi.yaml"
 CANARY_EXPECTED = STANDARDS / "examples" / "bad.expected-rules.txt"
 
@@ -90,6 +108,7 @@ class Ctx:
         self.probe_out: Path | None = None   # --probe-out: where runtime.probe_command writes (local_check only)
         self.cli_specs = False               # --spec was given: the specs of the config are not the ones in use
         self.config_path: Path | None = None
+        self.breaking: dict | None = None    # what stage framework.breaking found: classification, approvals, merge base
 
     def rel(self, p) -> str:
         p = Path(p)
@@ -265,6 +284,55 @@ def stage_generate(ctx: Ctx) -> list[dict]:
                            "so nothing else in this check would read it: add it")
                      for f in data["files"] if Path(f).resolve() not in listed]
     return findings
+
+
+# ---------- stage: breaking (API-11, tier 2) ----------
+
+def stage_breaking(ctx: Ctx) -> list[dict]:
+    stage = "framework.breaking"
+    sha, why = base_ref(ctx)
+    if sha is None:
+        raise NotRun("this is not a git repository, so there is no merge base to compare the specs with" if why == "not-git"
+                     else why)
+    try:
+        oasdiff = toolchain.ensure_oasdiff()
+    except toolchain.ToolchainError as e:
+        raise NotRun(f"oasdiff is not available: {e}") from e
+    try:
+        base_root = base_tree(ctx, sha)
+    except run_tool.ToolFailure as e:
+        return [engine.engine_failure(stage, str(e))]
+    approvals = ctx.cfg["paths"]["breaking_changes"]
+    args = ["--root", ctx.root, "--base-root", base_root, "--oasdiff", oasdiff, "--approvals", approvals]
+    for s in ctx.specs_ok:
+        args += ["--spec", f"{s['name']}={s['rel']}"]
+    for rel in base_spec_paths(ctx, base_root):
+        args += ["--base-spec", rel]
+    try:
+        code, data = tier2("framework/check_breaking.py", *args)
+    except (run_tool.ToolFailure, subprocess.TimeoutExpired) as e:
+        return [engine.engine_failure(stage, str(e))]
+    ctx.notes += [f"{stage}: {n}" for n in data.get("notes") or []]
+    ctx.breaking = {"classification": data.get("classification"), "approved": len(data.get("approved") or []),
+                    "base": sha}
+    if code == 2:
+        return [engine.engine_failure(stage, f"the breaking changes could not be compared: {data.get('error', 'no detail')}")]
+    return data["findings"]
+
+
+def base_spec_paths(ctx: Ctx, base_root: Path) -> list[str]:
+    """The specs the service listed at the merge base, so a spec that was removed is not missed. When the config of the
+    base cannot be read, the specs of this run are all there is."""
+    mine = [s["rel"] for s in ctx.specs_ok]
+    cfg_file = base_root / (ctx.config_path.name if ctx.config_path else project_config.DEFAULT_PATH)
+    if ctx.cli_specs or not cfg_file.is_file():
+        return mine
+    try:
+        base_cfg, _ = project_config.load_full(cfg_file)
+    except project_config.ConfigError:
+        ctx.notes.append("framework.breaking: the config at the merge base could not be read, so a removed spec is not seen")
+        return mine
+    return sorted(set(mine) | {s["path"] for s in base_cfg["specs"]})
 
 
 # ---------- stage 1: spec (Spectral) ----------
@@ -823,19 +891,19 @@ def probe_all(ctx: Ctx, client) -> list[dict]:
 
 # ---------- main ----------
 
-STAGE_FUNCS = {"generate": stage_generate, "spec": stage_spec, "copies": stage_copies, "catalog": stage_catalog, "coverage": stage_coverage,
-               "runtime": stage_runtime}
+STAGE_FUNCS = {"generate": stage_generate, "spec": stage_spec, "copies": stage_copies, "catalog": stage_catalog,
+               "breaking": stage_breaking, "coverage": stage_coverage, "runtime": stage_runtime}
 
 
 def run_stage(ctx: Ctx, name: str, func) -> list[dict]:
     """A stage always produces its findings file; an unexpected error becomes ENG-001, never a silent pass."""
     try:
         return func(ctx)
-    except toolchain.ToolchainError:
+    except (toolchain.ToolchainError, NotRun):
         raise
     except Exception as e:  # noqa: BLE001
         tb = traceback.format_exc().strip().splitlines()[-3:]
-        stage = name if "." in name else f"base.{name}"
+        stage = stage_key(name)
         return [engine.engine_failure(stage, f"stage crashed: {e} | {' | '.join(tb)}")]
 
 
@@ -921,6 +989,7 @@ def main() -> int:
         ctx.cli_specs = bool(args.spec)
         ctx.config_path = Path(config_path).resolve()
         ran = []
+        not_run: dict[str, str] = {}
         try:
             stage_results = {"preflight": run_stage(ctx, "preflight", stage_preflight)}
             ran.append("base.preflight")
@@ -930,14 +999,18 @@ def main() -> int:
                         stage_results[stage_id] = found
                         ran.append(stage_id)
                     continue
-                stage_results[st] = run_stage(ctx, st, STAGE_FUNCS[st])
-                ran.append(f"base.{st}")
+                try:
+                    stage_results[st] = run_stage(ctx, st, STAGE_FUNCS[st])
+                except NotRun as e:
+                    not_run[stage_key(st)] = e.reason
+                    ctx.notes.append(f"{stage_key(st)}: NOT RUN: {e.reason}")
+                    continue
+                ran.append(stage_key(st))
         except toolchain.ToolchainError as e:
             print(f"api-standards: tool error: {e}", file=sys.stderr)
             return 2
         for st, found in stage_results.items():
-            stage_id = st if "." in st else f"base.{st}"
-            engine.write_findings(findings_dir / f"{stage_id}.jsonl", found)
+            engine.write_findings(findings_dir / f"{stage_key(st)}.jsonl", found)
 
     run_info = {
         "standards_version": mine,
@@ -945,6 +1018,8 @@ def main() -> int:
         "config": source,
         "specs": [{"name": s["name"], "path": s["rel"]} for s in specs],
         "stages": ran,
+        "not_run": not_run,
+        **({"breaking": ctx.breaking} if ctx.breaking else {}),
         "partial": bool(args.stage),
         "notes": ctx.notes,
     }
