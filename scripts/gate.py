@@ -221,6 +221,8 @@ def evaluate(root: Path, cfg: dict, findings_dir: Path, today: dt.date, run_info
     missing = [s for s in required if s not in present]
     for s in missing:
         hint = " (run check.py --coverage)" if s == "base.coverage" else ""
+        if (run_info.get("not_run") or {}).get(s):
+            hint = f" (NOT RUN: {run_info['not_run'][s]})"
         problems.append(f"stage {s} must run but findings/{s}.jsonl is missing{hint}")
 
     rel = cfg["paths"]["waivers"]

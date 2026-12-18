@@ -29,6 +29,7 @@ specs:
 #   common_schema: api/common.yaml
 #   catalog: errors/catalog.yaml
 #   waivers: standards/waivers.yaml     # the Group 2 waiver book of both tiers
+#   breaking_changes: standards/breaking-changes.yaml   # approvals of breaking changes (API-11); an owner writes it, never an AI
 #   exceptions: api/exceptions.yaml     # the register before v1.4.0: an entry left there fails the gate
 
 # Branch to compare with for released error codes (ERR-003).
@@ -50,6 +51,11 @@ session_cookie_name: session
 # `settings` included. Lowercase kebab-case URL segments.
 plural_allowlist:
   - personnel
+
+# First path segments that only group resources and name none themselves, such as admin in /admin/orders. URL-003 does
+# not ask them to be plural, but only in front of a plural collection: /admin, /admin/{admin_id} and /admin/order are
+# still checked.
+# path_prefixes: [admin]
 
 # Stage base.runtime: probe a running, disposable instance with requests generated from the spec (RES-006, STS-003,
 # RES-007, ERR-004, ERR-005, HDR-003, HDR-005, HDR-006, MTH-005, ERR-006). Without base_url the stage runs only with check.py --runtime-url. The requests are hostile on

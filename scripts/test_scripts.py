@@ -310,3 +310,25 @@ def test_sync_common_schema_must_be_identical(tmp_path):
     common.write_text(common.read_text() + "\n# local edit\n")
     code, out = sync(tmp_path, "--check")
     assert code == 1 and "GEN-002" in out
+
+
+def test_config_path_prefixes(tmp_path):
+    cfg = tmp_path / "cfg.yaml"
+    head = "version: 2\nstandards_version: v1.3.0\n"
+    out_file = tmp_path / "ruleset.project.mjs"
+    cfg.write_text(head + "path_prefixes: [learn, admin, admin]\n")
+    code, out = run("project_config.py", "--config", cfg, "--emit-ruleset", out_file)
+    assert code == 0, out
+    assert '"path_prefixes": ["admin", "learn"]' in out_file.read_text()
+    # without the key the emitted ruleset is what it was before the key existed
+    cfg.write_text(head)
+    code, out = run("project_config.py", "--config", cfg, "--emit-ruleset", out_file)
+    assert code == 0 and "path_prefixes" not in out_file.read_text(), out
+    for bad in ("path_prefixes: admin\n", "path_prefixes: [Admin]\n", "path_prefixes: ['admin/orders']\n", "path_prefixes: [3]\n"):
+        cfg.write_text(head + bad)
+        code, out = run("project_config.py", "--config", cfg)
+        assert code == 1 and "path_prefixes" in out, bad
+    # a version 2 key: version 1 has only tenancy, plural_allowlist and session_cookie_name
+    cfg.write_text("version: 1\npath_prefixes: [admin]\n")
+    code, out = run("project_config.py", "--config", cfg)
+    assert code == 1 and "path_prefixes" in out

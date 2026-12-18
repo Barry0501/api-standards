@@ -149,6 +149,10 @@ No tool here checks the service's own tests, cookie attributes, the `Origin` che
 
 One book, `standards/waivers.yaml` (template: [docs/waivers.example.yaml](docs/waivers.example.yaml)), for both tiers. A waiver names the rule, the target, a reason, a compensating control and an approver, and lasts **at most 14 days**. Group 1 and `ENG-*` findings are never waived. **An AI never adds a waiver: it asks the user.**
 
+### Breaking changes (API-11)
+
+Each spec is compared with the same spec at the merge base (`oasdiff`, pinned in `tools.lock`). A breaking change fails the check (Group 1) unless the change lives in a new major version next to the old one (`/v2` beside `/v1`; removing `/v1` is still breaking, also after it was marked `deprecated`) or an owner approved it in `standards/breaking-changes.yaml`: one operation, one kind of change, at most 30 days. **An AI never writes an approval: it asks the user.** Without a merge base or without oasdiff the stage is NOT RUN, never a pass. Details: [reference](docs/reference.md#breaking-changes-api-11).
+
 ### Project rules
 
 A service with its own standard adds it as a third rule book (`policy: project`, codes such as `ACM-001`), run by the same gate, waiver book, report and review. Project rules only add or tighten; when they differ, `rules.md` wins. Every file that can turn one off lives in one directory that CODEOWNERS protects. A witness spec must pass both rule books, otherwise `ENG-004`. Templates: `docs/project-*.example.*`. Details: [docs/reference.md](docs/reference.md#project-rules); design: [docs/purpose.md](docs/purpose.md), section 11.

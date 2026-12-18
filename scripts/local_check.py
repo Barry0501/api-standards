@@ -35,6 +35,7 @@ import re  # noqa: E402
 import subprocess  # noqa: E402
 
 import check_error_codes  # noqa: E402
+import engine  # noqa: E402
 import gate  # noqa: E402
 import project_config  # noqa: E402
 import report  # noqa: E402
@@ -93,6 +94,12 @@ def step_spec(root: Path, args, runtime_on: bool, project_on: bool = False, cove
 
 
 COVERAGE_IDS = ("route-not-in-spec", "spec-not-served")
+BREAKING_STAGE = "framework.breaking"
+
+
+def is_breaking(f: dict) -> bool:
+    """A finding of stage framework.breaking (API-11, oasdiff): the summary shows it on its own line."""
+    return f.get("tool") == "oasdiff" or f.get("target") == f"tool:{BREAKING_STAGE}"
 PROJECT_PROBLEM = re.compile(r"^project rules:|stage project\.|findings/project\.")
 
 
@@ -128,12 +135,43 @@ def split_by_stage(root: Path, code: int):
     is_cov = lambda f: f.get("tool_id") in COVERAGE_IDS or f.get("tool") == "base.coverage"  # noqa: E731
     rt_problems = [p for p in res["problems"] if "base.runtime" in p]
     cov_problems = [p for p in res["problems"] if "base.coverage" in p]
+    brk_problems = [p for p in res["problems"] if BREAKING_STAGE in p]
     prj_problems = [p for p in res["problems"] if PROJECT_PROBLEM.search(p) and p not in rt_problems]
-    other_problems = [p for p in res["problems"] if p not in rt_problems + cov_problems + prj_problems]
-    return (status([f for f in res["findings"] if not is_rt(f) and not is_project(f) and not is_cov(f)], other_problems),
+    other_problems = [p for p in res["problems"] if p not in rt_problems + cov_problems + prj_problems + brk_problems]
+    return (status([f for f in res["findings"] if not is_rt(f) and not is_project(f) and not is_cov(f) and not is_breaking(f)],
+                   other_problems),
             status([f for f in res["findings"] if is_rt(f)], rt_problems),
             status([f for f in res["findings"] if is_project(f)], prj_problems),
             status([f for f in res["findings"] if is_cov(f)], cov_problems))
+
+
+def step_breaking(root: Path, args) -> tuple[str, str]:
+    """API-11, stage framework.breaking: the specs against the merge base. NOT RUN is never a pass; it is an error only
+    when the config lists the stage in required_stages (the gate says so in its problems)."""
+    if args.spec:
+        return NOT_RUN, "--spec checks one file; run without --spec to compare the specs with the merge base (API-11)"
+    run_file = root / "findings" / engine.RUN_FILE
+    if not run_file.exists():   # check.py stopped first: the spec line already says so, and nothing was compared
+        return NOT_RUN, "check.py wrote no result, so no spec was compared with the merge base"
+    try:
+        cfg, _ = project_config.load_full(root / project_config.DEFAULT_PATH)
+        run_info = json.loads(run_file.read_text(encoding="utf-8"))
+        res = gate.evaluate(root, cfg, root / "findings", dt.date.today())
+    except Exception:  # noqa: BLE001
+        return ERROR, "check.py left no result for the breaking-change stage: see the console output of this run"
+    problems = [p for p in res["problems"] if BREAKING_STAGE in p]
+    reason = (run_info.get("not_run") or {}).get(BREAKING_STAGE)
+    if reason and not problems:
+        return NOT_RUN, f"{reason}; API-11 is then left to the independent review"
+    items = [f for f in res["findings"] if is_breaking(f)]
+    if problems or any(f.get("engine_error") for f in items):
+        return ERROR, problems[0] if problems else "the comparison could not run: see the console output and the report"
+    summary = run_info.get("breaking") or {}
+    detail = f"{summary['classification']} change" if summary.get("classification") else "compared"
+    fails = sum(1 for f in items if f["status"] == "fail")
+    if fails:
+        return FAIL, f"{fails} unapproved breaking change(s) ({detail})"
+    return PASS, f"{detail}; {summary.get('approved', 0)} approved" if summary else ""
 
 
 def step_error_codes(specs: list[Path], root: Path, catalog: Path, has_command: bool = False) -> tuple[str, str]:
@@ -274,7 +312,7 @@ def main(argv: list[str] | None = None) -> int:
     if probe_out is not None:
         (probe_out.parent / "probe-run.json").unlink(missing_ok=True)
     spec, rt, prj, cov = step_spec(root, args, runtime_on, project_on, coverage_on, probe_out)
-    results = ([("spec", *spec), ("route coverage", *cov), ("runtime", *rt)]
+    results = ([("spec", *spec), ("breaking", *step_breaking(root, args)), ("route coverage", *cov), ("runtime", *rt)]
                + ([("project rules", *prj)] if project_on or prj[0] == ERROR else []))
     steps = [
         ("error codes", lambda: step_error_codes(specs, root, root / cfg["paths"]["catalog"],
