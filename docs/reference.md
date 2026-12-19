@@ -1,6 +1,6 @@
 # api-standards reference
 
-Every command, stage, config key and file of the checks. The overview (why, process, how) is in the [README](../README.md); design and decisions are in [purpose.md](purpose.md).
+Every command, stage, config key and file of the checks. The overview (why, process, how) is in the [README](../README.md); design and decisions are in [design.md](design.md).
 
 Contents: [Commands](#commands) · [Configuration](#configuration) · [Runtime stage](#runtime-stage) · [The probe](#the-probe) · [Waivers](#waivers-group-2) · [Project rules](#project-rules) · [Managed copies](#managed-copies) · [CI](#ci-hard-gate) · [Versioning and release](#versioning-and-release) · [Not checked automatically](#not-checked-automatically) · [Place in the ontology framework](#place-in-the-ontology-framework)
 
@@ -166,7 +166,7 @@ Up to `v1.3.0`, tier 1 used a separate register, `api/exceptions.yaml`, with a `
 
 ## Project rules
 
-A service that already has its own API standard can add it to the conventions as a third rule book, `policy: project` (design: [docs/purpose.md](purpose.md), section 11). Project rules only add or tighten: they never replace, relax or turn off a rule of `docs/rules.md`, and when the two differ, `rules.md` wins.
+A service that already has its own API standard can add it to the conventions as a third rule book, `policy: project` (design: [docs/design.md](design.md), section 11). Project rules only add or tighten: they never replace, relax or turn off a rule of `docs/rules.md`, and when the two differ, `rules.md` wins.
 
 Every file that can turn a project rule off lives in **one directory**, `project_rules.dir` (e.g. `standards/project/`), which CODEOWNERS protects as a whole.
 
@@ -239,7 +239,7 @@ Under the framework, tier 2 is meant to cover most of the rest: comparing routes
 
 ## Place in the ontology framework
 
-APIs are built from an ontology, as set out in the "API criteria control framework" document ([framework.md](framework.md), criteria `API-01` to `API-32`). This repo is **tier 1** of that model; the framework is **tier 2**.
+APIs are built from an ontology, as set out in the "API criteria control framework" document ([framework.md](framework.md), criteria `API-01` to `API-32`). The conventions and their checks are **tier 1** of that model; the framework is **tier 2**.
 
 | | Tier 1: this repo | Tier 2: the framework |
 |---|---|---|
@@ -248,4 +248,4 @@ APIs are built from an ontology, as set out in the "API criteria control framewo
 | Depends on the backend language | No (checks the spec and HTTP) | Yes (Semgrep, router guard, `RequestContext`) |
 | Shared | `rules/registry.yaml` and `scripts/gate.py` give one verdict for both tiers; tier 2 writes `findings/framework.*.jsonl` | |
 
-Dependencies go one way: the tier 2 generator produces specs that follow tier 1 (`$ref` to `common.yaml`, errors from the catalog). Tier 1 knows nothing of the ontology, so it also checks code that is not generated yet. A spec from the generator that fails tier 1 means the generator is wrong. Each rule belongs to one tier only; which framework criterion maps to which rule here is in [docs/purpose.md](purpose.md), section 5.
+Dependencies go one way: the tier 2 generator produces specs that follow tier 1 (`$ref` to `common.yaml`, errors from the catalog). Tier 1 knows nothing of the ontology, so it also checks code that is not generated yet. A spec from the generator that fails tier 1 means the generator is wrong. Each rule belongs to one tier only; which framework criterion maps to which rule here is in [docs/design.md](design.md), section 5.

@@ -93,7 +93,7 @@ def ids_named(rel: str) -> set[str]:
     return set(ID.findall((ROOT / rel).read_text(encoding="utf-8")))
 
 
-@pytest.mark.parametrize("doc", ["docs/purpose.md", "docs/roadmap.md"])
+@pytest.mark.parametrize("doc", ["docs/purpose.md", "docs/design.md", "docs/roadmap.md"])
 def test_a_design_document_points_at_every_ruling_taken_from_it_and_at_no_unknown_one(rulings, doc):
     named = ids_named(doc)
     taken = {i for i, r in rulings.items() if any(s.split("#")[0] == doc for s in r["source"])}

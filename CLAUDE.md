@@ -1,6 +1,6 @@
 # API design conventions
 
-This project holds the REST API conventions and their checking tools. Goal: every API follows the conventions, whether the ontology generator, an AI or a person wrote it. This repo is tier 1 of the ontology framework ([docs/purpose.md](docs/purpose.md), sections 1–2).
+This project holds the REST API conventions, the ontology and their checking tools. Goal: coding agents write APIs that follow a project's conventions and ontology instead of generic defaults ([docs/purpose.md](docs/purpose.md)); every API follows the conventions, whether the ontology generator, an AI or a person wrote it. The conventions are tier 1 of the ontology framework ([docs/design.md](docs/design.md), sections 1–2).
 
 @AGENTS.md
 

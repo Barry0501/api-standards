@@ -1,6 +1,6 @@
 # api-standards
 
-The REST conventions every API follows, and the tools that check them. This file is the glossary: one term per concept, and the words not to use for it. It holds no rule and no decision; rules are in [docs/rules.md](docs/rules.md), decisions in [rulings.json](rulings.json), the design in [docs/purpose.md](docs/purpose.md).
+The REST conventions every API follows, the ontology that says what an API does, and the tools that check them. This file is the glossary: one term per concept, and the words not to use for it. It holds no rule and no decision; rules are in [docs/rules.md](docs/rules.md), decisions in [rulings.json](rulings.json), the purpose in [docs/purpose.md](docs/purpose.md), the design in [docs/design.md](docs/design.md).
 
 ## Who and what
 

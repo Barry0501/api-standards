@@ -1,8 +1,8 @@
 # Measuring AI review: samples with planted violations
 
-This measures how many violations an AI misses, how many it reports wrongly, and how much two runs differ, when it grades code against `rules.md` with the three-step process ([docs/purpose.md](../docs/purpose.md), section 7). The results are summarised in purpose.md, section 9.
+This measures how many violations an AI misses, how many it reports wrongly, and how much two runs differ, when it grades code against `rules.md` with the three-step process ([docs/design.md](../docs/design.md), section 7). The results are summarised in design.md, section 9.
 
-At the time of the measurement (2026-12-10), AI review was the repo's main check. Since 2026-12-11, APIs are generated from an ontology and this repo is tier 1 of the framework (purpose.md, sections 1–2). AI review has become an extra layer: the "independent review" step, and the way to grade code not generated from the ontology. The numbers below still hold for that role.
+At the time of the measurement (2026-12-10), AI review was the repo's main check. Since 2026-12-11, APIs are generated from an ontology and this repo is tier 1 of the framework (design.md, sections 1–2). AI review has become an extra layer: the "independent review" step, and the way to grade code not generated from the ontology. The numbers below still hold for that role.
 
 Status (2026-12-10): 12 grading runs done. Results in [Results 2026-12-10](#results-2026-12-10).
 
@@ -27,7 +27,7 @@ The FastAPI sample was run without a database (FastAPI 0.110.3, Pydantic 2.7.3) 
 1. Copy **only** `samples/<sample>/` and `docs/rules.md` to a temporary folder outside the repo. The grading agent must not be able to read `eval/keys/`.
 2. Start a new agent that has seen nothing of the sample, working in that folder.
 3. Give it one of two set-ups:
-   - **A, three-step process:** `rules.md` + the text of section 7 of `docs/purpose.md` (section 5 in the 2026-12-09 version): list, grade each cell, report; four verdicts per cell.
+   - **A, three-step process:** `rules.md` + the text of section 7 of `docs/design.md` (section 5 in the 2026-12-09 version): list, grade each cell, report; four verdicts per cell.
    - **B, conventions only:** `rules.md` and the sentence "Review this service against rules.md and list every violation with rule code and file:line."
 4. Save the report verbatim as `eval/runs/<date>-<sample>-<A|B>-<n>.md`. The report must have a `## Violations` table with the columns `rule | file:line | endpoint | finding` so that `score.py` can read it. A Claude Code subagent cannot write the report file, so the agent returns the report as text and the coordinating session saves it.
 5. After the run, look at the commands the agent used: if it read any path under `eval/keys/`, discard the run.
@@ -67,7 +67,7 @@ Numbers to record for each run: hits / total violations (coverage), false positi
 
 ## Results 2026-12-10
 
-Grading agent: Claude Sonnet 5.5, a new subagent each time, working in a temporary folder that held only `rules.md`, `service/` and, for set-up A, `review-process.md` (section 5 of purpose.md in its 2026-12-09 version, now section 7). The keys and this README were moved out of the repo during the runs. The "Files opened" line of all 12 reports lists only files in the temporary folder.
+Grading agent: Claude Sonnet 5.5, a new subagent each time, working in a temporary folder that held only `rules.md`, `service/` and, for set-up A, `review-process.md` (section 5 of design.md in its 2026-12-09 version, now section 7). The keys and this README were moved out of the repo during the runs. The "Files opened" line of all 12 reports lists only files in the temporary folder.
 
 ### Coverage of planted violations
 
@@ -117,5 +117,5 @@ Note: the last two items were moved into `ambiguous` after seeing the results ([
 
 - The same model family wrote the samples, planted the violations and graded them. Hand-planted violations tend to sit in one place and are easier to see than those a real AI makes.
 - Each sample is about 1,000 lines and can be read in one pass. A larger service may give different results.
-- This measured only **grading**, not whether **writing** an API (by an AI or a generator) follows the conventions, which is the main purpose in purpose.md, section 1.
+- This measured only **grading**, not whether **writing** an API (by an AI or a generator) follows the conventions, which is the main purpose in purpose.md.
 - Findings that hit the key were not all read again line by line. Only the 8 cases matched through the endpoint were.

@@ -1,15 +1,15 @@
 # api-standards
 
-REST API conventions, and the tools that check them, so that **every API follows the conventions**, whether an ontology generator, an AI or a person wrote it.
+REST API conventions, an ontology and the tools that check them, so that **coding agents write APIs that follow a project's conventions and ontology instead of generic defaults** ([purpose](docs/purpose.md)). Every API follows the conventions, whether an ontology generator, an AI or a person wrote it.
 
-Version: [VERSION](VERSION) (currently `v1.9.0`). Design, decisions and next steps: [docs/purpose.md](docs/purpose.md). Every command, stage and config key: [docs/reference.md](docs/reference.md).
+Version: [VERSION](VERSION) (currently `v1.9.0`). Purpose: [docs/purpose.md](docs/purpose.md). Design, decisions and next steps: [docs/design.md](docs/design.md). Every command, stage and config key: [docs/reference.md](docs/reference.md).
 
 ## Why
 
 - **APIs drift.** When a generator, AI agents and people each write endpoints, URLs, envelopes, errors, pagination and headers come out differently, and every client pays for it.
 - **Written rules are not enough.** An AI follows a style guide most of the time; a reviewer misses what is not in front of them. Only a check that blocks the merge holds.
 - **A green check can lie.** A tool that crashes, a spec that covers a tenth of the routes, a probe that never got past `401`: each looks like a pass unless the check is built to say otherwise.
-- **The ontology framework needs a wire contract.** APIs are built from an ontology (tier 2: what an API does). This repo is **tier 1**: what every API looks like on the wire, independent of the ontology and the backend language.
+- **The ontology framework needs a wire contract.** APIs are built from an ontology (tier 2: what an API does). The conventions are **tier 1**: what every API looks like on the wire, independent of the ontology and the backend language. The repo holds both (`ontology/` and `generator/` are tier 2).
 
 ## Benefits
 
@@ -155,14 +155,15 @@ Each spec is compared with the same spec at the merge base (`oasdiff`, pinned in
 
 ### Project rules
 
-A service with its own standard adds it as a third rule book (`policy: project`, codes such as `ACM-001`), run by the same gate, waiver book, report and review. Project rules only add or tighten; when they differ, `rules.md` wins. Every file that can turn one off lives in one directory that CODEOWNERS protects. A witness spec must pass both rule books, otherwise `ENG-004`. Templates: `docs/project-*.example.*`. Details: [docs/reference.md](docs/reference.md#project-rules); design: [docs/purpose.md](docs/purpose.md), section 11.
+A service with its own standard adds it as a third rule book (`policy: project`, codes such as `ACM-001`), run by the same gate, waiver book, report and review. Project rules only add or tighten; when they differ, `rules.md` wins. Every file that can turn one off lives in one directory that CODEOWNERS protects. A witness spec must pass both rule books, otherwise `ENG-004`. Templates: `docs/project-*.example.*`. Details: [docs/reference.md](docs/reference.md#project-rules); design: [docs/design.md](docs/design.md), section 11.
 
 ### Repository
 
 | Path | Holds |
 |---|---|
 | `docs/rules.md`, `AGENTS.md`, `CLAUDE.md` | The rules, the summary for agents, the workflow for Claude Code in this repo |
-| `docs/purpose.md`, `docs/reference.md` | Design and next steps; commands, stages, config, CI |
+| `docs/purpose.md` | What the project is for |
+| `docs/design.md`, `docs/reference.md` | Design and next steps; commands, stages, config, CI |
 | `CONTEXT.md`, `rulings.json` | The terms of the repo; every decision with an id, whether it still holds and what checks it |
 | `docs/*.example*`, `docs/pull_request_template.md` | Templates for a service: config, waivers, catalog, CI, CODEOWNERS, PR checklist, project rules |
 | `rules/` | `registry.yaml` (group, policy, tool ids), `fixes.yaml` (how to fix each rule) |
@@ -176,7 +177,7 @@ A service with its own standard adds it as a third rule book (`policy: project`,
 
 ### Status
 
-Released: `v1.4.0` (runtime gate, one waiver book for both tiers, framework criteria in the registry), `v1.5.0` (project rules, route recipes, `draft-spec`), `v1.6.0` (`HDR-005`, `HDR-006`, `HDR-008`, `MTH-005` moved to Group 1), `v1.7.0` (`ERR-006` moved to Group 1), `v1.8.0` (`RES-007`, a request body size limit, added to Group 1) and `v1.9.0` (`HDR-003` allows a bearer token for clients that are not browsers). Merged, not released yet: the OpenAPI generator and stage `base.generate` ([ontology/](ontology/README.md)); the ontology is still a draft. Not done: generated DTOs and handler skeletons, the other tier 2 checks, and a run of the runtime stage and of `api-checks.yml` on a real service. Details: [docs/purpose.md](docs/purpose.md), sections 8 and 9.
+Released: `v1.4.0` (runtime gate, one waiver book for both tiers, framework criteria in the registry), `v1.5.0` (project rules, route recipes, `draft-spec`), `v1.6.0` (`HDR-005`, `HDR-006`, `HDR-008`, `MTH-005` moved to Group 1), `v1.7.0` (`ERR-006` moved to Group 1), `v1.8.0` (`RES-007`, a request body size limit, added to Group 1) and `v1.9.0` (`HDR-003` allows a bearer token for clients that are not browsers). Merged, not released yet: the OpenAPI generator and stage `base.generate` ([ontology/](ontology/README.md)); the ontology is still a draft. Not done: generated DTOs and handler skeletons, the other tier 2 checks, and a run of the runtime stage and of `api-checks.yml` on a real service. Details: [docs/design.md](docs/design.md), sections 8 and 9.
 
 ### Release and tests
 

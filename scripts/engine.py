@@ -10,7 +10,7 @@ A finding is one JSON object per line in findings/<stage>.jsonl, for example fin
      "message": "..."}
 
 A finding carries no group: the gate looks the group and the policy up in rules/registry.yaml by "rule".
-A service may add its own rule book (project_rules in api-standards.config.yaml, docs/purpose.md section 11): its
+A service may add its own rule book (project_rules in api-standards.config.yaml, docs/design.md section 11): its
 codes join the registry with policy "project" (load_registry_for).
 """
 import json
@@ -70,7 +70,7 @@ def load_registry(path: Path = REGISTRY) -> Registry:
     return Registry(rules, tool_ids)
 
 
-# ---------- project rules (docs/purpose.md, section 11) ----------
+# ---------- project rules (docs/design.md, section 11) ----------
 
 class ProjectRulesError(ValueError):
     """The project's rule book is not valid: a configuration error (exit 2)."""

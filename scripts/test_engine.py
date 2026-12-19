@@ -586,7 +586,7 @@ def test_waiver_template_is_a_valid_book():
 def test_framework_codes_are_only_the_criteria_tier_1_does_not_own():
     framework = {c for c, r in REG.rules.items() if r.policy == "framework"}
     assert all(re.fullmatch(r"API-\d{2}", c) for c in framework)
-    # owned by a tier 1 rule (docs/purpose.md, section 5): one violation must not give two findings with two groups
+    # owned by a tier 1 rule (docs/design.md, section 5): one violation must not give two findings with two groups
     owned_by_tier_1 = {"API-10", "API-13", "API-19", "API-24", "API-25", "API-27", "API-28", "API-29", "API-30", "API-31"}
     assert framework.isdisjoint(owned_by_tier_1)
     assert len(framework | owned_by_tier_1) == 32
