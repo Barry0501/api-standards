@@ -491,3 +491,29 @@ def test_local_check_never_hides_a_gate_problem_without_project_rules(tmp_path):
     (root / "standards" / "waivers.yaml").write_text("waivers:\n  - {id: W-1}\n")
     spec, rt, prj, _ = local_check.split_by_stage(root, 2)
     assert spec[0] == local_check.ERROR and prj[0] != local_check.ERROR
+
+
+def test_check_witness_must_pass_tier_1_too(service):
+    add_project_rules(service)
+    sample = service / DIR / "sample.openapi.yaml"
+    text = sample.read_text()
+    assert "name: created_at_from" in text
+    sample.write_text(text.replace("name: created_at_from", "name: createdAtFrom", 1))   # URL-005, tier 1 only
+    sh(service, "git", "add", "-A")
+    sh(service, "git", "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "a sample only tier 1 refuses")
+    code, res, err = check(service)
+    assert code == 2, (res, err)
+    eng = [f for f in res["findings"] if f["rule"] == "ENG-004"]
+    assert len(eng) == 1 and "URL-005" in eng[0]["message"]
+
+
+# ---------- one report ----------
+
+def test_a_project_finding_is_in_the_same_report(tmp_path):
+    import report
+    write_book(tmp_path)
+    d = tmp_path / "findings"
+    write_run(d, ["base.preflight", "project.spec"], {"project.spec": [finding("ACM-002")]})
+    model = report.build(tmp_path, cfg_with(required_stages=["project.spec"]), [("spec", "PASS", "exit 0")], 1, d)
+    assert "ACM-002" in [f["rule"] for f in model["gate"]["findings"]]
+    assert "ACM-002" in [g["rule"] for g in model["fix_list"]]

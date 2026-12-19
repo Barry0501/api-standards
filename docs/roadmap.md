@@ -14,8 +14,8 @@ Keep tier 1 as it is, keep the ontology YAML as the source, and build the three 
 SOURCES (written by people, approved by people)
   *.ontology.yaml       what the API does, who may call it, which data
   rules.md + registry   what the API must look like
-  CONTEXT.md            terms                                    (missing)
-  rulings.json          who decided what, what was superseded    (missing)
+  CONTEXT.md            terms
+  rulings.json          who decided what, what was superseded
         │
         ├──> generator ──> OpenAPI ──> tier 1 gate               (generator missing)
         │
@@ -31,7 +31,7 @@ The numbers are names, not the order of work. The order is in [Work, by priority
 | Phase | Work | Done when | Blocked by | Status |
 | --- | --- | --- | --- | --- |
 | **0. Secure the base** | Fix `check_ontology.py` skipping misnamed files, fix the stale numbers in `purpose.md`, turn on branch protection for `main` | A misnamed module file is reported; a PR with red CI cannot be merged | Nothing | Done 2026-12-17. `main` has the ruleset [main: PR with green CI](https://github.com/Barry0501/api-standards/rules/29718395) |
-| **1. Knowledge** | Write `CONTEXT.md` with an `_Avoid_` line per term; move the decisions in `purpose.md` to `rulings.json` | Every decision has an id, and it is clear which ones still hold | Nothing | Not started |
+| **1. Knowledge** | Write `CONTEXT.md` with an `_Avoid_` line per term; move the decisions in `purpose.md` to `rulings.json` | Every decision has an id, and it is clear which ones still hold | Nothing | Written 2026-12-19: [CONTEXT.md](../CONTEXT.md), [rulings.json](../rulings.json), checked by `scripts/test_rulings.py`. The terms and all 56 rulings in force approved by the owner on 2026-12-19; not merged yet |
 | **2. Generator** | Generate OpenAPI from the orders module; wire the ontology check into `check.py` and CI | The generated spec **matches the ontology** (the test of B1) **and** passes tier 1 with 0 findings; two runs give byte-identical files; a hand edit turns CI red | B1, B2 | Done, merged 2026-12-16 ([#16](https://github.com/Barry0501/api-standards/pull/16)). [Result](#phase-2-result-go--no-go) |
 | **3. Graph + query** | `build`, `lint` and `query` over the sources above | "Add a field to Order" returns the right rules, terms and actions; a stale graph is refused | Phase 2, Phase 1 (terms), B3 (rules) | Not started |
 | **4. Agents + measurement** | A skill makes the agent run the query before it writes; try it on a real service | On the same tasks, an agent with the query makes **fewer violations** than one without | Phase 3, B4; the trial needs B5 | Not started |
@@ -47,20 +47,20 @@ Found on 2026-12-16. Each one has to be solved before the work it blocks can sta
 | --- | --- | --- | --- | --- |
 | **B1** | **No definition of a correct generated spec** | Phase 2 | The sample orders spec, cut down to `GET /orders/{order_id}` with 2 fields left on `Order`, passes tier 1 (`check.py --stage spec`: `PASS`, 0 findings). Tier 1 grades the shape, not whether anything is missing | A test compares the spec with the ontology: every REST action gives exactly one operation, a response has exactly the fields in `output`, `security` matches `auth`, declared errors match `errors`. It fails on the cut-down spec |
 | **B2** | **The meta-schema does not hold all a spec needs** | Phase 2 | See [the open points](#b2-open-points) | Each open point has a decision approved by a person: add to the meta-schema, read from the service config, or derive by a fixed rule in the generator |
-| **B3** | **No link from a rule to what it applies to** | Phase 3 | `rules/registry.yaml` gives a rule its `group`, `policy` and `title` only. A query cannot know that `DAT-005` concerns a money field, and principle 2 forbids linking by similar names | Every tier 1 rule has an `applies_to` (money field, list action, write, ...), proposed by AI and approved by a person |
+| **B3** | **No link from a rule to what it applies to** | Phase 3 | `rules/registry.yaml` gives a rule its `group`, `policy` and `title` only. A query cannot know that `DAT-005` concerns a money field, and principle 2 forbids linking by similar names | Every tier 1 rule has an `applies_to` (money field, list action, write, ...), proposed by AI and approved by a person. **Solved 2026-12-19**: approved by the repo owner; not merged yet |
 | **B4** | **The eval cannot tell good from bad, and does not measure writing** | Phase 4 | [purpose.md](purpose.md) section 9: both set-ups caught 100% of the planted violations, and how well an API is written has never been measured | A set of API writing tasks on which an agent without the query makes real violations, with that baseline recorded **before** the skill is written |
 | **B5** | **No real service uses this** | The trial in phase 4, all of phase 5 | Phase 5 needs at least 2 services. Code cannot solve this | A service and its team agree to try it. Longest wait, so start asking early. **Solved 2026-12-17** for the trial in phase 4: one team agreed to try tier 1 on one module of its service, report only, no merge gate. Phase 5 still needs a second service |
 
 ### B2 open points
 
-All four decided on 2026-12-16 by the repo owner. The rules that follow from them are in [ontology/README.md](../ontology/README.md#from-a-module-to-a-spec).
+All four decided on 2026-12-16 by the repo owner (R-043 to R-046 in [rulings.json](../rulings.json), one per row). The rules that follow from them are in [ontology/README.md](../ontology/README.md#from-a-module-to-a-spec).
 
 | Open point | Decision |
 | --- | --- |
-| A field has `nullable` but no `required` | New field key `required: true`; a field without it may be left out of a create, command or job body |
-| No place for the server URL or the session cookie name | The generator always writes the relative URL `/v1`. The cookie name already is in the service config (`session_cookie_name`) |
-| How the declared status codes follow from an action | Derived by a fixed table; nobody lists them by hand |
-| Whether `export_sales_report` and `GET /jobs/{job_id}` are in phase 2 | Yes. The orders ontology has the job action, and a module with a job action gets the shared endpoint |
+| A field has `nullable` but no `required` | New field key `required: true`; a field without it may be left out of a create, command or job body (R-043) |
+| No place for the server URL or the session cookie name | The generator always writes the relative URL `/v1`. The cookie name already is in the service config (`session_cookie_name`) (R-044) |
+| How the declared status codes follow from an action | Derived by a fixed table; nobody lists them by hand (R-045) |
+| Whether `export_sales_report` and `GET /jobs/{job_id}` are in phase 2 | Yes. The orders ontology has the job action, and a module with a job action gets the shared endpoint (R-046) |
 
 ## Phase 2 result: go / no-go
 
@@ -109,15 +109,15 @@ Facts behind phase 0, as they were before it was done:
 
 ## Principles taken from design-os
 
-1. **One source.** Nobody hand-edits a file a machine generates.
-2. **Exact match or ask a person.** No linking by similar names.
-3. **No silent skip.** What cannot be read or linked is reported.
-4. **Same input, same output.** This is what lets CI detect stale and hand-edited files.
-5. **AI proposes, a person approves.** An AI does not add rules or write rulings by itself.
+1. **One source.** Nobody hand-edits a file a machine generates. (R-054)
+2. **Exact match or ask a person.** No linking by similar names. (R-055)
+3. **No silent skip.** What cannot be read or linked is reported. (R-056)
+4. **Same input, same output.** This is what lets CI detect stale and hand-edited files. (R-057)
+5. **AI proposes, a person approves.** An AI does not add rules or write rulings by itself. (R-058)
 
 ## Not doing
 
-- No graph built backwards from OpenAPI for a module that already has an ontology. It would be a detour and would lose information (permissions, purposes of personal data).
-- No project override that relaxes a shared rule. Exceptions stay in the existing waiver mechanism.
-- No "Grammar" measurement for now. The rules are already decided; measuring is useful when an old codebase is taken in.
-- No generic kernel for other domains (Kafka, database naming) before the API case has run one full loop.
+- No graph built backwards from OpenAPI for a module that already has an ontology. It would be a detour and would lose information (permissions, purposes of personal data). (R-059)
+- No project override that relaxes a shared rule. Exceptions stay in the existing waiver mechanism. (R-032, R-014)
+- No "Grammar" measurement for now. The rules are already decided; measuring is useful when an old codebase is taken in. (R-060)
+- No generic kernel for other domains (Kafka, database naming) before the API case has run one full loop. (R-061)

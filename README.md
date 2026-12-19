@@ -151,7 +151,7 @@ One book, `standards/waivers.yaml` (template: [docs/waivers.example.yaml](docs/w
 
 ### Breaking changes (API-11)
 
-Each spec is compared with the same spec at the merge base (`oasdiff`, pinned in `tools.lock`). A breaking change fails the check (Group 1) unless the change lives in a new major version next to the old one (`/v2` beside `/v1`; removing `/v1` is still breaking, also after it was marked `deprecated`) or an owner approved it in `standards/breaking-changes.yaml`: one operation, one kind of change, at most 30 days. **An AI never writes an approval: it asks the user.** Without a merge base or without oasdiff the stage is NOT RUN, never a pass. Details: [reference](docs/reference.md#breaking-changes-api-11).
+Each spec is compared with the same spec at the merge base (`oasdiff`, pinned in `tools.lock`). A breaking change fails the check (Group 1) unless the change lives in a new major version next to the old one (`/v2` beside `/v1`; removing `/v1` is still breaking, also after it was marked `deprecated`) or an owner approved it in `standards/breaking-changes.yaml`: one kind of change on the operations it names, at most 30 days. **An AI never writes an approval: it asks the user.** Without a merge base or without oasdiff the stage is NOT RUN, never a pass. Details: [reference](docs/reference.md#breaking-changes-api-11).
 
 ### Project rules
 
@@ -163,6 +163,7 @@ A service with its own standard adds it as a third rule book (`policy: project`,
 |---|---|
 | `docs/rules.md`, `AGENTS.md`, `CLAUDE.md` | The rules, the summary for agents, the workflow for Claude Code in this repo |
 | `docs/purpose.md`, `docs/reference.md` | Design and next steps; commands, stages, config, CI |
+| `CONTEXT.md`, `rulings.json` | The terms of the repo; every decision with an id, whether it still holds and what checks it |
 | `docs/*.example*`, `docs/pull_request_template.md` | Templates for a service: config, waivers, catalog, CI, CODEOWNERS, PR checklist, project rules |
 | `rules/` | `registry.yaml` (group, policy, tool ids), `fixes.yaml` (how to fix each rule) |
 | `schemas/v1/common.yaml`, `errors/catalog.yaml` | Shared schemas and shared error codes |

@@ -29,6 +29,11 @@ def test_every_role_file_has_an_owner():
 TIER2_DIRS = {"ontology", "generator", "framework"}
 
 
+def _tier2_modules() -> set[str]:
+    own = {p.stem for p in (ROOT / "scripts").glob("*.py")}
+    return {p.stem for d in TIER2_DIRS for p in (ROOT / d).glob("*.py")} - own
+
+
 def _py_imports_tier2(path: Path) -> list[str]:
     import ast
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
@@ -39,7 +44,7 @@ def _py_imports_tier2(path: Path) -> list[str]:
             names = [a.name for a in node.names]
         elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
             names = [node.module]
-        bad += [f"{path.name}:{node.lineno} imports {n}" for n in names if n.split(".")[0] in TIER2_DIRS]
+        bad += [f"{path.name}:{node.lineno} imports {n}" for n in names if n.split(".")[0] in TIER2_DIRS | _tier2_modules()]
         # sys.path.insert/append(".../ontology") would let a plain import reach tier 2 code
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("insert", "append")
                 and "sys.path" in ast.unparse(node.func.value)):

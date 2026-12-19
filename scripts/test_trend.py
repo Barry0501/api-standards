@@ -246,3 +246,19 @@ def test_the_rules_id_follows_the_rules_wherever_the_checkout_lives(tmp_path):
     plain = checkout(tmp_path / "a", "one")
     assert checkout(tmp_path / "test" / "node_modules" / "b", "one") == plain      # a folder above is not the ruleset's own
     assert checkout(tmp_path / "test" / "c", "two") != plain
+
+
+def test_a_worse_trend_changes_no_exit_code(tmp_path, monkeypatch):
+    monkeypatch.setattr(lc, "run", lambda cmd, cwd, env=None: 0)
+    monkeypatch.setattr(trend, "report_line", lambda model, path: "9 findings, 3 more than the run of 2026-12-10")
+    monkeypatch.setattr(trend, "compare", lambda current, history: {"status": "worsened", "total": 9})
+    assert lc.main(["--root", str(tmp_path), "--spec", "a.yaml"]) == 0
+    scripts = Path(__file__).resolve().parent
+    for name in ("check.py", "gate.py"):
+        assert "trend" not in (scripts / name).read_text(encoding="utf-8"), f"{name} must not read the trend"
+
+
+def test_more_findings_in_one_rule_is_worse_even_when_the_total_fell(run):
+    run(a_report({"URL-003": 8, "ERR-001": 2}))
+    code, res = run(a_report({"URL-003": 2, "ERR-001": 5}))
+    assert (code, res["status"], res["total"]) == (1, "worsened", 7)
