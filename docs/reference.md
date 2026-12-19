@@ -62,7 +62,7 @@ A tool failure becomes a finding `ENG-001` and fails the run: there is no `|| tr
 
 ### Breaking changes (API-11)
 
-`standards/breaking-changes.yaml` (`paths.breaking_changes`) lists the breaking changes that owners accepted. Group 1 is never waived, so this is not the waiver book: an approval names **one operation and one kind of change**, so it cannot cover more than it was written for.
+`standards/breaking-changes.yaml` (`paths.breaking_changes`) lists the breaking changes that owners accepted. Group 1 is never waived, so this is not the waiver book: an approval names **one kind of change** and the operations it covers, so it cannot cover more than it was written for.
 
 ```yaml
 approvals:

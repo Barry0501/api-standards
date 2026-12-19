@@ -10,71 +10,106 @@
 #   Group 2 of conventions and framework share one waiver book, standards/waivers.yaml (at most 14 days each).
 # - Every conventions code must have a heading in docs/rules.md, and every heading a code here (scripts/test_engine.py).
 # - docs/rules.md carries no groups: this file is the only place a group is set.
+# - applies_to (tier 1 rules): what a rule is about, only values of `targets` below; action: and field: values are the
+#   names of ontology/base (docs/roadmap.md, B3). Proposed by AI, approved by @Barry0501 on 2026-12-19.
+#   The gate does not read it.
 version: 1
+targets:
+  "spec": "The spec document itself, and that the code matches it"
+  "url": "A path and the names in it"
+  "operation": "Every operation"
+  "action:list": "Operations of an action of kind list"
+  "action:get": "Operations of an action of kind get"
+  "action:create": "Operations of an action of kind create"
+  "action:update": "Operations of an action of kind update"
+  "action:replace": "Operations of an action of kind replace"
+  "action:delete": "Operations of an action of kind delete"
+  "action:command": "Operations of an action of kind command"
+  "action:job": "Operations of an action of kind job"
+  "action:summary": "Operations of an action of kind summary"
+  "write": "Every operation that changes data"
+  "request_body": "An operation that takes a body"
+  "response": "Every success response"
+  "error_response": "Every 4xx and 5xx response"
+  "error_code": "An error code (the ontology's errors)"
+  "field": "Every field of a request or a response"
+  "field:id": "A field of type id"
+  "field:timestamp": "A field of type timestamp"
+  "field:date": "A field of type date"
+  "field:money": "A field of type money"
+  "field:enum": "A field of type enum"
+  "filter": "A filter of a list (the action's filters)"
+  "sort": "Sorting of a list (the action's sort)"
+  "session": "An operation that needs authentication (the action's auth), or issues a token (x-token-issuer)"
+  "critical_write": "A critical write (nfr.critical, x-critical-write)"
+  "versioned": "A resource with a version (the entity's versioned)"
+  "deprecated": "A deprecated operation"
+  "business_table": "A database table that holds business data"
+  "outbound_call": "A call of the code to another system: HTTP, database, cache, queue"
 rules:
-  GEN-001: { group: 1, policy: conventions, title: "Every API has an OpenAPI spec, and the code matches it" }
-  GEN-002: { group: 1, policy: conventions, title: "Use shared schemas via $ref" }
-  GEN-003: { group: 2, policy: conventions, title: "Responses go through a DTO, never a database entity" }
-  URL-001: { group: 1, policy: conventions, title: "URLs start with the major version" }
-  URL-002: { group: 1, policy: conventions, title: "Lowercase, words joined by hyphens" }
-  URL-003: { group: 1, policy: conventions, title: "Resources are plural nouns" }
-  URL-004: { group: 1, policy: conventions, title: "No verbs for CRUD operations" }
-  URL-005: { group: 1, policy: conventions, title: "Path and query parameters use snake_case" }
-  URL-006: { group: 1, policy: conventions, title: "No trailing / and no format extension" }
-  URL-007: { group: 2, policy: conventions, title: "Non-CRUD actions" }
-  URL-008: { group: 3, policy: conventions, title: "At most 2 levels of nesting" }
-  MTH-001: { group: 1, policy: conventions, title: "Only the five standard methods" }
-  MTH-002: { group: 1, policy: conventions, title: "GET does not change data and has no body" }
-  MTH-003: { group: 1, policy: conventions, title: "POST that creates returns 201" }
-  MTH-004: { group: 2, policy: conventions, title: "PATCH for partial updates, with JSON Merge Patch semantics" }
-  MTH-005: { group: 1, policy: conventions, title: "PUT only for full replacement" }
-  MTH-006: { group: 1, policy: conventions, title: "DELETE returns 204" }
-  STS-001: { group: 1, policy: conventions, title: "Never return 2xx on failure" }
-  STS-002: { group: 1, policy: conventions, title: "Use only the codes in the table, each with its meaning" }
-  STS-003: { group: 1, policy: conventions, title: "Bad input never causes 500" }
-  RES-001: { group: 1, policy: conventions, title: "A response is wrapped in data, with no other top-level keys" }
-  RES-002: { group: 1, policy: conventions, title: "A list response has data and pagination" }
-  RES-004: { group: 1, policy: conventions, title: "Request bodies are not wrapped" }
-  RES-005: { group: 3, policy: conventions, title: "After a write, return the object in its new state" }
-  RES-006: { group: 1, policy: conventions, title: "A request body is accepted only in its documented JSON shape" }
-  RES-007: { group: 1, policy: conventions, title: "A request body has a size limit" }
-  DAT-001: { group: 1, policy: conventions, title: "Field names in snake_case" }
-  DAT-002: { group: 1, policy: conventions, title: "Points in time are RFC 3339 UTC" }
-  DAT-003: { group: 1, policy: conventions, title: "Dates without a time use YYYY-MM-DD" }
-  DAT-004: { group: 3, policy: conventions, title: "Naming of time fields" }
-  DAT-005: { group: 1, policy: conventions, title: "Money is an integer with a currency code" }
-  DAT-006: { group: 1, policy: conventions, title: "IDs are opaque strings" }
-  DAT-007: { group: 1, policy: conventions, title: "Enums are UPPER_SNAKE_CASE strings" }
-  DAT-008: { group: 1, policy: conventions, title: "null for empty values, [] for empty lists" }
-  ERR-001: { group: 1, policy: conventions, title: "Standard error format" }
-  ERR-002: { group: 1, policy: conventions, title: "Error codes are UPPER_SNAKE_CASE and listed in the catalog" }
-  ERR-003: { group: 1, policy: conventions, title: "Error codes never change meaning and are never removed" }
-  ERR-004: { group: 1, policy: conventions, title: "message contains no technical details" }
-  ERR-005: { group: 1, policy: conventions, title: "trace_id equals X-Request-Id" }
-  ERR-006: { group: 1, policy: conventions, title: "details pinpoints the invalid field" }
-  COL-001: { group: 1, policy: conventions, title: "Every list must be paginated" }
-  COL-002: { group: 1, policy: conventions, title: "Structure of pagination" }
-  COL-003: { group: 1, policy: conventions, title: "Sorting via the sort parameter" }
-  COL-004: { group: 1, policy: conventions, title: "Cursor pagination for infinite-scroll lists" }
-  COL-005: { group: 2, policy: conventions, title: "Filtering with parameters named after the field" }
-  HDR-001: { group: 1, policy: conventions, title: "X-Request-Id on every response" }
-  HDR-002: { group: 1, policy: conventions, title: "Content-Type JSON UTF-8" }
-  HDR-003: { group: 1, policy: conventions, title: "Authentication: session cookie for browsers, bearer token for other clients" }
-  HDR-004: { group: 1, policy: conventions, title: "Idempotency-Key for critical writes" }
-  HDR-005: { group: 1, policy: conventions, title: "ETag and If-Match (optimistic locking)" }
-  HDR-006: { group: 1, policy: conventions, title: "Do not cache user data" }
-  HDR-007: { group: 3, policy: conventions, title: "Location, Retry-After, Deprecation and Sunset" }
-  HDR-008: { group: 1, policy: conventions, title: "Custom headers" }
-  REL-001: { group: 2, policy: conventions, title: "Transactions for multi-step writes" }
-  REL-002: { group: 1, policy: conventions, title: "Audit trail for writes" }
-  REL-003: { group: 2, policy: conventions, title: "Soft delete by default" }
-  REL-006: { group: 2, policy: conventions, title: "Long-running tasks use 202 + job" }
+  GEN-001: { group: 1, policy: conventions, applies_to: ["spec"], title: "Every API has an OpenAPI spec, and the code matches it" }
+  GEN-002: { group: 1, policy: conventions, applies_to: ["spec", "field:id", "field:timestamp", "field:date", "field:money", "action:list", "action:job", "error_response"], title: "Use shared schemas via $ref" }
+  GEN-003: { group: 2, policy: conventions, applies_to: ["response"], title: "Responses go through a DTO, never a database entity" }
+  URL-001: { group: 1, policy: conventions, applies_to: ["url"], title: "URLs start with the major version" }
+  URL-002: { group: 1, policy: conventions, applies_to: ["url"], title: "Lowercase, words joined by hyphens" }
+  URL-003: { group: 1, policy: conventions, applies_to: ["url"], title: "Resources are plural nouns" }
+  URL-004: { group: 1, policy: conventions, applies_to: ["url"], title: "No verbs for CRUD operations" }
+  URL-005: { group: 1, policy: conventions, applies_to: ["url", "filter", "sort"], title: "Path and query parameters use snake_case" }
+  URL-006: { group: 1, policy: conventions, applies_to: ["url"], title: "No trailing / and no format extension" }
+  URL-007: { group: 2, policy: conventions, applies_to: ["action:command", "action:job", "action:update"], title: "Non-CRUD actions" }
+  URL-008: { group: 3, policy: conventions, applies_to: ["url"], title: "At most 2 levels of nesting" }
+  MTH-001: { group: 1, policy: conventions, applies_to: ["operation"], title: "Only the five standard methods" }
+  MTH-002: { group: 1, policy: conventions, applies_to: ["action:get", "action:list", "action:summary"], title: "GET does not change data and has no body" }
+  MTH-003: { group: 1, policy: conventions, applies_to: ["action:create"], title: "POST that creates returns 201" }
+  MTH-004: { group: 2, policy: conventions, applies_to: ["action:update"], title: "PATCH for partial updates, with JSON Merge Patch semantics" }
+  MTH-005: { group: 1, policy: conventions, applies_to: ["action:replace"], title: "PUT only for full replacement" }
+  MTH-006: { group: 1, policy: conventions, applies_to: ["action:delete"], title: "DELETE returns 204" }
+  STS-001: { group: 1, policy: conventions, applies_to: ["response", "error_response"], title: "Never return 2xx on failure" }
+  STS-002: { group: 1, policy: conventions, applies_to: ["operation", "error_code"], title: "Use only the codes in the table, each with its meaning" }
+  STS-003: { group: 1, policy: conventions, applies_to: ["operation", "request_body", "field:id", "filter"], title: "Bad input never causes 500" }
+  RES-001: { group: 1, policy: conventions, applies_to: ["response", "error_response"], title: "A response is wrapped in data, with no other top-level keys" }
+  RES-002: { group: 1, policy: conventions, applies_to: ["action:list"], title: "A list response has data and pagination" }
+  RES-004: { group: 1, policy: conventions, applies_to: ["request_body"], title: "Request bodies are not wrapped" }
+  RES-005: { group: 3, policy: conventions, applies_to: ["action:create", "action:update", "action:replace", "action:command"], title: "After a write, return the object in its new state" }
+  RES-006: { group: 1, policy: conventions, applies_to: ["request_body"], title: "A request body is accepted only in its documented JSON shape" }
+  RES-007: { group: 1, policy: conventions, applies_to: ["request_body"], title: "A request body has a size limit" }
+  DAT-001: { group: 1, policy: conventions, applies_to: ["field"], title: "Field names in snake_case" }
+  DAT-002: { group: 1, policy: conventions, applies_to: ["field:timestamp"], title: "Points in time are RFC 3339 UTC" }
+  DAT-003: { group: 1, policy: conventions, applies_to: ["field:date"], title: "Dates without a time use YYYY-MM-DD" }
+  DAT-004: { group: 3, policy: conventions, applies_to: ["field:timestamp", "field:date"], title: "Naming of time fields" }
+  DAT-005: { group: 1, policy: conventions, applies_to: ["field:money"], title: "Money is an integer with a currency code" }
+  DAT-006: { group: 1, policy: conventions, applies_to: ["field:id"], title: "IDs are opaque strings" }
+  DAT-007: { group: 1, policy: conventions, applies_to: ["field:enum", "filter"], title: "Enums are UPPER_SNAKE_CASE strings" }
+  DAT-008: { group: 1, policy: conventions, applies_to: ["field"], title: "null for empty values, [] for empty lists" }
+  ERR-001: { group: 1, policy: conventions, applies_to: ["error_response"], title: "Standard error format" }
+  ERR-002: { group: 1, policy: conventions, applies_to: ["error_code", "error_response"], title: "Error codes are UPPER_SNAKE_CASE and listed in the catalog" }
+  ERR-003: { group: 1, policy: conventions, applies_to: ["error_code"], title: "Error codes never change meaning and are never removed" }
+  ERR-004: { group: 1, policy: conventions, applies_to: ["error_response"], title: "message contains no technical details" }
+  ERR-005: { group: 1, policy: conventions, applies_to: ["error_response"], title: "trace_id equals X-Request-Id" }
+  ERR-006: { group: 1, policy: conventions, applies_to: ["error_response", "request_body"], title: "details pinpoints the invalid field" }
+  COL-001: { group: 1, policy: conventions, applies_to: ["action:list"], title: "Every list must be paginated" }
+  COL-002: { group: 1, policy: conventions, applies_to: ["action:list"], title: "Structure of pagination" }
+  COL-003: { group: 1, policy: conventions, applies_to: ["sort"], title: "Sorting via the sort parameter" }
+  COL-004: { group: 1, policy: conventions, applies_to: ["action:list"], title: "Cursor pagination for infinite-scroll lists" }
+  COL-005: { group: 2, policy: conventions, applies_to: ["filter"], title: "Filtering with parameters named after the field" }
+  HDR-001: { group: 1, policy: conventions, applies_to: ["operation"], title: "X-Request-Id on every response" }
+  HDR-002: { group: 1, policy: conventions, applies_to: ["request_body", "response", "error_response"], title: "Content-Type JSON UTF-8" }
+  HDR-003: { group: 1, policy: conventions, applies_to: ["session", "write", "operation", "response"], title: "Authentication: session cookie for browsers, bearer token for other clients" }
+  HDR-004: { group: 1, policy: conventions, applies_to: ["critical_write"], title: "Idempotency-Key for critical writes" }
+  HDR-005: { group: 1, policy: conventions, applies_to: ["versioned"], title: "ETag and If-Match (optimistic locking)" }
+  HDR-006: { group: 1, policy: conventions, applies_to: ["session"], title: "Do not cache user data" }
+  HDR-007: { group: 3, policy: conventions, applies_to: ["action:create", "deprecated", "operation"], title: "Location, Retry-After, Deprecation and Sunset" }
+  HDR-008: { group: 1, policy: conventions, applies_to: ["operation"], title: "Custom headers" }
+  REL-001: { group: 2, policy: conventions, applies_to: ["write", "outbound_call"], title: "Transactions for multi-step writes" }
+  REL-002: { group: 1, policy: conventions, applies_to: ["write", "business_table"], title: "Audit trail for writes" }
+  REL-003: { group: 2, policy: conventions, applies_to: ["action:delete", "business_table", "action:list", "action:get", "action:summary"], title: "Soft delete by default" }
+  REL-006: { group: 2, policy: conventions, applies_to: ["action:job"], title: "Long-running tasks use 202 + job" }
   # REL-007 moves to Group 1 (SHOULD → MUST in rules.md) once all of these hold (decided 2026-12-11; plan of
   # 2026-12-13, decision 7): a Semgrep rule finds an HTTP, database, cache or queue client created or called without
   # an explicit timeout, for the backend stack of the first module; it runs in a check.py stage that writes REL-007
   # findings; a deliberately wrong fixture makes it fire (canary, as for every Group 1 rule); that stage is in the
   # service's required_stages. Until then a violation needs a waiver (docs/purpose.md, section 5; docs/framework.md).
-  REL-007: { group: 2, policy: conventions, title: "Timeouts on every outbound call" }
+  REL-007: { group: 2, policy: conventions, applies_to: ["outbound_call"], title: "Timeouts on every outbound call" }
 
   # Tier 2: the framework document's criteria (API-01 to API-32), only what tier 1 does not own (docs/purpose.md,
   # section 5). Group as the framework sets it; a narrowed title says which part is tier 2's. Left out, because a

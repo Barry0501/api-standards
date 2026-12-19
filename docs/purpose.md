@@ -1,10 +1,10 @@
 # api-standards: purpose, role, next steps
 
-Updated 2026-12-17. This is the repo's only design document; the other design documents were dropped (see section 10).
+Updated 2026-12-19. This is the repo's only design document; the other design documents were dropped (see section 10). Each decision has an id (`R-NNN`) and lives in [rulings.json](../rulings.json), which says what was decided, when, why, whether it still holds and what checks it. This document explains the design and points at them. The words it uses are defined in [CONTEXT.md](../CONTEXT.md).
 
 ## 1. Purpose
 
-**Every API follows our REST conventions** ([rules.md](rules.md)), whether a generator, an AI or a person wrote it.
+**Every API follows our REST conventions** ([rules.md](rules.md)), whether a generator, an AI or a person wrote it (R-001).
 
 What is graded is the API a client really calls, not the documents or the steps that led to it.
 
@@ -14,7 +14,7 @@ The question for judging a new feature of the repo:
 
 > Does it lower the number of convention violations in running APIs?
 
-Writing the spec by hand first is not a goal. In the ontology approach, the spec is generated from the ontology.
+Writing the spec by hand first is not a goal. In the ontology approach, the spec is generated from the ontology (R-002).
 
 ## 2. Two tiers
 
@@ -26,7 +26,7 @@ Writing the spec by hand first is not a goal. In the ontology approach, the spec
 | Contains | `rules.md`, `schemas/v1/common.yaml`, `errors/catalog.yaml`, Spectral rules, the probe that checks responses | Generator, policy engine, RLS, PII by purpose, audit, NFR, Schemathesis, k6, runtime guards |
 | Shared | `rules/registry.yaml` + `scripts/gate.py` are the standards evaluator for both tiers | Writes results to `findings/framework.*.jsonl` in the same format |
 
-**Dependencies go one way.** Tier 2 uses tier 1: the generator `$ref`s `common.yaml`, generates errors from `errors/catalog.yaml`, and generates URLs, fields and pagination according to `rules.md`. Tier 1 knows nothing of the ontology.
+**Dependencies go one way (R-004, R-020).** Tier 2 uses tier 1: the generator `$ref`s `common.yaml`, generates errors from `errors/catalog.yaml`, and generates URLs, fields and pagination according to `rules.md`. Tier 1 knows nothing of the ontology.
 
 **Why two tiers rather than one:**
 
@@ -87,14 +87,14 @@ The old reason for not trusting the spec checker was "the spec is not tied to th
 
 ## 5. Decisions from comparing with the framework (2026-12-11)
 
-| # | Difference | Decision |
-|---|---|---|
-| 1 | Error format: ERR-001 or RFC 9457 (API-27) | Keep ERR-001: `{ "error": { code, message, details, trace_id } }` |
-| 2 | Version prefix (API-28) | Use `/v1`. The repo has no rule for it yet |
-| 3 | Cursor pagination (API-30) | Follow the repo: `page`/`page_size` by default, cursors only for infinite-scroll lists (COL-004) |
-| 4 | `ETag` caching for GET (API-31) | Use `Cache-Control: no-store` for user data (HDR-006) |
-| 5 | Group of timeouts and idempotency | `Idempotency-Key` for critical writes (HDR-004) is Group 1. Timeouts (REL-007) were made Group 1, then moved back to Group 2 the same day: no machine check here can see them (condition 3, section 6). They move to Group 1 when a Semgrep rule for them runs in a gated stage with a canary; the full condition is next to `REL-007` in `rules/registry.yaml` |
-| 6 | "Token" in the framework | Means the session of HDR-003: the session cookie, or since 2026-12-14 the bearer token of a client that is not a browser |
+| Ruling | In short |
+|---|---|
+| R-006 | Errors stay ERR-001, not RFC 9457 (API-27) |
+| R-007 | Version prefix `/v1`: rule `URL-001` (API-28) |
+| R-008 | `page`/`page_size` by default, cursors only for infinite scroll (API-30) |
+| R-009 | `Cache-Control: no-store` for user data, not `ETag` caching (API-31) |
+| R-010, R-011, R-012 | `HDR-004` is Group 1; `REL-007` was made Group 1 and moved back to Group 2 |
+| R-013 | "Token" in the framework is the session of `HDR-003` |
 
 **Owner of each overlap.** Each rule belongs to one tier only, so that one violation does not give two findings with two groups and two exemption books:
 
@@ -112,31 +112,29 @@ The old reason for not trusting the spec checker was "the spec is not tied to th
 
 After the split, the framework keeps 22 criteria on the ontology, security and operations. The framework document was updated to match on 2026-12-13, when it moved into the repo as [framework.md](framework.md) (section 12): its catalogue has an Owner column, and `scripts/test_repo_boundaries.py` keeps its owners and groups equal to `registry.yaml`.
 
-Not confirmed: API-18 (idempotency for ordinary creates) stays in Group 2.
+API-18 (idempotency for ordinary creates) stays in Group 2 (R-039, confirmed on 2026-12-19).
 
-**Applied on 2026-12-11**, released in `v1.4.0`: decision 2 is the new Group 1 rule `URL-001` (the major version is set once, at the end of every server URL or at the start of every path), with a Spectral rule, the correct sample (`servers` ends in `/v1`) and the wrong sample (a path without it). Decision 5 moved `HDR-004` to Group 1 (`SHOULD` → `MUST`). Decisions 1, 3, 4 and 6 needed no change: the repo already said so.
+Groups and rules that changed afterwards:
 
-**Group 1 = machine-checked (2026-12-11).** To meet condition 3 (section 6), the four Group 1 rules a running instance can show (`RES-006`, `STS-003`, `ERR-004`, `ERR-005`) got the runtime stage, and the three that only a reader of the code can judge (`GEN-003`, `REL-001`, `REL-007`) moved to Group 2 (`MUST` → `SHOULD`): a violation now needs an approved exception instead of blocking without a machine to find it.
-
-**Four Group 2 rules moved to Group 1 (2026-12-12, `v1.6.0`).** They have a machine check now, so `SHOULD` became `MUST`: `HDR-008` (Spectral already checked every declared header), `HDR-005` (Spectral now also wants `If-Match` `required: true`, a `412` response and `ETag` on the `200` of `PATCH`/`PUT`; the runtime stage sends each `If-Match` operation without the header and with a stale one), `HDR-006` (the runtime stage checks `Cache-Control: no-store` on every response of an operation that needs a session; `x-shared-data: true` marks the exception) and `MTH-005` (Spectral: every field of a `PUT` body is required; runtime: a body missing one gets `422`). The runtime canary plants one fault for each. Without the runtime stage, `HDR-006` and the runtime half of `HDR-005` and `MTH-005` are left to the review, as for `RES-006`. Not moved: `MTH-004`, `REL-003`, `URL-007`, `COL-005`, `REL-006` need a judgment or state a probe cannot see; `GEN-003`, `REL-001`, `REL-007` stay as decided on 2026-12-11.
-
-**`ERR-006` moved from Group 3 to Group 1 (2026-12-13, `v1.7.0`).** The runtime stage checks every `422` of its run: `details` is not empty, each entry has a `field` and an `issue` from the issue list (now machine-readable as `issues` in `errors/catalog.yaml`), and when a probe broke known body fields (a required field left out, a value out of range or outside an enum), each one is named. The runtime canary plants a `422` with empty `details`. Without the runtime stage `ERR-006` is left to the review, as for `RES-006`; with it, the review still covers `422` answers the probes do not reach (business rules, nested fields).
-
-**`RES-007` added as a Group 1 rule (2026-12-14, `v1.8.0`).** A service read `POST /auth/login` with a "read all" call capped at `usize::MAX`; the framework's default body limit did not apply to that call and the gateway set none, so anyone could exhaust the server's memory without a session. Nothing caught it: the body size limit was part of `API-14` (tier 2), whose only check was Spectral, and a spec cannot state a body limit. The limit is now tier 1: at most 1 MiB for a JSON body, enforced while reading, on every route and before authentication, answered `413` `PAYLOAD_TOO_LARGE` (a new status in the table and a new shared code). The runtime stage sends every operation with a JSON body one body just over 1 MiB; the canary plants a service without a limit. `API-14` keeps `maxLength` and `maxItems`. The review covers what the probe cannot: bodies read by hand, chunked bodies, uploads, routes that document no body.
-
-**`HDR-003` allows a bearer token (2026-12-14, `v1.9.0`).** The API serves MCP servers, mobile apps and other services, which have no cookie jar. A browser still sends only the session cookie; a client that is not a browser may send `Authorization: Bearer`. A spec declares one of the two schemes or both and no other; each security requirement names exactly one. Only a `POST` marked `x-token-issuer: true` returns `access_token` or `refresh_token`, and it never accepts the cookie, so a browser session cannot be turned into a token. The `Origin` check stays on every write, login included; only a request with a bearer token and no cookie is exempt. In the ontology every action that is not public declares `auth`, the schemes it accepts (`ONT-008`; part of `ONT-004` in `v1.9.0`); an action on `mcp` accepts `bearer`. A runtime run may hold both credentials and sends each operation the one its `security` accepts. Decided on 2026-12-16: an API with both schemes answers `400` to a request that carries both credentials, so a bad token never falls back to the cookie; a refresh token works once, its reuse revokes every token of that login, and the issuer declares its total lifetime (`x-refresh-token-max-age`); a service acting for a user sends a token issued for that user, and with its own token the service is the acting user; no config key turns bearer on, the spec's `securitySchemes` is the one source.
+| Ruling | In short |
+|---|---|
+| R-016 | Group 1 rules a running instance can show got the runtime stage; code-only rules went to Group 2 |
+| R-017 | `HDR-008`, `HDR-005`, `HDR-006`, `MTH-005` to Group 1 |
+| R-018 | `ERR-006` to Group 1 |
+| R-019 | New rule `RES-007`: a request body size limit |
+| R-021, R-022 | `HDR-003` allows a bearer token, and what comes with it |
 
 ## 6. Conditions for the two tiers not to overlap
 
-| # | Condition | State |
+| # | Condition | Rulings |
 |---|---|---|
-| 1 | Each rule belongs to one tier only (owner table in section 5) | Done 2026-12-11. `registry.yaml` holds the 22 framework criteria tier 1 does not own, as `policy: framework`. API-10, 13, 19, 24, 25, 27, 28, 29, 30 and 31 are left out: a tier 1 rule owns each, and a tier 2 tool that finds one writes the tier 1 code (Schemathesis: a 500 is `STS-003`, a leak is `ERR-004`). API-06, 11, 14 and 15 are narrowed to the part tier 1 does not cover (allowlist and response validation; oasdiff; `maxLength` and `maxItems`, body size moved to tier 1 as `RES-007` on 2026-12-14; rate limiting). `test_engine.py` keeps the two sets apart |
-| 2 | One exemption book for Group 2 | Decided and done 2026-12-11: Group 2 of both tiers uses one waiver book, `standards/waivers.yaml` (`paths.waivers`), each waiver at most 14 days with a compensating control (`gate.py`, template `docs/waivers.example.yaml`). The old tier 1 register `api/exceptions.yaml` is no longer read: an entry left in it fails the gate (exit 2) with a message to move it. Not yet machine-checked from the framework's waiver rules: one renewal at most, owner ≠ approver, a ticket, the list of accepted compensating controls per criterion, 2 open waivers per module, Group 2 treated as Group 1 for `critical` or sensitive actions |
-| 3 | Group 1 must have a machine check (framework principle 3) | Done 2026-12-11: `RES-006`, `STS-003`, `ERR-004`, `ERR-005` are gated by stage `base.runtime`; `GEN-003`, `REL-001`, `REL-007` moved to Group 2. The runtime stage runs only where a service has `runtime` in its config (or `--runtime-url`); add `base.runtime` to `required_stages` to make the condition hold in CI |
+| 1 | Each rule belongs to one tier only (owner table in section 5). `registry.yaml` holds the 22 framework criteria tier 1 does not own, as `policy: framework` | R-005 |
+| 2 | One exemption book for Group 2 | R-014, which replaced the register of R-030 |
+| 3 | Group 1 must have a machine check: a rule for tier 1 (narrowed on 2026-12-19), framework principle 3 for tier 2 | R-062, which replaced R-015; R-016 |
 
 ## 7. AI review in three steps
 
-Before 2026-12-11 this was the main check. It is now an extra layer: the framework's "independent review" step, and the way to grade code not generated from the ontology. The cost is unchanged: an AI can miss things, and two runs can give different results.
+Before 2026-12-11 this was the main check (R-031). It is now an extra layer (R-023): the framework's "independent review" step, and the way to grade code not generated from the ontology. The cost is unchanged: an AI can miss things, and two runs can give different results.
 
 It runs as the plugin skill `review` ([skills/review/SKILL.md](../skills/review/SKILL.md)): step 4 of the `api-workflow` skill, after the machine check passes. If the agent that wrote the code is asked to review it, it starts a new agent for the grading. The report goes to `.api-standards/review.md`, and as `review.json` into the check report, next to the check and the probe.
 
@@ -159,7 +157,7 @@ Four verdicts per cell:
 | Not applicable | The rule has nothing to do with this endpoint |
 | Cannot be determined | The code is not enough to decide (missing information never counts as a pass) |
 
-Overall verdict: **Fail** if any violation remains; **Unclear** if no violation remains but some cell cannot be determined; **Pass** when neither remains. Every group counts (Group 3 included), unless an approved waiver exists.
+Overall verdict: **Fail** if any violation remains; **Unclear** if no violation remains but some cell cannot be determined; **Pass** when neither remains. Every group counts (Group 3 included), unless an approved waiver exists (R-042).
 
 ### Example
 
@@ -192,9 +190,9 @@ Report: `FAIL`; each violation with its fix (for example change it to `DELETE /o
 
 ### Principles
 
-- **The grader is not the writer:** use a new agent that has not seen the code being written.
-- **No evidence, no verdict**, neither pass nor violation.
-- **No lowering of the bar:** an AI does not change the conventions or add waivers to get through.
+- **The grader is not the writer** (R-024): use a new agent that has not seen the code being written.
+- **No evidence, no verdict** (R-025), neither pass nor violation.
+- **No lowering of the bar** (R-026): an AI does not change the conventions or add waivers to get through.
 
 After a fix: run all three steps again on what changed. When a shared part changes, grade every endpoint that uses it again.
 
@@ -203,7 +201,7 @@ After a fix: run all three steps again on what changed. When a shared part chang
 | # | Problem | Certainty |
 |---|---|---|
 | 1 | **Fixed (2026-12-11): the decisions in section 5 were not in the repo.** `URL-001` added; `HDR-004` is Group 1 (`REL-007` went back to Group 2, section 5). Released in `v1.4.0`; services pinned to `v1.3.0` get the new rules when they move to it | Tests and the self-check pass |
-| 2 | **Partly fixed (2026-12-11): the workflow was "write the spec by hand first".** `CLAUDE.md`, `AGENTS.md`, the `api-workflow` skill, the plugin description and `scripts/init.py` now give two paths (edit the ontology → generator → check → independent review; or, for an API not generated from it, spec first → code → check → independent review). Still written around a hand-made spec: `scripts/check.py` and 12 rules (`GEN-001`, `GEN-002`, `MTH-001`, `STS-002`, `DAT-003`, `DAT-008`, `COL-001`, `COL-003`, `HDR-002`, `HDR-003`, `HDR-004`, `HDR-006`); they still hold for a generated spec, so they were left as they are. The generated path was tried on 2026-12-16 with the orders module, not yet on a real service ([roadmap.md](roadmap.md#phase-2-result-go--no-go)) | Cross-checked |
+| 2 | **Partly fixed (2026-12-11): the workflow was "write the spec by hand first" (R-003).** `CLAUDE.md`, `AGENTS.md`, the `api-workflow` skill, the plugin description and `scripts/init.py` now give two paths (edit the ontology → generator → check → independent review; or, for an API not generated from it, spec first → code → check → independent review). Still written around a hand-made spec: `scripts/check.py` and 12 rules (`GEN-001`, `GEN-002`, `MTH-001`, `STS-002`, `DAT-003`, `DAT-008`, `COL-001`, `COL-003`, `HDR-002`, `HDR-003`, `HDR-004`, `HDR-006`); they still hold for a generated spec, so they were left as they are. The generated path was tried on 2026-12-16 with the orders module, not yet on a real service ([roadmap.md](roadmap.md#phase-2-result-go--no-go)) | Cross-checked |
 | 3 | **Fixed (2026-12-11): the body-shape rule (`RES-006`) was checked only by AI review.** Stage `base.runtime` sends an array of an object's values (and the other container swaps) for every JSON body and requires `400 INVALID_REQUEST`. Not tried on a real service yet: tested against the fake service of `scripts/runtime_canary.py` | Tests pass |
 | 4 | **Fixed (2026-12-09): CI graded differently from a developer machine.** The workflow runs `check.py` itself with the config file; `check_exceptions.py` was removed; `test_plugin.py` keeps the workflow and the templates in step. `self-test.yml` runs on GitHub on every PR; the reusable `api-checks.yml` has not run on GitHub yet, as no service calls it | Checked on a machine |
 
@@ -225,12 +223,13 @@ Proposed order:
 
 ## 10. Dropped
 
-On 2026-12-09 two extension designs were removed from the repo:
+On 2026-12-09 two extension designs were removed from the repo: a baseline for projects that already have APIs, and sharing across several organisations.
 
-- a baseline for projects that already have APIs (recording old debt to switch CI on);
-- sharing across several organisations (convention profiles, overrides).
-
-Since 2026-12-11 the baseline comes back as **tier 2's Group 3 ratchet** (the framework), run in the shared `gate.py`, not as a part of tier 1. Sharing across organisations stays dropped; it will be reconsidered when there are real users.
+| Ruling | In short |
+|---|---|
+| R-027 | Dropped on 2026-12-09: a baseline that records old debt to switch CI on (replaced by R-028) |
+| R-028 | The baseline is tier 2's Group 3 ratchet, not part of tier 1 |
+| R-029 | No sharing across organisations until there are real users |
 
 ## 11. Project rules (2026-12-11)
 
@@ -238,10 +237,10 @@ A service may already have its own API standard (a team style guide, an integrat
 
 ### Principles
 
-1. **Additive only.** A project rule adds a requirement or tightens one. It cannot replace, relax, regroup or turn off a tier 1 or tier 2 rule; the config still only describes the project.
-2. **One path.** Project rules use the same `findings/<stage>.jsonl` files, the same `gate.py`, the same waiver book and the same report as the two tiers. No second mechanism.
-3. **A contradiction is fixed in `rules.md`, not in the project.** If a project rule cannot hold together with a tier 1 rule, either the project drops it or `rules.md` changes for every service.
-4. **Group 1 has a machine check** (condition 3, section 6), for project rules too.
+1. **Additive only** (R-032). A project rule adds a requirement or tightens one. It cannot replace, relax, regroup or turn off a tier 1 or tier 2 rule; the config still only describes the project.
+2. **One path** (R-033). Project rules use the same `findings/<stage>.jsonl` files, the same `gate.py`, the same waiver book and the same report as the two tiers. No second mechanism.
+3. **A contradiction is fixed in `rules.md`, not in the project** (R-034). If a project rule cannot hold together with a tier 1 rule, either the project drops it or `rules.md` changes for every service.
+4. **Group 1 has a machine check** (condition 3, section 6), for project rules too (R-041).
 
 ### Parts
 
@@ -271,6 +270,8 @@ A service may already have its own API standard (a team style guide, an integrat
 
 ### Why a witness, not a run on the tier 1 sample
 
+Ruling R-035.
+
 The first proposal ran the project ruleset on `examples/orders.openapi.yaml` and failed on any finding. That flags every **additive** rule too (a rule such as "every operation has `x-team`" fails on a sample that never heard of it), so it cannot tell an addition from a contradiction. A witness the project writes itself shows that both rule books can hold at once. Its limit: it proves consistency only for what the sample uses; a contradiction about a field the sample does not have (money, dates) is not found. The review is told to look for such rules.
 
 ### Not covered
@@ -282,7 +283,7 @@ The first proposal ran the project ruleset on `examples/orders.openapi.yaml` and
 
 ## 12. One repo for both tiers (2026-12-13)
 
-**Decision.** `api-standards` will hold tier 2's ontology parts as well as tier 1: the ontology meta-schema, the `base` ontology shared by every organisation, and the generator, in their own directories `ontology/` and `generator/`. Services receive all of it the same way they receive tier 1 today: the Claude Code plugin, the reusable CI workflow and the project template, pinned by `standards_version`. Two repos (one per tier) is postponed, not rejected. Organisation-specific content stays in that organisation's repos.
+**Decision (R-036).** `api-standards` will hold tier 2's ontology parts as well as tier 1: the ontology meta-schema, the `base` ontology shared by every organisation, and the generator, in their own directories `ontology/` and `generator/`. Services receive all of it the same way they receive tier 1 today: the Claude Code plugin, the reusable CI workflow and the project template, pinned by `standards_version`. Two repos (one per tier) is postponed, not rejected. Organisation-specific content stays in that organisation's repos.
 
 **What it costs.**
 
@@ -292,8 +293,8 @@ The first proposal ran the project ruleset on `examples/orders.openapi.yaml` and
 | The two tiers change at different speeds (section 2), now in one history | The boundary below keeps them apart in the code, so a later split is a move of two directories |
 | One set of owners for two kinds of change | CODEOWNERS can give `ontology/` and `generator/` their own owners when there are people for them |
 
-**Boundary: tier 1 never imports tier 2.** Dependencies go one way (section 2). `generator/` may read tier 1 files (`schemas/v1/common.yaml`, `errors/catalog.yaml`, `rules.md`); tier 1 code (`scripts/`, `spectral/`) never imports code from `ontology/` or `generator/`, and never puts them on its import path. `gate.py` is the shared evaluator: it may read ontology **data** (the `critical` flag, sensitive DataFields, to raise Group 2 and 3 to Group 1), but imports no code from either directory. Machine check: `scripts/test_repo_boundaries.py`. The rule holds from the first file in `ontology/`, so the boundary exists before anything can cross it.
+**Boundary (R-037): tier 1 never imports tier 2.** Dependencies go one way (section 2). `generator/` may read tier 1 files (`schemas/v1/common.yaml`, `errors/catalog.yaml`, `rules.md`); tier 1 code (`scripts/`, `spectral/`) never imports code from `ontology/` or `generator/`, and never puts them on its import path. `gate.py` is the shared evaluator: it may read ontology **data** (the `critical` flag, sensitive DataFields, to raise Group 2 and 3 to Group 1), but imports no code from either directory. Machine check: `scripts/test_repo_boundaries.py`. The rule holds from the first file in `ontology/`, so the boundary exists before anything can cross it.
 
-**First content (2026-12-13, draft, phase 1).** [ontology/](../ontology/README.md) holds the meta-schema (version 1), the `base` layer, a sample module (`orders`) and `ontology/check_ontology.py` with rules `ONT-001` to `ONT-008` ([ontology/rules.md](../ontology/rules.md)). The ONT codes are in `rules/registry.yaml` under a fourth policy, `ontology`: Group 1, never waived. Since 2026-12-16 [generator/](../generator) writes the OpenAPI spec of a module, and a service with `ontology` in its config gets stage `base.generate` in `check.py`, and so in `api-checks.yml`: the ontology check, and the generated specs compared with what it gives (`GEN-001`). Merged after `v1.9.0`, not released yet; `init.py` does not set up the `ontology` key yet.
+**First content (2026-12-13, draft, phase 1).** [ontology/](../ontology/README.md) holds the meta-schema (version 1), the `base` layer, a sample module (`orders`) and `ontology/check_ontology.py` with rules `ONT-001` to `ONT-008` ([ontology/rules.md](../ontology/rules.md)). The ONT codes are in `rules/registry.yaml` under a fourth policy, `ontology`: Group 1, never waived (R-040). Since 2026-12-16 [generator/](../generator) writes the OpenAPI spec of a module, and a service with `ontology` in its config gets stage `base.generate` in `check.py`, and so in `api-checks.yml`: the ontology check, and the generated specs compared with what it gives (`GEN-001`). Merged after `v1.9.0`, not released yet; `init.py` does not set up the `ontology` key yet.
 
-**Owners.** The framework document is in the repo since 2026-12-13, as [framework.md](framework.md) (English translation of the 2026-12-02 original), so that CODEOWNERS can protect it. `.github/CODEOWNERS` names three roles: the framework owner (`docs/framework.md`), the G4 signer (`rules/registry.yaml`: lowering a group) and the waiver approver (`scripts/gate.py`, `docs/waivers.example.yaml`). Until the roles are staffed one person holds all three, so the framework's "owner differs from approver" cannot hold yet and "Require review from Code Owners" stays off. In a service repo the waiver approver is the owner of `standards/waivers.yaml` in that service's CODEOWNERS (`docs/CODEOWNERS.example`).
+**Owners (R-038).** The framework document is in the repo since 2026-12-13, as [framework.md](framework.md) (English translation of the 2026-12-02 original), so that CODEOWNERS can protect it. `.github/CODEOWNERS` names three roles: the framework owner (`docs/framework.md`), the G4 signer (`rules/registry.yaml`: lowering a group) and the waiver approver (`scripts/gate.py`, `docs/waivers.example.yaml`). Until the roles are staffed one person holds all three, so the framework's "owner differs from approver" cannot hold yet and "Require review from Code Owners" stays off. In a service repo the waiver approver is the owner of `standards/waivers.yaml` in that service's CODEOWNERS (`docs/CODEOWNERS.example`).

@@ -23,6 +23,9 @@
 # Framework owner
 /docs/framework.md                @Barry0501
 /docs/purpose.md                  @Barry0501
+# Decisions and terms: a person approves every ruling (docs/roadmap.md, principle 5)
+/rulings.json                     @Barry0501
+/CONTEXT.md                       @Barry0501
 
 # G4 signer: groups live in the registry; lowering one needs this owner's approval
 /rules/registry.yaml              @Barry0501

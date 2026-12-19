@@ -121,3 +121,9 @@ def test_service_example_passes_only_inputs_the_workflow_declares():
     assert set(job["with"]) <= set(workflow_inputs()), sorted(set(job["with"]) - set(workflow_inputs()))
     assert job["with"]["standards_ref"] == VERSION
     assert job["uses"].endswith(f"/api-checks.yml@{VERSION}")
+
+
+def test_ci_fetches_the_history_so_that_a_breaking_change_is_compared():
+    steps = workflow()["jobs"]["contract"]["steps"]
+    checkout = next(s for s in steps if s.get("uses", "").startswith("actions/checkout@"))
+    assert checkout.get("with", {}).get("fetch-depth") == 0, "no merge base: API-11 would be NOT RUN"

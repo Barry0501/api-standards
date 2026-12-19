@@ -1,0 +1,1298 @@
+{
+  "schema": "rulings/1",
+  "rulings": [
+    {
+      "id": "R-001",
+      "category": "purpose",
+      "text": "Every API follows the REST conventions, whether a generator, an AI or a person wrote it. What is graded is the API a client really calls, not the documents or the steps that led to it.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#1-purpose"
+      ],
+      "verified_by": "review",
+      "detail": "A new feature of this repo is judged by one question: does it lower the number of convention violations in running APIs?",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-002",
+      "category": "purpose",
+      "text": "Writing the spec by hand first is not a goal. An API described in the ontology gets its spec from the generator; only an API not generated from the ontology is written spec first.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#1-purpose",
+        "CLAUDE.md"
+      ],
+      "verified_by": "generator/test_generate.py::test_check_fails_on_a_hand_edit_and_leaves_it_alone; scripts/test_rulings_held.py::test_agents_are_sent_to_the_ontology_before_a_hand_written_spec; review",
+      "detail": "That writing the spec by hand first is not a goal was already recorded on 2026-12-09; the workflow changed on 2026-12-11.",
+      "supersedes": [
+        "R-003"
+      ],
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-003",
+      "category": "purpose",
+      "text": "The workflow for writing or changing an API is to write the OpenAPI 3.1 spec first, then the code.",
+      "scope": "global",
+      "status": "superseded",
+      "since": "2026-12-06",
+      "source": [
+        "docs/purpose.md#8-known-problems",
+        "CLAUDE.md"
+      ],
+      "verified_by": "review",
+      "superseded_by": "R-002"
+    },
+    {
+      "id": "R-004",
+      "category": "tiers",
+      "text": "Two tiers. Tier 1 (this repo's conventions) says what the API looks like on the wire. Tier 2 (the framework) says what the API does, who may call it and which data it may expose. Tier 2 uses tier 1; tier 1 knows nothing of the ontology.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#2-two-tiers"
+      ],
+      "verified_by": "scripts/test_repo_boundaries.py::test_tier1_never_imports_the_ontology_or_the_generator; review",
+      "detail": "Two tiers because they change at different speeds; tier 1 works where there is no ontology yet; tier 1 tests the generator; the gate already serves both.",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-005",
+      "category": "tiers",
+      "text": "Each rule belongs to one tier only, so one violation never gives two findings with two groups and two exemption books. The owner of each overlap is listed in docs/purpose.md section 5.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "docs/framework.md"
+      ],
+      "verified_by": "scripts/test_engine.py::test_framework_codes_are_only_the_criteria_tier_1_does_not_own; scripts/test_repo_boundaries.py::test_framework_catalogue_matches_the_registry",
+      "detail": "A tier 2 tool that finds something a tier 1 rule owns writes the tier 1 code (Schemathesis: a 500 is STS-003, a leak is ERR-004). API-10, 13, 19, 24, 25, 27, 28, 29, 30 and 31 are left out of the registry, as a tier 1 rule owns each. API-06, 11, 14 and 15 are narrowed to the part tier 1 does not cover: allowlist and response validation; oasdiff; maxLength and maxItems (body size became RES-007 on 2026-12-14); rate limiting.",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-006",
+      "category": "conventions",
+      "text": "Errors keep the ERR-001 format { \"error\": { code, message, details, trace_id } }, not RFC 9457 (API-27).",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
+      ],
+      "verified_by": "rule ERR-001",
+      "detail": "Needed no change: the repo already said so.",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-007",
+      "category": "conventions",
+      "text": "The major version prefix is /v1, set once (API-28). It is rule URL-001, Group 1.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
+      ],
+      "verified_by": "rule URL-001",
+      "detail": "Set at the end of every server URL or at the start of every path.",
+      "groups": {
+        "URL-001": 1
+      },
+      "released": "v1.4.0",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-008",
+      "category": "conventions",
+      "text": "Lists page with page/page_size by default; cursor pagination only for infinite-scroll lists (API-30).",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
+      ],
+      "verified_by": "review",
+      "detail": "Needed no change: the repo already said so. COL-004 checks the shape of a cursor list, not when one may be used.",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-009",
+      "category": "conventions",
+      "text": "User data is sent with Cache-Control: no-store instead of being cached with ETag (API-31).",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
+      ],
+      "verified_by": "rule HDR-006",
+      "detail": "Needed no change: the repo already said so.",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-010",
+      "category": "groups",
+      "text": "Idempotency-Key for critical writes (HDR-004) is Group 1.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "rules/registry.yaml"
+      ],
+      "verified_by": "rule HDR-004",
+      "detail": "SHOULD became MUST.",
+      "groups": {
+        "HDR-004": 1
+      },
+      "released": "v1.4.0",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-011",
+      "category": "groups",
+      "text": "Timeouts on every outbound call (REL-007) are Group 1.",
+      "scope": "global",
+      "status": "superseded",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
+      ],
+      "verified_by": "review",
+      "superseded_by": "R-012"
+    },
+    {
+      "id": "R-012",
+      "category": "groups",
+      "text": "REL-007 is Group 2. It moves to Group 1 when a Semgrep rule for it runs in a gated stage with a canary.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "rules/registry.yaml"
+      ],
+      "verified_by": "scripts/test_rulings.py::test_an_active_ruling_about_a_group_agrees_with_the_registry; scripts/test_rulings_held.py::test_every_group_1_rule_has_a_check_that_is_shown_to_fire",
+      "detail": "Moved back the same day: no machine check here could see it (R-015). The full condition is next to REL-007 in rules/registry.yaml.",
+      "supersedes": [
+        "R-011"
+      ],
+      "groups": {
+        "REL-007": 2
+      },
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-013",
+      "category": "conventions",
+      "text": "\"Token\" in the framework means the session of HDR-003: the session cookie, or the bearer token of a client that is not a browser.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
+      ],
+      "verified_by": "rule HDR-003; review",
+      "detail": "Needed no change: the repo already said so. The bearer token was added on 2026-12-14 (R-021).",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-014",
+      "category": "gate",
+      "text": "Group 2 of both tiers uses one waiver book, standards/waivers.yaml; a waiver lasts at most 14 days and names a compensating control. An entry left in the old register fails the gate.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#6-conditions-for-the-two-tiers-not-to-overlap"
+      ],
+      "verified_by": "scripts/test_engine.py::test_one_waiver_book_serves_both_tiers; scripts/test_engine.py::test_old_exception_register_is_refused; scripts/test_engine.py::test_check_bad_spec_fails_with_codes_and_groups; review",
+      "detail": "Not yet machine-checked from the framework's waiver rules: one renewal at most, owner is not the approver, a ticket, the list of accepted compensating controls per criterion, 2 open waivers per module, Group 2 treated as Group 1 for critical or sensitive actions.",
+      "supersedes": [
+        "R-030"
+      ],
+      "released": "v1.4.0",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-015",
+      "category": "groups",
+      "text": "A Group 1 rule must have a machine check.",
+      "scope": "global",
+      "status": "superseded",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#6-conditions-for-the-two-tiers-not-to-overlap",
+        "docs/framework.md",
+        "rules/registry.yaml"
+      ],
+      "verified_by": "review",
+      "detail": "Framework principle 3. The runtime stage runs only where a service configures it; add base.runtime to required_stages for this to hold in CI.",
+      "superseded_by": "R-062"
+    },
+    {
+      "id": "R-016",
+      "category": "groups",
+      "text": "RES-006, STS-003, ERR-004 and ERR-005 stay Group 1 and are gated by stage base.runtime. GEN-003, REL-001 and REL-007, which only a reader of the code can judge, are Group 2.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "rules/registry.yaml"
+      ],
+      "verified_by": "rule RES-006; rule STS-003; rule ERR-004; rule ERR-005",
+      "detail": "GEN-003, REL-001 and REL-007 went from MUST to SHOULD: a violation needs an approved exception instead of blocking with no machine to find it.",
+      "groups": {
+        "RES-006": 1,
+        "STS-003": 1,
+        "ERR-004": 1,
+        "ERR-005": 1,
+        "GEN-003": 2,
+        "REL-001": 2
+      },
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-017",
+      "category": "groups",
+      "text": "HDR-008, HDR-005, HDR-006 and MTH-005 are Group 1: they have a machine check.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-12",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "rules/registry.yaml"
+      ],
+      "verified_by": "rule HDR-008; rule HDR-005; rule HDR-006; rule MTH-005; scripts/test_rulings.py::test_an_active_ruling_about_a_group_agrees_with_the_registry; scripts/test_rulings_held.py::test_every_group_1_rule_has_a_check_that_is_shown_to_fire",
+      "detail": "From Group 2. HDR-008: Spectral already checked every declared header. HDR-005: Spectral now also wants a required If-Match, a 412 and an ETag on PATCH/PUT, and the runtime stage sends each such operation without the header and with a stale one. HDR-006: the runtime stage checks no-store on every response of an operation that needs a session; x-shared-data: true marks the exception. MTH-005: Spectral wants every field of a PUT body required, and a body missing one gets 422. The runtime canary plants one fault for each. Without the runtime stage, HDR-006 and the runtime half of HDR-005 and MTH-005 are left to the review. Not moved, because they need a judgment or state a probe cannot see: MTH-004, REL-003, URL-007, COL-005, REL-006.",
+      "groups": {
+        "HDR-008": 1,
+        "HDR-005": 1,
+        "HDR-006": 1,
+        "MTH-005": 1
+      },
+      "released": "v1.6.0",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-018",
+      "category": "groups",
+      "text": "ERR-006 is Group 1: the runtime stage checks the details of every 422 it gets.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-13",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "rules/registry.yaml",
+        "errors/catalog.yaml"
+      ],
+      "verified_by": "rule ERR-006; scripts/test_runtime_check.py::test_err006_a_422_must_name_each_invalid_field; scripts/test_rulings_held.py::test_every_group_1_rule_has_a_check_that_is_shown_to_fire",
+      "detail": "From Group 3. details must not be empty, each entry has a field and an issue from the list, and every field a probe broke is named. The runtime canary plants a 422 with empty details. The issue list is machine-readable as `issues` in errors/catalog.yaml. The review still covers 422 answers the probes do not reach (business rules, nested fields).",
+      "groups": {
+        "ERR-006": 1
+      },
+      "released": "v1.7.0",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-019",
+      "category": "conventions",
+      "text": "A request body has a size limit, at most 1 MiB for JSON, enforced while reading, on every route and before authentication, answered 413 PAYLOAD_TOO_LARGE (RES-007, Group 1).",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-14",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "docs/rules.md"
+      ],
+      "verified_by": "rule RES-007; review",
+      "detail": "A service read POST /auth/login with a read-all call capped at usize::MAX, so anyone could exhaust its memory without a session. The framework's default body limit did not apply to that call and the gateway set none. Nothing caught it: the limit was part of API-14, whose only check was Spectral, and a spec cannot state a body limit. API-14 keeps maxLength and maxItems. The runtime stage sends every operation with a JSON body one just over 1 MiB; the canary plants a service without a limit. The review covers what the probe cannot: bodies read by hand, chunked bodies, uploads, routes that document no body.",
+      "groups": {
+        "RES-007": 1
+      },
+      "released": "v1.8.0",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-020",
+      "category": "gate",
+      "text": "Tier 2 writes its results in the same findings format and is graded by the same gate (scripts/gate.py with rules/registry.yaml).",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#2-two-tiers",
+        "scripts/gate.py"
+      ],
+      "verified_by": "scripts/test_engine.py::test_gate_exit_codes",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-021",
+      "category": "conventions",
+      "text": "A client that is not a browser may send a bearer token (HDR-003); a browser still sends only the session cookie. A spec declares one of the two schemes or both and no other, and each security requirement names exactly one.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-14",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "docs/rules.md"
+      ],
+      "verified_by": "rule HDR-003; review",
+      "detail": "The API serves MCP servers, mobile apps and other services, which have no cookie jar. Only a POST marked x-token-issuer: true returns a token, and it never accepts the cookie, so a browser session cannot be turned into a token. The Origin check stays on every write, login included; only a request with a bearer token and no cookie is exempt. In the ontology every action that is not public declares auth (ONT-008); an action on mcp accepts bearer.",
+      "released": "v1.9.0",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-022",
+      "category": "conventions",
+      "text": "With both schemes, a request that carries both credentials gets 400; a refresh token works once, its reuse revokes every token of that login and the issuer declares its total lifetime; a service acting for a user sends a token issued for that user; no config key turns bearer on.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-16",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
+      ],
+      "verified_by": "rule HDR-003; scripts/test_runtime_check.py::test_a_service_that_picks_one_of_two_credentials_fails_hdr_003; review",
+      "detail": "400 so that a bad token never falls back to the cookie. With its own token the service is the acting user. The spec's securitySchemes is the one source.",
+      "released": "v1.9.0",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-023",
+      "category": "review",
+      "text": "AI review in three steps (list, grade, report) is an extra layer and the framework's independent review, not the gate.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#7-ai-review-in-three-steps",
+        "skills/review/SKILL.md"
+      ],
+      "verified_by": "scripts/test_rulings_held.py::test_the_independent_review_has_three_steps_and_is_not_the_gate; scripts/test_plugin.py::test_ci_runs_check_py_and_not_a_second_gate",
+      "supersedes": [
+        "R-031"
+      ],
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-024",
+      "category": "review",
+      "text": "The grader is not the writer: a new agent that has not seen the code being written.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#7-ai-review-in-three-steps",
+        "skills/review/SKILL.md"
+      ],
+      "verified_by": "scripts/test_rulings_held.py::test_the_review_says_who_grades; review",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-025",
+      "category": "review",
+      "text": "No evidence, no verdict, neither pass nor violation; a cell that cannot be determined never counts as a pass.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#7-ai-review-in-three-steps"
+      ],
+      "verified_by": "scripts/test_rulings_held.py::test_the_review_says_no_evidence_no_verdict; review",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-026",
+      "category": "review",
+      "text": "An AI does not change the conventions or add waivers to get through.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#7-ai-review-in-three-steps",
+        "CLAUDE.md"
+      ],
+      "verified_by": "scripts/test_rulings_held.py::test_agents_are_told_not_to_lower_the_bar; review",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-027",
+      "category": "scope",
+      "text": "No baseline that records an existing project's old debt to switch CI on.",
+      "scope": "global",
+      "status": "superseded",
+      "since": "2026-12-09",
+      "source": [
+        "docs/purpose.md#10-dropped"
+      ],
+      "verified_by": "review",
+      "superseded_by": "R-028"
+    },
+    {
+      "id": "R-028",
+      "category": "scope",
+      "text": "A baseline is tier 2's Group 3 ratchet (the framework), run in the shared gate.py, not part of tier 1.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#10-dropped",
+        "docs/framework.md"
+      ],
+      "verified_by": "review",
+      "detail": "Not built yet: docs/framework.md lists the baselines as not done.",
+      "supersedes": [
+        "R-027"
+      ],
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-029",
+      "category": "scope",
+      "text": "No sharing across organisations (convention profiles, overrides) until there are real users.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-09",
+      "source": [
+        "docs/purpose.md#10-dropped"
+      ],
+      "verified_by": "review",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-030",
+      "category": "gate",
+      "text": "Tier 1's Group 2 exceptions are recorded in api/exceptions.yaml.",
+      "scope": "global",
+      "status": "superseded",
+      "since": "2026-12-02",
+      "source": [
+        "docs/purpose.md#6-conditions-for-the-two-tiers-not-to-overlap"
+      ],
+      "verified_by": "review",
+      "superseded_by": "R-014"
+    },
+    {
+      "id": "R-031",
+      "category": "review",
+      "text": "AI review is the repo's main check.",
+      "scope": "global",
+      "status": "superseded",
+      "since": "2026-12-09",
+      "source": [
+        "docs/purpose.md#7-ai-review-in-three-steps",
+        "eval/README.md"
+      ],
+      "verified_by": "review",
+      "superseded_by": "R-023"
+    },
+    {
+      "id": "R-032",
+      "category": "project-rules",
+      "text": "A service's own rules only add: a project rule cannot replace, relax, regroup or turn off a tier 1 or tier 2 rule.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#11-project-rules-2026-12-11",
+        "docs/roadmap.md#not-doing"
+      ],
+      "verified_by": "scripts/test_project_rules.py::test_bad_project_books_are_config_errors",
+      "released": "v1.5.0",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-033",
+      "category": "project-rules",
+      "text": "Project rules use the same findings files, gate, waiver book and report as the two tiers; there is no second mechanism.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#11-project-rules-2026-12-11"
+      ],
+      "verified_by": "scripts/test_project_rules.py::test_gate_treats_project_codes_by_their_group_and_waivers; scripts/test_project_rules.py::test_a_project_finding_is_in_the_same_report",
+      "released": "v1.5.0",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-034",
+      "category": "project-rules",
+      "text": "A contradiction between a project rule and a tier 1 rule is fixed in rules.md for every service, or the project drops its rule.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#11-project-rules-2026-12-11"
+      ],
+      "verified_by": "scripts/test_project_rules.py::test_check_witness_catches_a_contradiction_with_tier_1; scripts/test_project_rules.py::test_check_witness_must_pass_tier_1_too; review",
+      "released": "v1.5.0",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-035",
+      "category": "project-rules",
+      "text": "Consistency is shown by a witness: a sample spec the project writes that passes both tier 1 and its own ruleset.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#11-project-rules-2026-12-11"
+      ],
+      "verified_by": "scripts/test_project_rules.py::test_check_witness_catches_a_contradiction_with_tier_1; scripts/test_project_rules.py::test_check_witness_must_pass_tier_1_too",
+      "detail": "The first proposal ran the project ruleset on tier 1's sample, which also flags every additive rule. Limit: the witness proves consistency only for what it uses.",
+      "released": "v1.5.0",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-036",
+      "category": "repo",
+      "text": "One repo holds both tiers: the meta-schema, the base ontology and the generator live in ontology/ and generator/, and services get them the way they get tier 1. Two repos is postponed, not rejected.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-13",
+      "source": [
+        "docs/purpose.md#12-one-repo-for-both-tiers-2026-12-13"
+      ],
+      "verified_by": "scripts/test_rulings_held.py::test_both_tiers_live_in_this_repo_and_reach_a_service_through_check_py; generator/test_check_stage.py::test_a_freshly_generated_service_passes",
+      "detail": "Cost: VERSION also moves for ontology and generator changes, so release notes say which parts each release touches. Organisation-specific content stays in that organisation's repos.",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-037",
+      "category": "repo",
+      "text": "Tier 1 never imports tier 2. gate.py may read ontology data, but imports no code from ontology/ or generator/.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-13",
+      "source": [
+        "docs/purpose.md#12-one-repo-for-both-tiers-2026-12-13"
+      ],
+      "verified_by": "scripts/test_repo_boundaries.py::test_tier1_never_imports_the_ontology_or_the_generator",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-038",
+      "category": "repo",
+      "text": "The framework document is in the repo, as docs/framework.md, and CODEOWNERS names three roles for it. While one person holds all three, \"Require review from Code Owners\" stays off.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-13",
+      "source": [
+        "docs/purpose.md#12-one-repo-for-both-tiers-2026-12-13",
+        "docs/framework.md",
+        ".github/CODEOWNERS"
+      ],
+      "verified_by": "scripts/test_repo_boundaries.py::test_every_role_file_has_an_owner; review",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-039",
+      "category": "groups",
+      "text": "Idempotency-Key for ordinary creates (API-18) stays in Group 2.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "rules/registry.yaml"
+      ],
+      "verified_by": "scripts/test_rulings.py::test_an_active_ruling_about_a_group_agrees_with_the_registry",
+      "detail": "Recorded as not confirmed from 2026-12-11 until the owner confirmed it on 2026-12-19.",
+      "groups": {
+        "API-18": 2
+      },
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-040",
+      "category": "groups",
+      "text": "The ontology rules ONT-001 to ONT-008 are Group 1 under their own policy and are never waived.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-13",
+      "source": [
+        "docs/purpose.md#12-one-repo-for-both-tiers-2026-12-13",
+        "rules/registry.yaml",
+        "ontology/rules.md"
+      ],
+      "verified_by": "rule ONT-001; rule ONT-008",
+      "groups": {
+        "ONT-001": 1,
+        "ONT-002": 1,
+        "ONT-003": 1,
+        "ONT-004": 1,
+        "ONT-005": 1,
+        "ONT-006": 1,
+        "ONT-007": 1,
+        "ONT-008": 1
+      },
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-041",
+      "category": "project-rules",
+      "text": "A Group 1 project rule has a machine check too.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-11",
+      "source": [
+        "docs/purpose.md#11-project-rules-2026-12-11"
+      ],
+      "verified_by": "scripts/test_project_rules.py::test_bad_project_books_are_config_errors",
+      "released": "v1.5.0",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-042",
+      "category": "review",
+      "text": "Every group counts in the verdict of the independent review, Group 3 included, unless an approved waiver exists.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-09",
+      "source": [
+        "docs/purpose.md#7-ai-review-in-three-steps",
+        "skills/review/SKILL.md"
+      ],
+      "verified_by": "scripts/test_rulings_held.py::test_the_review_counts_every_group; review",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-043",
+      "category": "generator",
+      "text": "An ontology field a client must send in a create, command or job body, and in every object of an embedded entity, has required: true; a field without it may be left out.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-16",
+      "source": [
+        "docs/roadmap.md#b2-open-points",
+        "ontology/README.md#from-a-module-to-a-spec",
+        "ontology/meta-schema.yaml"
+      ],
+      "verified_by": "ontology/test_check_conformance.py::test_one_wrong_thing_is_reported",
+      "detail": "Decided by the repo owner (B2). An update requires nothing, except inside a list, which is sent whole; a replace requires every field, whatever the key says.",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-044",
+      "category": "generator",
+      "text": "A generated spec always has the relative server URL /v1; the session cookie name comes from session_cookie_name of the service config, not from the ontology.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-16",
+      "source": [
+        "docs/roadmap.md#b2-open-points",
+        "ontology/README.md#from-a-module-to-a-spec"
+      ],
+      "verified_by": "generator/test_generate.py::test_service_takes_every_path_and_the_cookie_name_from_the_config; generator/test_generate.py::test_the_output_is_the_same_api_as_the_hand_written_sample",
+      "detail": "Decided by the repo owner (B2).",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-045",
+      "category": "generator",
+      "text": "The failure statuses an operation declares follow from its action by a fixed table; nobody lists them by hand.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-16",
+      "source": [
+        "docs/roadmap.md#b2-open-points",
+        "ontology/README.md#from-a-module-to-a-spec"
+      ],
+      "verified_by": "ontology/test_check_conformance.py::test_one_wrong_thing_is_reported; generator/test_generate.py::test_the_output_is_the_same_api_as_the_hand_written_sample",
+      "detail": "Decided by the repo owner (B2). A code in the action's errors adds its own status.",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-046",
+      "category": "generator",
+      "text": "A module with a job action gets the shared GET /jobs/{job_id}; export_sales_report and that endpoint are part of phase 2.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-16",
+      "source": [
+        "docs/roadmap.md#b2-open-points",
+        "ontology/README.md#from-a-module-to-a-spec"
+      ],
+      "verified_by": "ontology/test_check_conformance.py::test_one_wrong_thing_is_reported; generator/test_generate.py::test_the_output_is_the_same_api_as_the_hand_written_sample",
+      "detail": "Decided by the repo owner (B2).",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-047",
+      "category": "fix-loop",
+      "text": "An agent fixes findings in at most 3 rounds, central fixes before local ones, stops earlier when a round does not lower the number of failing places, and reports what is left, never as a pass.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-17",
+      "source": [
+        "CLAUDE.md",
+        "AGENTS.md"
+      ],
+      "verified_by": "scripts/test_plugin.py::test_the_fix_loop_has_the_order_the_cap_and_the_stop_rule; review",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-048",
+      "category": "fix-loop",
+      "text": "An agent never applies a contract fix, or one marked decision: true, on its own: it asks the user. Only a contract finding on an operation added in the same task is a local edit.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-17",
+      "source": [
+        "CLAUDE.md",
+        "AGENTS.md",
+        "rules/fixes.yaml"
+      ],
+      "verified_by": "scripts/test_plugin.py::test_the_fix_loop_has_the_order_the_cap_and_the_stop_rule; review",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-049",
+      "category": "breaking-changes",
+      "text": "A breaking change of a spec against the merge base that no owner approved (R-051) fails the check (API-11, Group 1, never waived). A new major version next to the old one is no break; removing the old one is.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-18",
+      "source": [
+        "docs/reference.md#breaking-changes-api-11",
+        "README.md"
+      ],
+      "verified_by": "framework/test_check_breaking.py::test_a_new_major_version_next_to_the_old_one_is_no_finding_and_major; framework/test_check_breaking.py::test_replacing_v1_by_v2_is_a_finding_for_every_operation_v1_had; scripts/test_plugin.py::test_ci_fetches_the_history_so_that_a_breaking_change_is_compared",
+      "detail": "Without a merge base or without oasdiff the stage is NOT RUN, never a pass.",
+      "groups": {
+        "API-11": 1
+      },
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-050",
+      "category": "breaking-changes",
+      "text": "Removing a deprecated operation, field or parameter is a breaking change like any other, and x-stability-level alpha or draft excuses nothing.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-18",
+      "source": [
+        "docs/reference.md#breaking-changes-api-11",
+        "framework/check_breaking.py"
+      ],
+      "verified_by": "framework/test_check_breaking.py::test_marking_first_and_removing_later_is_still_a_breaking_change",
+      "detail": "oasdiff forgives a break behind either marker, so it is shown neither: marking first and removing later would otherwise pass with no approval.",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-051",
+      "category": "breaking-changes",
+      "text": "Only an owner approves a breaking change, in standards/breaking-changes.yaml, and an AI never writes an approval. An approval names one oasdiff change id (no wildcard), the operations as METHOD /path (* and a path glob are allowed), a reason and an approver, and lasts at most 30 days.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-18",
+      "source": [
+        "docs/reference.md#breaking-changes-api-11",
+        "framework/check_breaking.py"
+      ],
+      "verified_by": "framework/test_check_breaking.py::test_a_glob_approval_can_retire_a_whole_version; framework/test_check_breaking.py::test_a_malformed_approval_is_exit_2_never_approve_nothing_or_everything; scripts/test_rulings_held.py::test_the_owner_file_of_a_service_covers_the_waivers_and_the_approvals; review",
+      "detail": "The glob lets one approval retire a whole major version.",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-052",
+      "category": "trend",
+      "text": "The trend is one more line of information: it hides no finding, a waived finding is still counted, and it never changes the exit code of check.py or local_check.py.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-19",
+      "source": [
+        "docs/reference.md#trend",
+        "scripts/trend.py"
+      ],
+      "verified_by": "scripts/test_trend.py::test_a_waiver_is_not_a_fix; scripts/test_trend.py::test_the_exit_code_of_local_check_does_not_depend_on_the_history; scripts/test_trend.py::test_a_worse_trend_changes_no_exit_code",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-053",
+      "category": "trend",
+      "text": "A reading is compared only with one of the same rules and the same kind of input; a change of the rules starts a new baseline, a step that no longer ran is incomplete, and more findings in any rule or module is worse whatever the total does.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-19",
+      "source": [
+        "docs/reference.md#trend",
+        "scripts/trend.py"
+      ],
+      "verified_by": "scripts/test_trend.py::test_other_rules_under_the_same_version_start_a_new_baseline; scripts/test_trend.py::test_a_step_that_did_not_run_this_time_is_incomplete_not_better; scripts/test_trend.py::test_more_findings_in_one_module_is_worse_even_when_the_total_fell; scripts/test_trend.py::test_readings_of_check_py_and_local_check_are_not_compared_with_each_other; scripts/test_trend.py::test_more_findings_in_one_rule_is_worse_even_when_the_total_fell",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-054",
+      "category": "principles",
+      "text": "One source: nobody hand-edits a file a machine generates.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-16",
+      "source": [
+        "docs/roadmap.md#principles-taken-from-design-os",
+        "CLAUDE.md"
+      ],
+      "verified_by": "generator/test_generate.py::test_check_fails_on_a_hand_edit_and_leaves_it_alone",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-055",
+      "category": "principles",
+      "text": "Things are linked by exact match, or a person is asked; never by similar names.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-16",
+      "source": [
+        "docs/roadmap.md#principles-taken-from-design-os"
+      ],
+      "verified_by": "ontology/test_rule_targets.py::test_there_is_one_target_for_every_action_kind; review",
+      "detail": "The graph and query it is mostly about (phase 3) are not built yet.",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-056",
+      "category": "principles",
+      "text": "No silent skip: what cannot be read or linked is reported.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-16",
+      "source": [
+        "docs/roadmap.md#principles-taken-from-design-os"
+      ],
+      "verified_by": "ontology/test_check_ontology.py::test_a_misnamed_module_file_is_reported; framework/test_check_breaking.py::test_a_broken_oasdiff_is_exit_2_never_no_findings; review",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-057",
+      "category": "principles",
+      "text": "Same input, same output, so that CI can detect stale and hand-edited files.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-16",
+      "source": [
+        "docs/roadmap.md#principles-taken-from-design-os"
+      ],
+      "verified_by": "generator/test_generate.py::test_two_runs_give_the_same_bytes_whatever_the_hash_seed; framework/test_check_breaking.py::test_the_same_inputs_give_byte_identical_findings",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-058",
+      "category": "principles",
+      "text": "AI proposes, a person approves: an AI does not add rules or write rulings by itself.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-16",
+      "source": [
+        "docs/roadmap.md#principles-taken-from-design-os"
+      ],
+      "verified_by": "scripts/test_rulings.py::test_the_owner_approves_a_change_to_the_rulings; review",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-059",
+      "category": "scope",
+      "text": "No graph is built backwards from OpenAPI for a module that already has an ontology.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-16",
+      "source": [
+        "docs/roadmap.md#not-doing"
+      ],
+      "verified_by": "review",
+      "detail": "It would be a detour and would lose information: permissions, purposes of personal data.",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-060",
+      "category": "scope",
+      "text": "No Grammar measurement for now.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-16",
+      "source": [
+        "docs/roadmap.md#not-doing"
+      ],
+      "verified_by": "review",
+      "detail": "The rules are already decided; measuring is useful when an old codebase is taken in.",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-061",
+      "category": "scope",
+      "text": "No generic kernel for other domains (Kafka, database naming) before the API case has run one full loop.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-16",
+      "source": [
+        "docs/roadmap.md#not-doing"
+      ],
+      "verified_by": "review",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-062",
+      "category": "groups",
+      "text": "A tier 1 rule in Group 1 must have a machine check.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-19",
+      "source": [
+        "docs/purpose.md#6-conditions-for-the-two-tiers-not-to-overlap",
+        "rules/registry.yaml"
+      ],
+      "verified_by": "scripts/test_rulings_held.py::test_every_group_1_rule_has_a_check_that_is_shown_to_fire",
+      "detail": "Narrowed by the owner: R-015 said it of every Group 1 rule, but of the 13 Group 1 criteria of tier 2 only API-11 has a check in this repo. docs/framework.md still states the principle for its own criteria (principle 3).",
+      "supersedes": [
+        "R-015"
+      ],
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-19"
+        }
+      ]
+    }
+  ]
+}
