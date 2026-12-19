@@ -5,7 +5,7 @@
 #     framework   → tier 2, the framework document's criteria (API-xx codes)
 #     ontology    → tier 2, rules on the ontology itself (ONT-xxx, ontology/rules.md); Group 1, never waived
 #     engine      → failures of the checking kit itself; never waived
-#   A service's own rules (project_rules in its config, docs/purpose.md section 11) are not listed here: they join
+#   A service's own rules (project_rules in its config, docs/design.md section 11) are not listed here: they join
 #   at run time from the service's project registry with policy "project", additive only (scripts/engine.py).
 #   Group 2 of conventions and framework share one waiver book, standards/waivers.yaml (at most 14 days each).
 # - Every conventions code must have a heading in docs/rules.md, and every heading a code here (scripts/test_engine.py).
@@ -108,10 +108,10 @@ rules:
   # 2026-12-13, decision 7): a Semgrep rule finds an HTTP, database, cache or queue client created or called without
   # an explicit timeout, for the backend stack of the first module; it runs in a check.py stage that writes REL-007
   # findings; a deliberately wrong fixture makes it fire (canary, as for every Group 1 rule); that stage is in the
-  # service's required_stages. Until then a violation needs a waiver (docs/purpose.md, section 5; docs/framework.md).
+  # service's required_stages. Until then a violation needs a waiver (docs/design.md, section 5; docs/framework.md).
   REL-007: { group: 2, policy: conventions, applies_to: ["outbound_call"], title: "Timeouts on every outbound call" }
 
-  # Tier 2: the framework document's criteria (API-01 to API-32), only what tier 1 does not own (docs/purpose.md,
+  # Tier 2: the framework document's criteria (API-01 to API-32), only what tier 1 does not own (docs/design.md,
   # section 5). Group as the framework sets it; a narrowed title says which part is tier 2's. Left out, because a
   # tier 1 rule owns them: API-10 (ERR-004), API-13 (HDR-004), API-19 (HDR-005), API-24 (STS-003), API-25 (STS-002,
   # HDR-007), API-27 (ERR-001), API-28 (URL-001, HDR-007), API-29 (REL-006), API-30 (COL-001, COL-004), API-31 (HDR-006).

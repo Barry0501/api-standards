@@ -1,7 +1,7 @@
 {
   "name": "api-standards",
   "version": "1.9.0",
-  "description": "REST API conventions (tier 1 of the ontology framework) and their checks: OpenAPI/Spectral rules, error catalog, independent three-step AI review, one-command repo setup.",
+  "description": "Help coding agents write APIs that follow a project's API conventions and ontology: the conventions, OpenAPI/Spectral checks, error catalog, independent three-step AI review, one-command repo setup.",
   "author": { "name": "Barry0501" },
   "repository": "https://github.com/Barry0501/api-standards",
   "keywords": ["api", "openapi", "rest", "conventions", "lint"]

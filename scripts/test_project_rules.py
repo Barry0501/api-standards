@@ -1,4 +1,4 @@
-"""Project rules: a service's own rule book, added to the conventions (docs/purpose.md, section 11).
+"""Project rules: a service's own rule book, added to the conventions (docs/design.md, section 11).
 
 Run: python3 -m pytest scripts/test_project_rules.py -q
 """

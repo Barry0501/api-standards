@@ -9,7 +9,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#1-purpose"
+        "docs/design.md#1-purpose"
       ],
       "verified_by": "review",
       "detail": "A new feature of this repo is judged by one question: does it lower the number of convention violations in running APIs?",
@@ -29,7 +29,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#1-purpose",
+        "docs/design.md#1-purpose",
         "CLAUDE.md"
       ],
       "verified_by": "generator/test_generate.py::test_check_fails_on_a_hand_edit_and_leaves_it_alone; scripts/test_rulings_held.py::test_agents_are_sent_to_the_ontology_before_a_hand_written_spec; review",
@@ -53,7 +53,7 @@
       "status": "superseded",
       "since": "2026-12-06",
       "source": [
-        "docs/purpose.md#8-known-problems",
+        "docs/design.md#8-known-problems",
         "CLAUDE.md"
       ],
       "verified_by": "review",
@@ -67,7 +67,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#2-two-tiers"
+        "docs/design.md#2-two-tiers"
       ],
       "verified_by": "scripts/test_repo_boundaries.py::test_tier1_never_imports_the_ontology_or_the_generator; review",
       "detail": "Two tiers because they change at different speeds; tier 1 works where there is no ontology yet; tier 1 tests the generator; the gate already serves both.",
@@ -82,12 +82,12 @@
     {
       "id": "R-005",
       "category": "tiers",
-      "text": "Each rule belongs to one tier only, so one violation never gives two findings with two groups and two exemption books. The owner of each overlap is listed in docs/purpose.md section 5.",
+      "text": "Each rule belongs to one tier only, so one violation never gives two findings with two groups and two exemption books. The owner of each overlap is listed in docs/design.md section 5.",
       "scope": "global",
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
         "docs/framework.md"
       ],
       "verified_by": "scripts/test_engine.py::test_framework_codes_are_only_the_criteria_tier_1_does_not_own; scripts/test_repo_boundaries.py::test_framework_catalogue_matches_the_registry",
@@ -108,7 +108,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
       ],
       "verified_by": "rule ERR-001",
       "detail": "Needed no change: the repo already said so.",
@@ -128,7 +128,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
       ],
       "verified_by": "rule URL-001",
       "detail": "Set at the end of every server URL or at the start of every path.",
@@ -152,7 +152,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
       ],
       "verified_by": "review",
       "detail": "Needed no change: the repo already said so. COL-004 checks the shape of a cursor list, not when one may be used.",
@@ -172,7 +172,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
       ],
       "verified_by": "rule HDR-006",
       "detail": "Needed no change: the repo already said so.",
@@ -192,7 +192,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
         "rules/registry.yaml"
       ],
       "verified_by": "rule HDR-004",
@@ -217,7 +217,7 @@
       "status": "superseded",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
       ],
       "verified_by": "review",
       "superseded_by": "R-012"
@@ -230,7 +230,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
         "rules/registry.yaml"
       ],
       "verified_by": "scripts/test_rulings.py::test_an_active_ruling_about_a_group_agrees_with_the_registry; scripts/test_rulings_held.py::test_every_group_1_rule_has_a_check_that_is_shown_to_fire",
@@ -257,7 +257,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
       ],
       "verified_by": "rule HDR-003; review",
       "detail": "Needed no change: the repo already said so. The bearer token was added on 2026-12-14 (R-021).",
@@ -277,7 +277,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#6-conditions-for-the-two-tiers-not-to-overlap"
+        "docs/design.md#6-conditions-for-the-two-tiers-not-to-overlap"
       ],
       "verified_by": "scripts/test_engine.py::test_one_waiver_book_serves_both_tiers; scripts/test_engine.py::test_old_exception_register_is_refused; scripts/test_engine.py::test_check_bad_spec_fails_with_codes_and_groups; review",
       "detail": "Not yet machine-checked from the framework's waiver rules: one renewal at most, owner is not the approver, a ticket, the list of accepted compensating controls per criterion, 2 open waivers per module, Group 2 treated as Group 1 for critical or sensitive actions.",
@@ -301,7 +301,7 @@
       "status": "superseded",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#6-conditions-for-the-two-tiers-not-to-overlap",
+        "docs/design.md#6-conditions-for-the-two-tiers-not-to-overlap",
         "docs/framework.md",
         "rules/registry.yaml"
       ],
@@ -317,7 +317,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
         "rules/registry.yaml"
       ],
       "verified_by": "rule RES-006; rule STS-003; rule ERR-004; rule ERR-005",
@@ -346,7 +346,7 @@
       "status": "active",
       "since": "2026-12-12",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
         "rules/registry.yaml"
       ],
       "verified_by": "rule HDR-008; rule HDR-005; rule HDR-006; rule MTH-005; scripts/test_rulings.py::test_an_active_ruling_about_a_group_agrees_with_the_registry; scripts/test_rulings_held.py::test_every_group_1_rule_has_a_check_that_is_shown_to_fire",
@@ -374,7 +374,7 @@
       "status": "active",
       "since": "2026-12-13",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
         "rules/registry.yaml",
         "errors/catalog.yaml"
       ],
@@ -400,7 +400,7 @@
       "status": "active",
       "since": "2026-12-14",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
         "docs/rules.md"
       ],
       "verified_by": "rule RES-007; review",
@@ -425,7 +425,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#2-two-tiers",
+        "docs/design.md#2-two-tiers",
         "scripts/gate.py"
       ],
       "verified_by": "scripts/test_engine.py::test_gate_exit_codes",
@@ -445,7 +445,7 @@
       "status": "active",
       "since": "2026-12-14",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
         "docs/rules.md"
       ],
       "verified_by": "rule HDR-003; review",
@@ -467,7 +467,7 @@
       "status": "active",
       "since": "2026-12-16",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11"
       ],
       "verified_by": "rule HDR-003; scripts/test_runtime_check.py::test_a_service_that_picks_one_of_two_credentials_fails_hdr_003; review",
       "detail": "400 so that a bad token never falls back to the cookie. With its own token the service is the acting user. The spec's securitySchemes is the one source.",
@@ -488,7 +488,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#7-ai-review-in-three-steps",
+        "docs/design.md#7-ai-review-in-three-steps",
         "skills/review/SKILL.md"
       ],
       "verified_by": "scripts/test_rulings_held.py::test_the_independent_review_has_three_steps_and_is_not_the_gate; scripts/test_plugin.py::test_ci_runs_check_py_and_not_a_second_gate",
@@ -511,7 +511,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#7-ai-review-in-three-steps",
+        "docs/design.md#7-ai-review-in-three-steps",
         "skills/review/SKILL.md"
       ],
       "verified_by": "scripts/test_rulings_held.py::test_the_review_says_who_grades; review",
@@ -531,7 +531,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#7-ai-review-in-three-steps"
+        "docs/design.md#7-ai-review-in-three-steps"
       ],
       "verified_by": "scripts/test_rulings_held.py::test_the_review_says_no_evidence_no_verdict; review",
       "approved_by": [
@@ -550,7 +550,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#7-ai-review-in-three-steps",
+        "docs/design.md#7-ai-review-in-three-steps",
         "CLAUDE.md"
       ],
       "verified_by": "scripts/test_rulings_held.py::test_agents_are_told_not_to_lower_the_bar; review",
@@ -570,7 +570,7 @@
       "status": "superseded",
       "since": "2026-12-09",
       "source": [
-        "docs/purpose.md#10-dropped"
+        "docs/design.md#10-dropped"
       ],
       "verified_by": "review",
       "superseded_by": "R-028"
@@ -583,7 +583,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#10-dropped",
+        "docs/design.md#10-dropped",
         "docs/framework.md"
       ],
       "verified_by": "review",
@@ -607,7 +607,7 @@
       "status": "active",
       "since": "2026-12-09",
       "source": [
-        "docs/purpose.md#10-dropped"
+        "docs/design.md#10-dropped"
       ],
       "verified_by": "review",
       "approved_by": [
@@ -626,7 +626,7 @@
       "status": "superseded",
       "since": "2026-12-02",
       "source": [
-        "docs/purpose.md#6-conditions-for-the-two-tiers-not-to-overlap"
+        "docs/design.md#6-conditions-for-the-two-tiers-not-to-overlap"
       ],
       "verified_by": "review",
       "superseded_by": "R-014"
@@ -639,7 +639,7 @@
       "status": "superseded",
       "since": "2026-12-09",
       "source": [
-        "docs/purpose.md#7-ai-review-in-three-steps",
+        "docs/design.md#7-ai-review-in-three-steps",
         "eval/README.md"
       ],
       "verified_by": "review",
@@ -653,7 +653,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#11-project-rules-2026-12-11",
+        "docs/design.md#11-project-rules-2026-12-11",
         "docs/roadmap.md#not-doing"
       ],
       "verified_by": "scripts/test_project_rules.py::test_bad_project_books_are_config_errors",
@@ -674,7 +674,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#11-project-rules-2026-12-11"
+        "docs/design.md#11-project-rules-2026-12-11"
       ],
       "verified_by": "scripts/test_project_rules.py::test_gate_treats_project_codes_by_their_group_and_waivers; scripts/test_project_rules.py::test_a_project_finding_is_in_the_same_report",
       "released": "v1.5.0",
@@ -694,7 +694,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#11-project-rules-2026-12-11"
+        "docs/design.md#11-project-rules-2026-12-11"
       ],
       "verified_by": "scripts/test_project_rules.py::test_check_witness_catches_a_contradiction_with_tier_1; scripts/test_project_rules.py::test_check_witness_must_pass_tier_1_too; review",
       "released": "v1.5.0",
@@ -714,7 +714,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#11-project-rules-2026-12-11"
+        "docs/design.md#11-project-rules-2026-12-11"
       ],
       "verified_by": "scripts/test_project_rules.py::test_check_witness_catches_a_contradiction_with_tier_1; scripts/test_project_rules.py::test_check_witness_must_pass_tier_1_too",
       "detail": "The first proposal ran the project ruleset on tier 1's sample, which also flags every additive rule. Limit: the witness proves consistency only for what it uses.",
@@ -735,7 +735,7 @@
       "status": "active",
       "since": "2026-12-13",
       "source": [
-        "docs/purpose.md#12-one-repo-for-both-tiers-2026-12-13"
+        "docs/design.md#12-one-repo-for-both-tiers-2026-12-13"
       ],
       "verified_by": "scripts/test_rulings_held.py::test_both_tiers_live_in_this_repo_and_reach_a_service_through_check_py; generator/test_check_stage.py::test_a_freshly_generated_service_passes",
       "detail": "Cost: VERSION also moves for ontology and generator changes, so release notes say which parts each release touches. Organisation-specific content stays in that organisation's repos.",
@@ -755,7 +755,7 @@
       "status": "active",
       "since": "2026-12-13",
       "source": [
-        "docs/purpose.md#12-one-repo-for-both-tiers-2026-12-13"
+        "docs/design.md#12-one-repo-for-both-tiers-2026-12-13"
       ],
       "verified_by": "scripts/test_repo_boundaries.py::test_tier1_never_imports_the_ontology_or_the_generator",
       "approved_by": [
@@ -774,7 +774,7 @@
       "status": "active",
       "since": "2026-12-13",
       "source": [
-        "docs/purpose.md#12-one-repo-for-both-tiers-2026-12-13",
+        "docs/design.md#12-one-repo-for-both-tiers-2026-12-13",
         "docs/framework.md",
         ".github/CODEOWNERS"
       ],
@@ -795,7 +795,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
+        "docs/design.md#5-decisions-from-comparing-with-the-framework-2026-12-11",
         "rules/registry.yaml"
       ],
       "verified_by": "scripts/test_rulings.py::test_an_active_ruling_about_a_group_agrees_with_the_registry",
@@ -819,7 +819,7 @@
       "status": "active",
       "since": "2026-12-13",
       "source": [
-        "docs/purpose.md#12-one-repo-for-both-tiers-2026-12-13",
+        "docs/design.md#12-one-repo-for-both-tiers-2026-12-13",
         "rules/registry.yaml",
         "ontology/rules.md"
       ],
@@ -850,7 +850,7 @@
       "status": "active",
       "since": "2026-12-11",
       "source": [
-        "docs/purpose.md#11-project-rules-2026-12-11"
+        "docs/design.md#11-project-rules-2026-12-11"
       ],
       "verified_by": "scripts/test_project_rules.py::test_bad_project_books_are_config_errors",
       "released": "v1.5.0",
@@ -870,7 +870,7 @@
       "status": "active",
       "since": "2026-12-09",
       "source": [
-        "docs/purpose.md#7-ai-review-in-three-steps",
+        "docs/design.md#7-ai-review-in-three-steps",
         "skills/review/SKILL.md"
       ],
       "verified_by": "scripts/test_rulings_held.py::test_the_review_counts_every_group; review",
@@ -1278,7 +1278,7 @@
       "status": "active",
       "since": "2026-12-19",
       "source": [
-        "docs/purpose.md#6-conditions-for-the-two-tiers-not-to-overlap",
+        "docs/design.md#6-conditions-for-the-two-tiers-not-to-overlap",
         "rules/registry.yaml"
       ],
       "verified_by": "scripts/test_rulings_held.py::test_every_group_1_rule_has_a_check_that_is_shown_to_fire",
@@ -1291,6 +1291,25 @@
           "role": "owner",
           "person": "@Barry0501",
           "at": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "id": "R-063",
+      "category": "purpose",
+      "text": "The project helps coding agents write APIs that follow a project's API conventions and ontology, instead of generic defaults.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-20",
+      "source": [
+        "docs/purpose.md#purpose"
+      ],
+      "verified_by": "review",
+      "approved_by": [
+        {
+          "role": "owner",
+          "person": "@Barry0501",
+          "at": "2026-12-20"
         }
       ]
     }

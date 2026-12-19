@@ -1,4 +1,4 @@
-"""The repo's own ownership and boundaries (docs/purpose.md, section 12).
+"""The repo's own ownership and boundaries (docs/design.md, section 12).
 
 Run: python3 -m pytest scripts/test_repo_boundaries.py
 """
@@ -71,7 +71,7 @@ def test_tier1_never_imports_the_ontology_or_the_generator():
 
 
 def test_framework_catalogue_matches_the_registry():
-    """docs/framework.md and rules/registry.yaml give every API-xx the same owner and group (docs/purpose.md, section 6,
+    """docs/framework.md and rules/registry.yaml give every API-xx the same owner and group (docs/design.md, section 6,
     condition 1): a criterion owned by the framework is in the registry with its group; one owned by tier 1 is not,
     and its group is that of its tier 1 rules."""
     import re

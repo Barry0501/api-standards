@@ -60,7 +60,7 @@ V2_RUNTIME = {"base_url": None, "start_command": None, "start_timeout_seconds": 
               "cookie_env": "API_STANDARDS_SESSION_COOKIE", "path_params": {}, "allow_non_local": False,
               "timeout_seconds": 10, "probe_command": None, "probe_timeout_seconds": 600, "auth": "cookie",
               "bearer_env": "API_STANDARDS_BEARER_TOKEN", "login_command": None}
-# A service's own rule book (docs/purpose.md, section 11). Additive only; engine.load_project_rules validates the files.
+# A service's own rule book (docs/design.md, section 11). Additive only; engine.load_project_rules validates the files.
 V2_PROJECT_RULES = {"prefix": None, "dir": None, "doc": None, "registry": None, "spectral_ruleset": None, "sample": None,
                     "bad_sample": None, "bad_expected": None, "checks": []}
 # Everything that can turn a project rule off lives in project_rules.dir, one directory CODEOWNERS protects.

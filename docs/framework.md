@@ -2,7 +2,7 @@
 
 2026-12-02 · Tung Duong
 
-Owner: the framework owner in `.github/CODEOWNERS`. Translated from the Vietnamese original into English on 2026-12-13, when it moved into this repo, and aligned the same day with the decisions of [purpose.md](purpose.md), section 5 (see "Criteria owned by tier 1").
+Owner: the framework owner in `.github/CODEOWNERS`. Translated from the Vietnamese original into English on 2026-12-13, when it moved into this repo, and aligned the same day with the decisions of [design.md](design.md), section 5 (see "Criteria owned by tier 1").
 
 ## Goal and principles
 
@@ -72,7 +72,7 @@ Raising the group by context: when an action has the `critical` flag in its NFR,
 
 ### Criteria owned by tier 1
 
-Each rule belongs to one tier only, so one violation never gives two findings with two groups and two waiver books ([purpose.md](purpose.md), sections 5 and 6). Ten criteria are owned by a tier 1 rule: API-10 (`ERR-004`), API-13 (`HDR-004`), API-19 (`HDR-005`), API-24 (`STS-003`), API-25 (`STS-002`, `HDR-007`), API-27 (`ERR-001`), API-28 (`URL-001`, `HDR-007`), API-29 (`REL-006`), API-30 (`COL-001`, `COL-004`) and API-31 (`HDR-006`). They are not in `rules/registry.yaml` as `API-xx`; their group is the tier 1 rule's. A tier 2 tool that finds one of them writes the tier 1 code: Schemathesis reports a 500 as `STS-003` (API-24) and a leak as `ERR-004` (API-10).
+Each rule belongs to one tier only, so one violation never gives two findings with two groups and two waiver books ([design.md](design.md), sections 5 and 6). Ten criteria are owned by a tier 1 rule: API-10 (`ERR-004`), API-13 (`HDR-004`), API-19 (`HDR-005`), API-24 (`STS-003`), API-25 (`STS-002`, `HDR-007`), API-27 (`ERR-001`), API-28 (`URL-001`, `HDR-007`), API-29 (`REL-006`), API-30 (`COL-001`, `COL-004`) and API-31 (`HDR-006`). They are not in `rules/registry.yaml` as `API-xx`; their group is the tier 1 rule's. A tier 2 tool that finds one of them writes the tier 1 code: Schemathesis reports a 500 as `STS-003` (API-24) and a leak as `ERR-004` (API-10).
 
 Four criteria are narrowed to the part tier 1 does not cover: API-06 (the allowlist and response validation; entities in responses: `GEN-003`), API-11 (oasdiff; error codes: `ERR-003`), API-14 (`maxLength`, `maxItems`; body size: `RES-007`; pagination: `COL-001`) and API-15 (rate limiting; timeouts: `REL-007`).
 
@@ -92,7 +92,7 @@ Changes from the original criteria (decisions of 2026-12-11 and the releases sin
 
 All three groups share one set of check scripts. The only difference is what `make verify` does when it finds a violation.
 
-`make verify` is the service's one command, the same locally and in CI: tier 1's `check.py --emit-only`, the tier 2 checks, then the standards evaluator `gate.py` ([purpose.md](purpose.md), section 2). Until tier 2 has checks, tier 1's `check.py` is the whole of it. `check_ontology.py`, named below, checks the ontology itself: a draft is in `ontology/` (rules `ONT-001` to `ONT-008`), not yet part of `make verify`.
+`make verify` is the service's one command, the same locally and in CI: tier 1's `check.py --emit-only`, the tier 2 checks, then the standards evaluator `gate.py` ([design.md](design.md), section 2). Until tier 2 has checks, tier 1's `check.py` is the whole of it. `check_ontology.py`, named below, checks the ontology itself: a draft is in `ontology/` (rules `ONT-001` to `ONT-008`), not yet part of `make verify`.
 
 | Situation | Group 1 | Group 2 | Group 3 |
 | --- | --- | --- | --- |

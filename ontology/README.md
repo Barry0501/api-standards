@@ -99,7 +99,7 @@ Exit 0 no findings, 1 findings, 2 the check could not run (`ENG-001`). In a dire
 
 ## Boundary
 
-This is tier 2 code. It may use tier 1 (`scripts/engine.py`, `errors/catalog.yaml`, `schemas/v1/common.yaml`); tier 1 never imports it ([purpose.md](../docs/purpose.md), section 12; `scripts/test_repo_boundaries.py`).
+This is tier 2 code. It may use tier 1 (`scripts/engine.py`, `errors/catalog.yaml`, `schemas/v1/common.yaml`); tier 1 never imports it ([design.md](../docs/design.md), section 12; `scripts/test_repo_boundaries.py`).
 
 ## Using it in a service
 

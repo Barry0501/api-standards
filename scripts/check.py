@@ -30,7 +30,7 @@ Stages, each writing findings/<stage>.jsonl:
     project.spec    the service's own Spectral ruleset (project_rules.spectral_ruleset), per spec; plus the witness:
                     project_rules.sample must pass tier 1 and the project ruleset (ENG-004 when not)
     project.<name>  each project_rules.checks command; it prints [{"rule", "target", "location", "message"}]
-    (project stages run when project_rules is in the config, and are then required; docs/purpose.md section 11)
+    (project stages run when project_rules is in the config, and are then required; docs/design.md section 11)
 
 Exit code: 0 pass, 1 violations, 2 configuration or tool error.
 """
@@ -242,7 +242,7 @@ def stage_preflight(ctx: Ctx) -> list[dict]:
 # ---------- stage: generate (specs that come from an ontology) ----------
 
 def tier2(script: str, *args) -> tuple[int, dict]:
-    """Run a tier 2 command with --format json. Tier 1 never imports tier 2 (docs/purpose.md, section 12)."""
+    """Run a tier 2 command with --format json. Tier 1 never imports tier 2 (docs/design.md, section 12)."""
     p = subprocess.run([sys.executable, "-B", str(STANDARDS / script), *map(str, args), "--format", "json"],
                        capture_output=True, text=True, timeout=120)
     try:
@@ -414,7 +414,7 @@ def canary(ctx: Ctx) -> list[dict]:
     return []
 
 
-# ---------- project stages (docs/purpose.md, section 11) ----------
+# ---------- project stages (docs/design.md, section 11) ----------
 
 def stage_project_spec(ctx: Ctx) -> list[dict]:
     """The service's own Spectral ruleset on every spec, then the witness and the canary."""
@@ -458,7 +458,7 @@ def witness(ctx: Ctx, ruleset: Path) -> list[dict]:
     pr = ctx.cfg["project_rules"]
     sample = ctx.root / pr["sample"]
     fix = ("write a sample both accept; if none can exist, a project rule contradicts tier 1: drop it, or propose "
-           "the change to docs/rules.md (docs/purpose.md, section 11)")
+           "the change to docs/rules.md (docs/design.md, section 11)")
     if not sample.is_file():
         return [engine.finding("ENG-004", "project-witness", "sample-missing", None, f"src:{pr['sample']}", pr["sample"],
                                f"project_rules.sample {pr['sample']} does not exist: {fix}")]

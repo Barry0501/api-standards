@@ -93,7 +93,7 @@ plural_allowlist:
 #   routes_command: ./scripts/print-routes            # prints [{"method": "GET", "path": "/v1/orders/{order_id}", "location": "src/routes.ts:12"}]
 #   infra_routes: [/healthz, GET /metrics, /docs/*]   # routes that are not a client API
 
-# The service's own API rules, added to the conventions (docs/purpose.md, section 11). Optional. They can only add or
+# The service's own API rules, added to the conventions (docs/design.md, section 11). Optional. They can only add or
 # tighten: they never replace, relax or turn off an api-standards rule. Templates: docs/project-rules.example.md,
 # docs/project-registry.example.yaml, docs/project.spectral.example.yaml. Every project stage is required: a project
 # check that does not run fails the gate. Every file below lives in `dir`, which sync_copies.py --write gives an owner in

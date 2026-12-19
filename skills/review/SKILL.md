@@ -85,4 +85,4 @@ On the generated path (the API comes from the ontology through the framework's g
 - After a fix, run the three steps again on what changed. When a shared part changes, grade again every endpoint that uses it.
 - Do not edit the code under review: the review reports, the writer fixes.
 
-A worked example (an Express handler graded cell by cell) is in `${CLAUDE_PLUGIN_ROOT}/docs/purpose.md`, section 7.
+A worked example (an Express handler graded cell by cell) is in `${CLAUDE_PLUGIN_ROOT}/docs/design.md`, section 7.

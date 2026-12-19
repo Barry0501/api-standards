@@ -17,7 +17,7 @@
    | Group 3 | printed                                       | printed (ratchet: framework phase 3)            |
 
    policy ontology (ONT-*, rules on the ontology itself, ontology/rules.md): Group 1, never waived.
-   policy project (a service's own rules, docs/purpose.md section 11): the same three groups and the same waiver book.
+   policy project (a service's own rules, docs/design.md section 11): the same three groups and the same waiver book.
    policy engine (ENG-*): always fails, never exempted; ENG-001 (a check could not run) and ENG-004 (the project's
    rules contradict tier 1) make the exit code 2.
 
