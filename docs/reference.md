@@ -12,6 +12,7 @@ All scripts need python3. The checks also need node, npm and git. Tools are pinn
 |---|---|
 | `scripts/check.py` | The gate. Runs stages, writes `findings/<stage>.jsonl`, prints the verdict. `--spec [NAME=]PATH` (repeatable) and `--stage generate\|spec\|copies\|catalog\|breaking\|coverage\|runtime\|project` for a quick, partial check; `--runtime-url` to probe a running instance; `--format json` for agents and CI; `--emit-only` to write findings without a verdict |
 | `scripts/local_check.py` | What a developer runs: `check.py` + error codes + migrations, then writes the report. `--spec` for one file, `--runtime-url` for the runtime stage, `--root`, `--migrations <dir>`, `--probe` and `--review` (files for the [report](../README.md#report)), `--report-dir`, `--no-report`. Run inside this repo, the error codes step reads the samples' business codes from `docs/catalog.example.yaml` |
+| `scripts/trend.py` | Better or worse than last time: records one reading per run in `.api-standards/history.jsonl` and compares it. See [Trend](#trend) |
 | `scripts/runtime_check.py`, `scripts/runtime_canary.py` | The [runtime stage](#runtime-stage), and its fake service (canary, tests, demo) |
 | `scripts/gate.py` | The verdict over every `findings/*.jsonl`: Group 1 fails, Group 2 fails unless an approved, unexpired waiver matches, Group 3 is printed. Run by `check.py`; can be run alone after `check.py --emit-only` |
 | `scripts/init.py` | One-command setup of a service repo (see [How](../README.md#how)) |
@@ -75,6 +76,29 @@ approvals:
 ```
 
 An approval that matches nothing, or has expired, is reported as a note: remove it. A malformed file is exit 2, never "approve nothing" or "approve everything". CODEOWNERS gives the file to the backend leads and the client representatives ([CODEOWNERS.example](CODEOWNERS.example)). **An AI never writes an approval: it asks the user.** oasdiff runs on spec files with no external reference, in an empty directory with its own home, and never reads the network.
+
+## Trend
+
+```bash
+python3 <api-standards>/scripts/local_check.py
+python3 <api-standards>/scripts/trend.py          # reads .api-standards/report.json
+```
+
+`trend.py` also reads the output of `check.py --format json` (`--report result.json`); run it right after, since that output has no commit and no time. Each run appends one line to `.api-standards/history.jsonl` (earlier lines are never rewritten): commit, `standards_version`, verdict, finding counts by rule, module and kind of fix, the steps that ran, and the waivers that expire within 3 days. A waived finding is still counted, so a waiver never looks like a fix.
+
+The comparison is with the last reading of the **same rules** (`standards_version`, and a hash of the registry, the Spectral ruleset and `tools.lock`) from the same kind of input, skipping `incomplete` ones:
+
+| Status | When | Exit |
+|---|---|---|
+| `baseline` | No such reading: the first run, or the rules changed | 0 |
+| `improved` | Fewer findings in total, and no rule or module has more | 0 |
+| `ok` | The same counts | 0 |
+| `worsened` | Some rule or module has more findings, whatever the total does | 1 |
+| `incomplete` | A step of this run broke, or a step that ran then did not run now | 2 |
+
+A report with no findings at all because the spec step did not finish gives no reading (exit 2, nothing appended), and so does a history line that cannot be read. A service that stops running a step for good stays `incomplete` until its history file is moved away. A change to the checkers' own code under the same version and rules is not detected.
+
+`report.html` shows one line under the result when the history exists, such as "7 findings, 3 fewer than the run of 2026-12-10 on abc1234". The trend hides no finding and never changes the exit code of `check.py` or `local_check.py`. `history.jsonl` stays local unless the service commits it or keeps it as a CI artifact.
 
 ## Configuration
 

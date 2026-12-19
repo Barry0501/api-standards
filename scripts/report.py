@@ -26,6 +26,7 @@ if __name__ == "__main__":
     toolchain.reexec_in_venv(__file__)
 
 import datetime as dt  # noqa: E402
+import hashlib  # noqa: E402
 import json  # noqa: E402
 import html  # noqa: E402
 import re  # noqa: E402
@@ -70,6 +71,21 @@ RUNTIME = [
     "The acting user comes only from the authenticated session, never from an ID in the request",
     "Sensitive data is neither returned nor logged",
 ]
+
+
+# ---------- which rules produced this report ----------
+
+def rules_id(standards: Path | None = None) -> str:
+    """A short hash of the rules and the pinned tools: registry, Spectral ruleset, tools.lock. Two reports with the same
+    standards_version but another rules_id were judged by other rules (scripts/trend.py compares only like with like)."""
+    base = standards or STANDARDS
+    files = [base / "rules" / "registry.yaml", base / "tools.lock"]
+    spectral = base / "spectral"   # the folders are skipped by their name inside it, not by where the checkout lives
+    files += [p for p in spectral.rglob("*") if p.is_file() and not {"test", "node_modules"} & set(p.relative_to(spectral).parts)]
+    h = hashlib.sha256()
+    for p in sorted(files):
+        h.update(p.relative_to(base).as_posix().encode() + b"\0" + p.read_bytes() + b"\0")
+    return h.hexdigest()[:12]
 
 
 # ---------- what a person must still review ----------
@@ -382,6 +398,7 @@ def build(root: Path, cfg: dict, results: list[tuple[str, str, str]], exit_code:
         "result": VERDICT[exit_code],
         "exit_code": exit_code,
         "standards_version": version,
+        "rules_id": rules_id(),
         "standards_repo": repo,
         "repo_dir": root.name,
         "git": git,
@@ -695,7 +712,8 @@ def render_html(m: dict) -> str:
           f'<div class="hero"><span class="badge {kind}">{esc(m["result"])}</span><span class="big">exit {m["exit_code"]}</span></div>'
           f'<p class="meta">{where}</p><p class="meta">Specs: {specs}</p>'
           f'<p class="meta">api-standards {esc(m["standards_version"])} · {esc(m["generated_at"])}</p></header>'
-          f'<p class="lead {kind}">{VERDICT_TEXT[m["result"]]}</p>',
+          f'<p class="lead {kind}">{VERDICT_TEXT[m["result"]]}</p>'
+          + (f'<p class="meta">Trend: {esc(m["trend"])}</p>' if m.get("trend") else ""),
           f'<h2>At a glance</h2><div class="box"><ul>{"".join(gist)}</ul></div>']
     if land:
         ov.append('<h2>Where the fixes land</h2><div class="sub">Open one for its list. <a href="#p-todo">All of the to do list</a>.</div>'

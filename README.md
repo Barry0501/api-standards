@@ -105,7 +105,7 @@ Call the reusable workflow `.github/workflows/api-checks.yml` from the service (
 
 ### Adopting on an existing service
 
-The first run on an old service fails, usually by a lot. That is the starting point, not a setup error, and no baseline hides the findings. Work them down in this order:
+The first run on an old service fails, usually by a lot. That is the starting point, not a setup error, and no baseline hides the findings. To see whether the number goes down, run [`scripts/trend.py`](docs/reference.md#trend) after the check. Work them down in this order:
 
 1. **Coverage.** Set `service.routes_command` from a [route recipe](examples/routes/README.md) (Echo, Gin, chi, Express, FastAPI, Flask, Django; `init.py` names the one that fits). List health, metrics and docs routes in `service.infra_routes`.
 2. **Spec.** For a module with no spec, `/api-standards:draft-spec` writes one from the code as it behaves today. Move old specs to OpenAPI 3.1. A change on the wire breaks clients: version it (`/v2`) or agree it with them first.

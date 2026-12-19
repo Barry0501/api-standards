@@ -40,6 +40,7 @@ import gate  # noqa: E402
 import project_config  # noqa: E402
 import report  # noqa: E402
 import runtime_check  # noqa: E402
+import trend  # noqa: E402
 
 STANDARDS = toolchain.STANDARDS
 PASS, FAIL, ERROR, NOT_APPLICABLE, NOT_RUN = "PASS", "FAIL", "ERROR", "N/A", "NOT RUN"
@@ -270,6 +271,9 @@ def write_report(root: Path, cfg: dict, results: list, code: int, report_dir: Pa
         model = report.build(root, cfg, results, code, root / "findings", specs,
                              probe=layer_file(probe, root, report_dir, report.PROBE_FILE),
                              review=layer_file(review, root, report_dir, report.REVIEW_FILE))
+        line = trend.report_line(model, root / report_dir / trend.HISTORY_FILE)
+        if line:
+            model["trend"] = line
         md, _ = report.write(root / report_dir, model)
         print(f"Report: {md.relative_to(root) if md.is_relative_to(root) else md}")
     except Exception as e:
