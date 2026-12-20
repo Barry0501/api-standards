@@ -19,7 +19,8 @@ commits (`standards/onboarding.yaml`). For a new, empty service use the `setup` 
 
 2. **Route command.** The inventory needs a command that prints the routes. If the checklist names a recipe, show the
    user what would be copied and, only on their yes, copy it (`${CLAUDE_PLUGIN_ROOT}/examples/routes/README.md`).
-   Without one, go on: the routes are then `NOT RUN`.
+   Without one, go on: the routes are then `NOT RUN`. A command that points outside the service (a trial copy) is not
+   recorded: copy the recipe in before the answers are used to set up.
 3. **Inventory.** Run it with the command from step 2:
 
    ```bash

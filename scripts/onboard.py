@@ -200,24 +200,6 @@ def walk_keys(node):
             yield from walk_keys(v)
 
 
-def spec_evidence(doc: dict) -> tuple[set[str], dict[str, str]]:
-    """(path parameters that are not snake_case, URL segments that do not end in "s", each with a path that has it).
-    The last segment of a POST-only path is an action (/orders/{order_id}/publish, /auth/login), not a resource."""
-    params, segments = set(), {}
-    for path, item in (doc.get("paths") or {}).items():
-        parts = [s for s in str(path).split("/") if s]
-        methods = {m for m in (item or {}) if m in route_match.HTTP_METHODS}
-        for i, seg in enumerate(parts):
-            if seg.startswith("{"):
-                if not re.fullmatch(r"\{[a-z][a-z0-9_]*\}", seg):
-                    params.add(seg.strip("{}"))
-                continue
-            action = i == len(parts) - 1 and methods == {"post"}
-            if not action and not re.fullmatch(r"v\d+", seg) and seg != "api" and not seg.endswith("s"):
-                segments.setdefault(seg, str(path))
-    return params, segments
-
-
 def refs_of(node):
     if isinstance(node, dict):
         if isinstance(node.get("$ref"), str):
@@ -229,9 +211,68 @@ def refs_of(node):
             yield from refs_of(v)
 
 
-def read_spec(root: Path, name: str) -> tuple[list, dict]:
-    """(the spec and every file it refers to, path -> path item with references followed). Raises when a part of it
-    cannot be read."""
+def follow(node, at: Path) -> tuple[dict, Path]:
+    """A node with its references followed, and the file it is then in."""
+    for _ in range(10):
+        if not isinstance(node, dict) or "$ref" not in node:
+            break
+        file_part, _, fragment = node["$ref"].partition("#")
+        at = (at.parent / file_part).resolve() if file_part else at
+        node = resolve_spec.pointer(resolve_spec.load(at), fragment)
+    return node if isinstance(node, dict) else {}, at
+
+
+def properties_of(schema, at: Path) -> tuple[dict | None, Path]:
+    """The properties a schema declares itself, or None when that is not all of them (composition)."""
+    schema, at = follow(schema, at)
+    props = schema.get("properties")
+    composed = any(k in schema for k in ("allOf", "oneOf", "anyOf"))
+    return (props if isinstance(props, dict) and not composed else None), at
+
+
+def response_differences(items: dict, files: dict) -> tuple[list[str], list[str]]:
+    """(error responses that are not {"error": {..., "trace_id"}}, success responses without the data envelope).
+    Only what a schema says for certain: nothing is read from a composed one."""
+    errors, successes = [], []
+    for path, item in items.items():
+        for method, operation in item.items():
+            if method not in route_match.HTTP_METHODS or not isinstance(operation, dict):
+                continue
+            for status, response in (operation.get("responses") or {}).items():
+                response, at = follow(response, files[path])
+                where = f"{method.upper()} {path} {status}"
+                for media, content in (response.get("content") or {}).items():
+                    if not str(media).split(";")[0].strip().endswith("json"):
+                        continue
+                    props, inside = properties_of((content or {}).get("schema"), at)
+                    if props is None:
+                        continue
+                    if str(status)[:1] in ("4", "5"):
+                        error = properties_of(props["error"], inside)[0] if "error" in props else {}
+                        if error is not None and "trace_id" not in error:
+                            errors.append(where)
+                    elif str(status)[:1] == "2":
+                        data = properties_of(props["data"], inside)[0] if "data" in props else None
+                        paged = data and "items" in data and {"total", "page", "page_size", "limit"} & set(data)
+                        if "data" not in props or paged:
+                            successes.append(where)
+    return errors, successes
+
+
+def field_names(node):
+    if isinstance(node, dict):
+        if isinstance(node.get("properties"), dict):
+            yield from (str(k) for k in node["properties"])
+        for v in node.values():
+            yield from field_names(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from field_names(v)
+
+
+def read_spec(root: Path, name: str) -> tuple[list, dict, dict]:
+    """(the spec and every file it refers to, path -> path item with references followed, path -> the file the item is
+    in). Raises when a part of it cannot be read."""
     start = (root / name).resolve()
     docs, todo = {}, [start]
     while todo:
@@ -248,7 +289,7 @@ def read_spec(root: Path, name: str) -> tuple[list, dict]:
     doc = docs[start]
     if not isinstance(doc, dict) or not isinstance(doc.get("paths"), dict) or not doc["paths"]:
         raise ValueError("not an OpenAPI document with paths")
-    items = {}
+    items, files = {}, {}
     for key, item in doc["paths"].items():
         at, hops = start, 0
         while isinstance(item, dict) and "$ref" in item and hops < 10:
@@ -257,8 +298,8 @@ def read_spec(root: Path, name: str) -> tuple[list, dict]:
             item, hops = resolve_spec.pointer(docs[at], fragment), hops + 1
         if not isinstance(item, dict) or "$ref" in item:
             raise ValueError(f"the path item of {key} cannot be read")
-        items[str(key)] = item
-    return list(docs.values()), items
+        items[str(key)], files[str(key)] = item, at
+    return list(docs.values()), items, files
 
 
 def spec_evidence(items: dict) -> tuple[set[str], dict[str, str]]:
@@ -275,7 +316,7 @@ def spec_evidence(items: dict) -> tuple[set[str], dict[str, str]]:
                 continue
             action = i == len(parts) - 1 and methods == {"post"}
             if not action and not re.fullmatch(r"v\d+", seg) and seg != "api" and not seg.endswith("s"):
-                segments.setdefault(seg, path)
+                segments.setdefault(seg, f"{min(methods).upper()} {path}" if methods else path)
     return params, segments
 
 
@@ -284,9 +325,11 @@ def read_specs(root: Path, choice: Choice) -> dict:
     if not choice.specs:
         return {**out, "status": "ERROR" if choice.error else "NOT RUN", "reason": choice.why}
     files, params, segments, codes, served, problem = [], set(), {}, set(), set(), False
+    errors, successes, fields = [], [], set()
     for name in choice.specs:
         try:
-            docs, items = read_spec(root, name)
+            docs, items, where = read_spec(root, name)
+            bad_errors, bad_successes = response_differences(items, where)
             codes |= {code for code, _ in check_error_codes.spec_codes(root / name)}
         except (OSError, UnicodeDecodeError, yaml.YAMLError, ValueError, KeyError, IndexError, TypeError) as e:
             return {**out, "status": "ERROR", "reason": f"{name} cannot be read: {e}"}
@@ -298,11 +341,16 @@ def read_specs(root: Path, choice: Choice) -> dict:
         served |= set(operations)
         more_params, more_segments = spec_evidence(items)
         params |= more_params
+        errors += bad_errors
+        successes += bad_successes
+        fields |= {f for d in docs for f in field_names(d) if re.search(r"[a-z0-9][A-Z]|^[A-Z]", f)}
         segments = {**more_segments, **segments}
         problem = problem or any(key.split(";")[0].strip().lower() == "application/problem+json"
                                  for d in docs for key in walk_keys(d))
     return {**out, "status": "READ", "files": files, "operations": sum(f["operations"] for f in files),
             "served": sorted(f"{m} {p}" for m, p in served), "problem_json": problem,
+            "error_responses_that_differ": errors, "success_responses_that_differ": successes,
+            "fields_not_snake_case": sorted(fields),
             "path_params_not_snake_case": sorted(params), "segments_not_plural": sorted(segments),
             "segment_examples": segments, "error_codes": sorted(codes)}
 
@@ -411,10 +459,30 @@ def scan(args, root: Path) -> int:
           f"{len(rec['in_both'])} in code and spec, {len(rec['code_only'])} only in code, "
           f"{len(rec['spec_only'])} only in the spec"
           + (f"; {rec['routes_left_out']} left out as HEAD, OPTIONS or infra" if rec["routes_left_out"] else "")))
+    print_details(inventory)
     print(f"\nInventory: {root / INVENTORY}\nThis is what could be read, not proof that it is everything.\n"
           f"Next: python3 {Path(__file__).resolve()} questions --root {root}")
     broke = [s for s in inventory["sources"].values() if s["status"] == "ERROR"]
     return 2 if broke else 0
+
+
+def print_details(inventory: dict) -> None:
+    """What differs, not only how much, so that nobody has to open the inventory to act on it."""
+    rec, tables = inventory["reconciliation"], inventory["sources"]["tables"]
+    for label, key in (("only in code", "code_only"), ("only in the spec", "spec_only")):
+        found = rec.get(key) or []
+        if found:
+            print(f"         {label}: " + ", ".join(found[:10])
+                  + (f" (+{len(found) - 10} more in the inventory)" if len(found) > 10 else ""))
+    missing = [column for columns in (tables.get("missing_audit_columns") or {}).values() for column in columns]
+    if missing:
+        print("         missing audit columns: "
+              + ", ".join(f"{c} in {missing.count(c)} table(s)" for c in sorted(set(missing))))
+    for name in ("routes", "error_codes"):
+        command = inventory["sources"][name].get("command")
+        if command and not oq.portable(command):
+            print(f"note: the {name} command names a path outside the service, so it will not be recorded in the "
+                  "service: copy the recipe into it and scan with that command")
 
 
 def summary(name: str, source: dict) -> str:
@@ -466,8 +534,15 @@ def steps_of(root: Path) -> list[dict]:
     missing = [p for p in choice.specs if not (root / p).is_file()]
     found_specs = bool(choice.specs) and not missing
     why = f"missing: {', '.join(missing)}" if missing else choice.why
-    step("spec", "OpenAPI spec" + (f": {', '.join(choice.specs)}" if found_specs else ""),
-         "done" if found_specs else "pending", why + "; a module without a spec gets one with the draft-spec skill")
+    state = "done" if found_specs else "pending"
+    try:
+        unwritten = ((oq.load_inventory(root) or {}).get("reconciliation") or {}).get("code_only") or []
+    except oq.Refused:
+        unwritten = []   # the questions step says why
+    if found_specs and unwritten:
+        state, why = "warn", f"the last scan found {len(unwritten)} route(s) of the code in no spec"
+    step("spec", "OpenAPI spec" + (f": {', '.join(choice.specs)}" if found_specs else ""), state,
+         why + "; a module without a spec gets one with the draft-spec skill")
 
     command = declared(None, cfg, "routes_command")
     recipes = [route_recipes.RECIPES[k] for k in found if k in route_recipes.RECIPES]

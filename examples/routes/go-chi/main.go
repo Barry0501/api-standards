@@ -1,7 +1,7 @@
 // Command print-routes prints the routes this service serves, for the api-standards route coverage check
 // (service.routes_command in api-standards.config.yaml). Recipe for chi v5.
 //
-// Copy to cmd/print-routes/main.go and change buildRouter only: build your router the way your main does, with
+// Copy to cmd/print-routes/main.go and change buildRouter and sample only: build your router the way your main does, with
 // zero-value deps. Building the router never calls a handler, so nil handlers and repositories are safe. Turn on
 // every optional group (feature flags) so no route is missed.
 //
@@ -10,6 +10,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"reflect"
@@ -19,6 +20,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 )
+
+// sample is true while buildRouter holds the demo routes below. Set it to false when it registers your own.
+const sample = true
 
 // buildRouter: CHANGE ME. Return your own router, e.g. api.NewRouter(api.Deps{}).
 func buildRouter() chi.Router {
@@ -39,6 +43,10 @@ type route struct {
 }
 
 func main() {
+	if sample {
+		fmt.Fprintln(os.Stderr, "print-routes: buildRouter still holds the sample routes: register your own, then set sample to false")
+		os.Exit(1)
+	}
 	out := []route{}
 	err := chi.Walk(buildRouter(), func(method, path string, h http.Handler, _ ...func(http.Handler) http.Handler) error {
 		path = strings.ReplaceAll(path, "/*/", "/") // chi.Walk joins mounted sub-routers with "/*"

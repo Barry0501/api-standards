@@ -14,11 +14,11 @@ RECIPES_DIR = STANDARDS / "examples" / "routes"
 # name, file in examples/routes, where to copy it, routes_command, what to change after copying
 RECIPES = {
     "echo": ("Echo", "go-echo/main.go", "cmd/print-routes/main.go", "go run ./cmd/print-routes",
-             "change buildRouter to register your routes as your main does, with zero-value deps"),
+             "change buildRouter to register your routes as your main does, with zero-value deps, and set sample to false"),
     "gin": ("Gin", "go-gin/main.go", "cmd/print-routes/main.go", "go run ./cmd/print-routes",
-            "change buildRouter to register your routes as your main does, with zero-value deps"),
+            "change buildRouter to register your routes as your main does, with zero-value deps, and set sample to false"),
     "chi": ("chi", "go-chi/main.go", "cmd/print-routes/main.go", "go run ./cmd/print-routes",
-            "change buildRouter to build your router as your main does, with zero-value deps"),
+            "change buildRouter to build your router as your main does, with zero-value deps, and set sample to false"),
     "express": ("Express", "express.mjs", "scripts/print-routes.mjs", "node scripts/print-routes.mjs ./src/app.js",
                 "point the argument at the module that exports the app (module:export, or module:factory())"),
     "fastapi": ("FastAPI", "fastapi_routes.py", "scripts/print_routes.py", "python3 scripts/print_routes.py app.main:app",

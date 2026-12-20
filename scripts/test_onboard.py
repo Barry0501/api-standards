@@ -220,7 +220,7 @@ def test_questions_come_from_evidence_and_keep_their_fingerprints(tmp_path):
     scan(root, "--routes-command", "cat routes.json")
     q = ask(root)
     assert sorted(q) == ["infra-routes", "own-standard", "resource-nouns", "rule-conflict", "tenancy"]
-    assert q["resource-nouns"]["options"] == [{"id": "auth", "label": "/auth/login"}]
+    assert q["resource-nouns"]["options"] == [{"id": "auth", "label": "POST /auth/login"}]
     assert "1 of 2 tables" in q["tenancy"]["evidence"] and "orderId" in q["rule-conflict"]["evidence"]
     assert ask(root) == q
     assert not (root / "standards").exists()
@@ -438,3 +438,87 @@ def test_head_operations_are_left_out_on_both_sides(tmp_path):
     root = project(tmp_path, {"api/openapi.yaml": spec, "routes.json": routes})
     scan(root, "--routes-command", "cat routes.json")
     assert "HEAD /v1/files" not in inventory(root)["reconciliation"]["spec_only"]
+
+
+# ---------- found on the first trial of a real service ----------
+
+DIFFERENT = """openapi: 3.0.3
+info: {title: t, version: '1'}
+paths:
+  /v1/orders:
+    get:
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrderList'}
+        '400':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: {type: object, properties: {code: {type: string}, message: {type: string}}}
+components:
+  schemas:
+    OrderList:
+      type: object
+      properties:
+        data:
+          type: object
+          properties:
+            items: {type: array, items: {type: object, properties: {createdAt: {type: string}}}}
+            total: {type: integer}
+"""
+
+
+def test_differences_from_group_1_are_asked_from_spec_and_routes(tmp_path):
+    routes = json.dumps([{"method": "GET", "path": "/v1/orders"}, {"method": "GET", "path": "/api/accounts/:accountId"},
+                         {"method": "GET", "path": "/health"}])
+    root = project(tmp_path, {"api/openapi.yaml": DIFFERENT, "routes.json": routes})
+    scan(root, "--routes-command", "cat routes.json")
+    seen = ask(root)["rule-conflict"]["evidence"]
+    for part in ("error format", "success", "createdAt", "accountId", "/v<n> in 1 of 2 routes"):
+        assert part in seen, seen
+    code, out = init(root, "--tenancy", "multi")
+    assert code == 2 and "rule-conflict" in out, out
+
+
+def test_a_service_that_follows_the_rules_has_no_conflict_question(tmp_path):
+    root = project(tmp_path)
+    scan(root, "--routes-command", "cat routes.json")
+    assert "rule-conflict" not in ask(root)
+
+
+@pytest.mark.parametrize("command", ["cat {root}/routes.json", "cat ../{name}/routes.json"])
+def test_a_command_that_only_works_on_this_machine_is_not_recorded(tmp_path, command):
+    root = project(tmp_path / "svc", CONFLICT)
+    command = command.format(root=root, name=root.name)
+    code, inv, out = scan(root, "--routes-command", command)
+    assert code == 0 and "not be recorded" in out, out
+    code, out, err = reply(root, ANSWERS, ask(root))
+    assert code == 0, out + err
+    assert "routes.json" not in (root / "standards" / "onboarding.yaml").read_text()
+    code, out = init(root)
+    assert code == 0 and "routes.json" not in (root / "api-standards.config.yaml").read_text(), out
+
+
+def test_scan_shows_what_differs_and_status_does_not_call_a_partial_spec_done(tmp_path):
+    routes = json.dumps([{"method": "GET", "path": "/v1/orders"}, {"method": "POST", "path": "/v1/refunds"}])
+    root = project(tmp_path, {"routes.json": routes})
+    code, inv, out = scan(root, "--routes-command", "cat routes.json")
+    assert "only in code: POST /v1/refunds" in out and "created_by" in out, out
+    spec = steps(root)["spec"]
+    assert spec["state"] == "warn" and "1 route" in spec["hint"], spec
+
+
+def test_an_mcp_endpoint_is_asked_about_and_an_option_shows_its_method(tmp_path):
+    spec = SPEC.replace("paths:\n", "paths:\n  /v1/stock/export:\n    get:\n      responses: {'200': {description: ok}}\n")
+    routes = json.dumps([{"method": "POST", "path": "/mcp"}, {"method": "GET", "path": "/v1/mcp/keys"},
+                         {"method": "GET", "path": "/v1/orders"}])
+    root = project(tmp_path, {"api/openapi.yaml": spec, "routes.json": routes})
+    scan(root, "--routes-command", "cat routes.json")
+    q = ask(root)
+    assert [o["id"] for o in q["infra-routes"]["options"]] == ["POST /mcp"]
+    labels = {o["id"]: o["label"] for o in q["resource-nouns"]["options"]}
+    assert labels["export"] == "GET /v1/stock/export"

@@ -6,6 +6,7 @@ which a person commits; scripts/init.py refuses to write while a question is ope
 """
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -42,6 +43,54 @@ def question(kind: str, text: str, members: list[str], options: list[tuple[str, 
             "multi": multi, "options": [{"id": i, "label": label} for i, label in options]}
 
 
+def looks_like_infra(path: str) -> bool:
+    """A health, metrics or docs path, or the MCP protocol endpoint itself (routes under it are an ordinary API)."""
+    segments = [s for s in path.split("/") if s]
+    return bool(set(segments) & INFRA_WORDS) or segments[-1:] == ["mcp"]
+
+
+def portable(command: str) -> bool:
+    """Whether a command names nothing outside the service: it goes into committed files and runs in CI."""
+    return not re.search(r"""(^|[\s="'])(/|~)|(^|[\s="'/])\.\.(/|\s|$)""", command)
+
+
+def some(found: list[str], n: int = 3) -> str:
+    return ", ".join(found[:n]) + (f" (+{len(found) - n} more)" if len(found) > n else "")
+
+
+def differences(inventory: dict) -> dict[str, str]:
+    """kind -> what was seen, for the Group 1 differences that change what clients send or receive. Read from the specs
+    and the route list only."""
+    spec, routes = inventory["sources"]["spec"], inventory["sources"]["routes"]
+    out = {}
+    if spec.get("problem_json"):
+        out["error-format"] = "error format: the spec declares application/problem+json"
+    elif spec.get("error_responses_that_differ"):
+        out["error-format"] = ("error format: not {\"error\": {..., \"trace_id\"}} in "
+                               + some(spec["error_responses_that_differ"]))
+    if spec.get("success_responses_that_differ"):
+        out["response-shape"] = ("success responses without the data + pagination envelope: "
+                                 + some(spec["success_responses_that_differ"]))
+    if spec.get("fields_not_snake_case"):
+        out["field-case"] = "fields not in snake_case: " + some(spec["fields_not_snake_case"], 8)
+    lines = ([f"{r['method']} {r['path']}" for r in routes["items"]] if routes["status"] == "READ"
+             else spec.get("served") or [])
+    paths = sorted({path for path in (line.split(" ", 1)[1] for line in lines)
+                    if not looks_like_infra(path)})
+    params = set(spec.get("path_params_not_snake_case") or [])
+    for path in paths:
+        for segment in path.split("/"):
+            name = segment[1:] if segment.startswith(":") else segment[1:-1] if segment.startswith("{") else ""
+            if name and not re.fullmatch(r"[a-z][a-z0-9_]*", name):
+                params.add(name)
+    if params:
+        out["path-param-case"] = "path parameters not in snake_case: " + some(sorted(params), 8)
+    unversioned = [p for p in paths if not any(re.fullmatch(r"v\d+", s) for s in p.split("/"))]
+    if unversioned:
+        out["path-version"] = f"no /v<n> in {len(unversioned)} of {len(paths)} routes, e.g. {some(unversioned)}"
+    return out
+
+
 def detect(inventory: dict) -> list[dict]:
     src = inventory["sources"]
     spec, tables, rec = src["spec"], src["tables"], inventory["reconciliation"]
@@ -58,16 +107,17 @@ def detect(inventory: dict) -> list[dict]:
             options = [(c, c) for c in candidates] or [("none-yet", "There is no spec yet: it will be written")]
             out.append(question("spec-files", "Which files are the specs of this service?", candidates, options,
                                 f"{len(candidates)} OpenAPI files with paths", multi=True))
-    if spec.get("problem_json"):
-        params = spec.get("path_params_not_snake_case") or []
+    differs = differences(inventory)
+    if differs:
         out.append(question(
             "rule-conflict",
-            "The spec declares application/problem+json errors. ERR-001 requires {\"error\": {...}}, is Group 1 and "
-            "cannot be waived or overridden by a project. What happens?", ["error-format"],
-            [("migrate", "Change the service to ERR-001 (clients must change too)"),
+            "The service differs on the wire from Group 1 rules, which a project can neither waive nor override; "
+            "changing it changes what clients send or receive. What happens?", list(differs),
+            [("migrate", "Change the service to the conventions (clients must change too)"),
              ("wait", "Stop onboarding until the owners of api-standards decide about rules.md"),
              ("trial", "Try it anyway: reports only, no CI gate")],
-            "other things that differ: path parameters not in snake_case: " + (", ".join(params) or "none")))
+            "; ".join(differs.values()) + ". Read from the specs and the route list: what only the handler code does "
+            "is not seen"))
     standard = src["standards"]["own_standard"]
     if standard:
         out.append(question("own-standard", "This service has an API standard of its own. How does it relate to "
@@ -75,16 +125,19 @@ def detect(inventory: dict) -> list[dict]:
                             [("project-rules", "Add its rules as project rules (they may only add or tighten)"),
                              ("replace", "api-standards replaces it"),
                              ("keep", "Keep it as it is for now; decide later")], ", ".join(standard)))
-    infra = sorted(r for r in rec.get("code_only") or [] if set(r.split(" ", 1)[1].split("/")) & INFRA_WORDS)
+    infra = sorted(r for r in rec.get("code_only") or [] if looks_like_infra(r.split(" ", 1)[1]))
     if infra:
         out.append(question("infra-routes", "Which of these routes are not a client API (health, metrics, docs)?",
                             infra, [(r, r) for r in infra], "served by the code, in no spec", multi=True))
     words = spec.get("segments_not_plural") or []
     if words and not setup_done:
+        unread = len(rec.get("code_only") or [])
         out.append(question("resource-nouns", "Which of these URL segments are resource names that do not end in "
                             "\"s\"? Leave out verbs and groupings.", words,
                             [(w, (spec.get("segment_examples") or {}).get(w, w)) for w in words],
-                            "from the paths of the spec", multi=True))
+                            "from the paths of the specs only"
+                            + (f"; {unread} routes of the code are in no spec and are not looked at" if unread else ""),
+                            multi=True))
     return out
 
 
@@ -146,7 +199,7 @@ def load_inventory(root: Path) -> dict | None:
 def current_choices(data: dict, inventory: dict | None) -> dict:
     """kind -> choice, without a rule conflict that the spec read now no longer has."""
     choices = {a["kind"]: a["choice"] for a in data["answers"]}
-    if inventory and inventory["sources"]["spec"]["status"] == "READ" and not inventory["sources"]["spec"]["problem_json"]:
+    if inventory and inventory["sources"]["spec"]["status"] == "READ" and not differences(inventory):
         choices.pop("rule-conflict", None)
     return choices
 
@@ -265,7 +318,7 @@ def answer(root: Path, file: Path | None, now: str) -> int:
     # what was declared for the scan, so that init.py can put it in the config
     src = inventory["sources"]
     commands = {name: src[source]["command"] for name, source in (("routes", "routes"), ("error_codes", "error_codes"))
-                if src[source].get("status") == "READ" and src[source].get("command")}
+                if src[source].get("status") == "READ" and portable(src[source].get("command") or "/")}
     data["commands"] = {**(data.get("commands") or {}), **commands}
     if src["spec"].get("status") == "READ":
         data["specs"] = [f["path"] for f in src["spec"]["files"]]
@@ -295,6 +348,7 @@ def gate(root: Path) -> dict:
     for name in ("routes", "error_codes"):
         if (sources.get(name) or {}).get("status") == "READ" and sources[name].get("command"):
             commands[name] = sources[name]["command"]
+    commands = {name: command for name, command in commands.items() if portable(command)}
     infra = choices.get("infra-routes") or []
     specs = ([s for s in choices.get("spec-files") or [] if s != "none-yet"]
              or [f["path"] for f in (sources.get("spec") or {}).get("files") or []] or data.get("specs") or [])

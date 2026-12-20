@@ -16,7 +16,7 @@ out as the framework sees them. Axum has no route table to ask, so its recipe re
 
 | Framework | Recipe | Copy to | `routes_command` | What to change |
 |---|---|---|---|---|
-| Echo v4 | [go-echo/main.go](go-echo/main.go) | `cmd/print-routes/main.go` | `go run ./cmd/print-routes` | `buildRouter`: register your routes as `main` does, with zero-value deps |
+| Echo v4 | [go-echo/main.go](go-echo/main.go) | `cmd/print-routes/main.go` | `go run ./cmd/print-routes` | `buildRouter`: register your routes as `main` does, with zero-value deps; then `sample = false` (until then it fails) |
 | Gin | [go-gin/main.go](go-gin/main.go) | `cmd/print-routes/main.go` | `go run ./cmd/print-routes` | `buildRouter`, same |
 | chi v5 | [go-chi/main.go](go-chi/main.go) | `cmd/print-routes/main.go` | `go run ./cmd/print-routes` | `buildRouter`, same |
 | Express 4 and 5 | [express.mjs](express.mjs) | `scripts/print-routes.mjs` | `node scripts/print-routes.mjs ./src/app.js` | the argument: the module that exports the app (`module:export`, `module:factory()`) |

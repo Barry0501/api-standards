@@ -272,3 +272,9 @@ def test_axum_test_only_child_module_of_a_file_is_resolved_under_its_folder(tmp_
              "users/health.rs": 'fn r() { app.route("/fake", get(h)); }',
              "health.rs": 'fn r() { app.route("/health", get(h)); }'}
     assert listed(axum(tmp_path, files)) == ["GET /health", "GET /users"]
+
+
+@pytest.mark.parametrize("name", ["go-echo", "go-gin", "go-chi"])
+def test_an_unedited_go_recipe_does_not_report_its_sample_routes(name):
+    source = (rr.RECIPES_DIR / name / "main.go").read_text()
+    assert "const sample = true" in source and "if sample {" in source
