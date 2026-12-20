@@ -82,7 +82,7 @@ What a go does not say yet:
 
 ## Onboard, stage 1
 
-Step 1 of [purpose.md](purpose.md), "read what the project already has", following the onboarding of design-os: diagnose without writing, inventory by machine, ask the owner, and let the existing setup command write. Commands: [reference.md](reference.md#onboarding).
+Step 1 of [purpose.md](purpose.md), "read what the project already has", following the onboarding of design-os: diagnose without writing, inventory by machine, ask the owner, and let the existing setup command write. Commands: [reference.md](reference.md#onboarding). What it writes, and what `init.py` writes after it, is in one folder, `api-standards/` ([reference.md](reference.md#where-a-service-keeps-the-files)).
 
 | Done when | How it is checked |
 | --- | --- |

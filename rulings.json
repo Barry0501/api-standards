@@ -1348,6 +1348,18 @@
         "docs/roadmap.md#onboard-stage-1"
       ],
       "verified_by": "review"
+    },
+    {
+      "id": "R-067",
+      "category": "onboarding",
+      "text": "A service keeps the files of api-standards in one folder, api-standards/; only files a tool reads from a fixed place are outside it. A service set up before the folder keeps its places and is not moved.",
+      "scope": "global",
+      "status": "draft",
+      "since": "2026-12-20",
+      "source": [
+        "docs/reference.md#where-a-service-keeps-the-files"
+      ],
+      "verified_by": "scripts/test_layout.py::test_a_new_service_keeps_the_files_in_one_folder; scripts/test_layout.py::test_a_service_set_up_before_keeps_its_places"
     }
   ]
 }

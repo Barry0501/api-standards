@@ -6,6 +6,8 @@ argument-hint: "[--lang vi] [--spec path/to/openapi.yaml]"
 
 # Runtime report
 
+Paths here are those of a service with `api-standards/`. In a service set up before that folder (it has `api-standards.config.yaml` at its root, or its files at the old places), use `.api-standards/` for `api-standards/out/`, `standards/` for the waiver book, and `api/common.yaml`, `errors/catalog.yaml` and `api-standards.config.yaml` for the other files; do not create `api-standards/` there.
+
 The report joins two things: what a **probe** saw when it called the running API, and what the spec check found in the
 OpenAPI file. It shows an overview first (totals, one row per module, a rule-by-module map, what to fix), then one page
 per module (OpenAPI tag) with every API: the checks that passed or failed, where it went wrong, and each request and
@@ -39,22 +41,22 @@ a test password in a file made for this run and pass `--password-file`.
 3. **Run the probe**, then build the report:
 
    ```bash
-   python3 <probe> --port <port> --base <base path> --origin <origin> --user <user> --password-file <file> --out .api-standards/probe-result.json
+   python3 <probe> --port <port> --base <base path> --origin <origin> --user <user> --password-file <file> --out api-standards/out/probe-result.json
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/local_check.py"
    ```
 
-   The check report (`.api-standards/report.html`) picks up `probe-result.json` and shows, on each module page, what
+   The check report (`api-standards/out/report.html`) picks up `probe-result.json` and shows, on each module page, what
    every API answered, next to the check and the independent review. The probe never changes the exit code.
-   Only when asked for the probe alone, or in Vietnamese: `scripts/runtime_report.py --probe .api-standards/probe-result.json
+   Only when asked for the probe alone, or in Vietnamese: `scripts/runtime_report.py --probe api-standards/out/probe-result.json
    --spec <spec> [--lang vi]` builds the same module pages without a check run (add `--config <file>` to give its spec
-   check the service's `api-standards.config.yaml`).
+   check the service's config).
 
    If the config has `runtime.probe_command` and `runtime.base_url` (or `--runtime-url` is given), `local_check.py`
    runs the probes itself while the instance is up, with `API_STANDARDS_BASE_URL`, `API_STANDARDS_ORIGIN` and
    `API_STANDARDS_PROBE_OUT` set; its summary has a `probes` line. Probes of several modules write to one file with
    `Probe.save(path, append=True)`.
 4. **Stop and remove** the instance and its database when done.
-5. **Report back** in a few lines: the path of `.api-standards/report.html`, the totals (APIs passed, to review, failed, not tested),
+5. **Report back** in a few lines: the path of `api-standards/out/report.html`, the totals (APIs passed, to review, failed, not tested),
    the rules that failed at runtime, the spec findings, and which APIs were not tested and why.
 
 ## Say plainly

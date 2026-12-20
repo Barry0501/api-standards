@@ -1,5 +1,5 @@
 # Place in the service repo inside project_rules.dir, e.g. standards/project/spectral.yaml, and name it in
-# project_rules.spectral_ruleset of api-standards.config.yaml. The project's own spec rules, run on every spec in stage
+# project_rules.spectral_ruleset of api-standards/config.yaml. The project's own spec rules, run on every spec in stage
 # project.spec. YAML or JSON only; custom functions (functionsDir, default functions/ next to this file) and local
 # rulesets it extends must be inside project_rules.dir too.
 # - Every rule name must be in tool_ids.spectral of the project registry, mapped to a project code.

@@ -294,7 +294,7 @@ def test_codeowners_must_own_the_project_dir(tmp_path):
     assert sync_copies.protected_paths("g", src, target, "acme/api-standards", VERSION, True, [], [f"{DIR}/"])
     text = target.read_text()
     line = [l for l in text.splitlines() if l.startswith(f"/{DIR}/")]
-    assert len(line) == 1 and line[0].split()[1:] == ["@acme/backend-leads"]
+    assert len(line) == 1 and line[0].split()[1:] == ["@my-org/backend-leads"]
     assert sync_copies.protected_paths("g", src, target, "acme/api-standards", VERSION, False, [], [f"{DIR}/"]) == []
     missing = sync_copies.protected_paths("g", src, target, "acme/api-standards", VERSION, False, [], ["standards/other/"])
     assert missing and "/standards/other/" in missing[0]

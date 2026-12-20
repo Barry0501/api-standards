@@ -9,13 +9,14 @@
 status     the checklist: what is there, what is missing and the command that fixes it. Reads only: it writes nothing
            and runs no code of the service. Always exits 0.
 scan       the inventory: routes, specs, tables, error codes, the service's own standard. Writes
-           .api-standards/onboard/inventory.json. It runs only a command someone declared (--routes-command,
+           api-standards/out/onboard/inventory.json. It runs only a command someone declared (--routes-command,
            --error-codes-command, or service.* in the config). Exit 2 when a declared command or a source it was
            pointed at cannot be read. A source nobody pointed it at is NOT RUN, never an empty success.
 questions  what only the owner can decide, from the inventory (onboard_questions.py).
-answer     records the owner's answers in standards/onboarding.yaml.
+answer     records the owner's answers in api-standards/onboarding.yaml.
 
-It never writes the service's setup: scripts/init.py does, and refuses while a question is open.
+It never writes the service's setup: scripts/init.py does, and refuses while a question is open. A service set up
+before the api-standards/ folder keeps its places (.api-standards/onboard/, standards/onboarding.yaml).
 """
 import sys
 from pathlib import Path
@@ -47,10 +48,8 @@ import route_recipes  # noqa: E402
 import run_tool  # noqa: E402
 
 STANDARDS = toolchain.STANDARDS
-CONFIG = "api-standards.config.yaml"
-WORK = Path(".api-standards") / "onboard"
-INVENTORY = WORK / "inventory.json"
 SKIP_DIRS = {"node_modules", "target", "vendor", "dist", "build", ".git", ".api-standards"}
+OUTPUT = f"{project_config.FOLDER}/out/"
 SPEC_HEAD = re.compile(r'^(openapi:\s*["\']?3|\s*\{?\s*"openapi"\s*:\s*"3)', re.M)
 
 
@@ -78,17 +77,18 @@ def repo_files(root: Path) -> list[str]:
     out = []
     for name in listed.split("\0"):
         parts = Path(name).parts
-        if name and not SKIP_DIRS & set(parts[:-1]) and (root / name).is_file():
+        if (name and not SKIP_DIRS & set(parts[:-1]) and not Path(name).as_posix().startswith(OUTPUT)
+                and (root / name).is_file()):
             out.append(Path(name).as_posix())
     return sorted(out)
 
 
 def load_config(root: Path) -> tuple[dict | None, str | None]:
     """(config, None), (None, None) without a config file, or (None, why it cannot be read)."""
-    path = root / CONFIG
-    if not path.exists():
-        return None, None
     try:
+        path = project_config.config_path(root)
+        if not path.exists():
+            return None, None
         return project_config.load_full(path)[0], None
     except project_config.ConfigError as e:
         return None, str(e)
@@ -457,10 +457,11 @@ def scan(args, root: Path) -> int:
         },
         "reconciliation": reconcile(routes, spec, ((cfg or {}).get("service") or {}).get("infra_routes") or []),
     }
-    work = root / WORK
+    work = root / project_config.onboard_dir(root)
+    inventory_file = work / "inventory.json"
     work.mkdir(parents=True, exist_ok=True)
     (work / ".gitignore").write_text("*\n", encoding="utf-8")   # also before init.py has touched .gitignore
-    (root / INVENTORY).write_text(json.dumps(inventory, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    inventory_file.write_text(json.dumps(inventory, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     for name, source in inventory["sources"].items():
         print(f"{source['status']:8} {name:12} {source.get('reason') or summary(name, source)}")
@@ -470,7 +471,7 @@ def scan(args, root: Path) -> int:
           f"{len(rec['spec_only'])} only in the spec"
           + (f"; {rec['routes_left_out']} left out as HEAD, OPTIONS or infra" if rec["routes_left_out"] else "")))
     print_details(inventory)
-    print(f"\nInventory: {root / INVENTORY}\nThis is what could be read, not proof that it is everything.\n"
+    print(f"\nInventory: {inventory_file}\nThis is what could be read, not proof that it is everything.\n"
           f"Next: python3 {Path(__file__).resolve()} questions --root {root}")
     broke = [s for s in inventory["sources"].values() if s["status"] == "ERROR"]
     return 2 if broke else 0
@@ -536,10 +537,14 @@ def steps_of(root: Path) -> list[dict]:
     found = route_recipes.detect(root)
     step("framework", "framework: " + (", ".join(found) or "not recognised"), "done" if found else "warn",
          f"no route recipe will be suggested; see {route_recipes.RECIPES_DIR / 'README.md'}", optional=True)
-    if broken:
-        step("config", CONFIG, "warn", broken)
+    config = project_config.DEFAULT_PATH if project_config.is_legacy(root) else project_config.FOLDER_CONFIG
+    if not project_config.is_legacy(root) and (root / project_config.FOLDER / "VERSION").is_file():
+        step("config", config, "warn", f"{project_config.FOLDER}/ holds a checkout of the conventions: move it, the "
+             "service keeps its own files there")
+    elif broken:
+        step("config", config, "warn", broken)
     else:
-        step("config", CONFIG, "done" if cfg else "pending",
+        step("config", config, "done" if cfg else "pending",
              f"run {me} scan, then questions and answer, then python3 {STANDARDS / 'scripts' / 'init.py'}")
 
     choice = chosen_specs(root, [], cfg, files)
@@ -557,7 +562,7 @@ def steps_of(root: Path) -> list[dict]:
          why + "; a module without a spec gets one with the draft-spec skill")
 
     command = declared(None, cfg, "routes_command")
-    recipes = [route_recipes.RECIPES[k] for k in found if k in route_recipes.RECIPES]
+    recipes = [route_recipes.placed(k, root) for k in found if k in route_recipes.RECIPES]
     how = "; ".join(f"copy {route_recipes.RECIPES_DIR / src} to {dest}, {change}, then pass "
                     f"--routes-command '{cmd}'" for _, src, dest, cmd, change in recipes)
     if command and str(STANDARDS) in command:
@@ -577,11 +582,11 @@ def steps_of(root: Path) -> list[dict]:
          "warn" if standard else "done",
          f"{', '.join(standard[:3])}: decide how it relates to the conventions (onboard questions)", optional=True)
 
-    step("inventory", "inventory", "done" if (root / INVENTORY).is_file() else "pending", f"run {me} scan --root {root}")
+    asked = (root / project_config.onboard_dir(root) / "inventory.json").is_file()
+    step("inventory", "inventory", "done" if asked else "pending", f"run {me} scan --root {root}")
     open_now, blocked = oq.open_questions(root)
-    asked = (root / INVENTORY).is_file()
     step("questions", f"owner questions: {len(open_now)} open" if asked else "owner questions: not asked yet",
-         "pending" if open_now or blocked or not (asked or (root / oq.ANSWERS).is_file()) else "done",
+         "pending" if open_now or blocked or not (asked or (root / project_config.answers_path(root)).is_file()) else "done",
          "; ".join(blocked) or f"run {me} {'questions' if asked else 'scan'} --root {root}")
 
     step("ci", "CI workflow", "done" if ".github/workflows/api-standards.yml" in files else "pending",

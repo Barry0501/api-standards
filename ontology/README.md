@@ -53,7 +53,7 @@ actions:
 
 What the generator has to produce, and what `check_conformance.py` compares. Decided 2026-12-16.
 
-**Server.** Always `servers: [{ url: /v1 }]`, a relative URL, and no `servers` on a path or an operation. The session cookie's name is not in the ontology: it is `session_cookie_name` of the service's `api-standards.config.yaml`.
+**Server.** Always `servers: [{ url: /v1 }]`, a relative URL, and no `servers` on a path or an operation. The session cookie's name is not in the ontology: it is `session_cookie_name` of the service's `api-standards config`.
 
 **Operations.** One per action exposed on `rest`, `operationId` = the action's `name`. A module with at least one `job` action also has `GET /jobs/{job_id}` (`operationId: get_job`, `200` with the shared `JobResponse`, the auth schemes of its job actions).
 
@@ -105,7 +105,7 @@ This is tier 2 code. It may use tier 1 (`scripts/engine.py`, `errors/catalog.yam
 
 Needs a release after `v1.9.0`: `v1.9.0` has no generator and refuses the `ontology` key (exit 2).
 
-1. Put the modules in `ontology/` and name the directory in `api-standards.config.yaml`:
+1. Put the modules in `ontology/` and name the directory in `api-standards/config.yaml`:
    ```yaml
    specs:
      - name: orders
@@ -114,7 +114,7 @@ Needs a release after `v1.9.0`: `v1.9.0` has no generator and refuses the `ontol
      dir: ontology
      out: api                             # default
    ```
-2. Generate, and commit what it writes (the specs, and the modules' error codes in `errors/catalog.yaml`):
+2. Generate, and commit what it writes (the specs, and the modules' error codes in `api-standards/errors.yaml`):
    ```bash
    python3 <api-standards>/generator/generate.py --service .
    ```

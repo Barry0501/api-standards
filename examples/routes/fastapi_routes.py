@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Prints the routes a FastAPI (or Starlette) app serves, for the api-standards route coverage check
-(service.routes_command in api-standards.config.yaml). Included routers and mounted sub-apps are followed.
+(service.routes_command in the api-standards config). Included routers and mounted sub-apps are followed.
 
-Copy to scripts/print_routes.py:
-    routes_command: python3 scripts/print_routes.py myservice.main:app
-    routes_command: python3 scripts/print_routes.py myservice.main:create_app()   # a factory, called with no arguments
+Copy to api-standards/print-routes/print_routes.py:
+    routes_command: python3 api-standards/print-routes/print_routes.py myservice.main:app
+    routes_command: python3 api-standards/print-routes/print_routes.py myservice.main:create_app()   # a factory, called with no arguments
 Importing the module must not need a database or network; FastAPI does not run startup events on import.
 """
 import importlib

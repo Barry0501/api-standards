@@ -8,6 +8,8 @@ import json
 import re
 from pathlib import Path
 
+import project_config
+
 STANDARDS = Path(__file__).resolve().parent.parent
 RECIPES_DIR = STANDARDS / "examples" / "routes"
 
@@ -75,19 +77,31 @@ def detect(root: Path) -> list[str]:
     return list(dict.fromkeys(found))
 
 
+def placed(key: str, root: Path) -> tuple[str, str, str, str, str]:
+    """A recipe with the places for this service: api-standards/print-routes/, or cmd/ and scripts/ in a service set
+    up before that folder."""
+    name, src, dest, command, change = RECIPES[key]
+    if not project_config.is_legacy(root):
+        here = f"{project_config.FOLDER}/print-routes"
+        dest = f"{here}/{Path(dest).name}"
+        command = command.replace("./cmd/print-routes", f"./{here}").replace("scripts/", f"{here}/")
+    return name, src, dest, command, change
+
+
 def advice(root: Path) -> list[str]:
     """Lines for init.py's to-do list about service.routes_command."""
     keys = detect(root)
+    config = project_config.DEFAULT_PATH if project_config.is_legacy(root) else project_config.FOLDER_CONFIG
     lines = []
     for key in keys:
         if key in RECIPES:
-            name, src, dest, command, change = RECIPES[key]
-            lines.append(f"api-standards.config.yaml: {name} found. Copy {RECIPES_DIR / src} to {dest}, {change}, "
+            name, src, dest, command, change = placed(key, root)
+            lines.append(f"{config}: {name} found. Copy {RECIPES_DIR / src} to {dest}, {change}, "
                          f"then set service.routes_command: {command}  (route coverage, base.coverage)")
         else:
-            lines.append(f"api-standards.config.yaml: {NO_RECIPE[key]} found, which has no route recipe yet; write a "
+            lines.append(f"{config}: {NO_RECIPE[key]} found, which has no route recipe yet; write a "
                          f"service.routes_command that prints the routes (see {RECIPES_DIR / 'README.md'})")
     if not keys:
-        lines.append("api-standards.config.yaml: set service.routes_command (prints the routes your code serves, see "
+        lines.append(f"{config}: set service.routes_command (prints the routes your code serves, see "
                      f"{RECIPES_DIR / 'README.md'}) so the check compares the code with the spec")
     return lines

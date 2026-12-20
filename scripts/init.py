@@ -8,13 +8,14 @@ Run from the service repo root (or pass --root):
 
 What it does, skipping anything that already exists (so it is safe to run again):
 
-  1. api-standards.config.yaml   standards_version = this checkout's VERSION, standards_repo, tenancy
-  2. errors/catalog.yaml         an empty catalog for the service's own business error codes
-  3. managed copies              api/common.yaml, AGENTS.md, PR template, CODEOWNERS (scripts/sync_copies.py --write)
+  1. api-standards/config.yaml   standards_version = this checkout's VERSION, standards_repo, tenancy
+  2. api-standards/errors.yaml   an empty catalog for the service's own business error codes
+  3. managed copies              api-standards/common.yaml, AGENTS.md, PR template, CODEOWNERS (sync_copies.py --write)
   4. CLAUDE.md                   `@AGENTS.md` and a pointer to the api-workflow skill, between markers
-  5. .gitignore                  findings/ and .api-standards/ (check output and the report), added if missing
+  5. .gitignore                  findings/ and api-standards/out/ (check output and the report), added if missing
   6. with --ci                   .github/workflows/api-standards.yml from docs/service-ci.example.yml
 
+A service set up before the api-standards/ folder, with or without a config file, keeps its places.
 It never overwrites a file it did not create, and it prints what is left for a person to do.
 The repository (owner/name) comes from --repo, else `repository` in .claude-plugin/plugin.json,
 else the git remote of this checkout.
@@ -28,7 +29,9 @@ from pathlib import Path
 
 STANDARDS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import project_config  # noqa: E402
 import route_recipes  # noqa: E402
+import sync_copies  # noqa: E402
 
 BEGIN = "<!-- api-standards-setup:begin -->"
 END = "<!-- api-standards-setup:end -->"
@@ -36,7 +39,7 @@ REPO_RE = re.compile(r"github\.com[/:]([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.g
 
 CONFIG = """\
 # api-standards project configuration. Reference: docs/api-standards.config.example.yaml in api-standards.
-# It describes the project; it cannot turn rules off. A Group 2 deviation needs a waiver in standards/waivers.yaml.
+# It describes the project; it cannot turn rules off. A Group 2 deviation needs a waiver in {waivers}.
 # Protect this file with CODEOWNERS.
 version: 2
 
@@ -74,7 +77,7 @@ CLAUDE_BLOCK = """\
 For any task that writes or changes a REST API (endpoint, OpenAPI spec, error code, response or request shape),
 use the `api-workflow` skill of the api-standards plugin. It reads the rules, has you change the ontology (or, for
 an API not generated from it, write the spec first), runs the checks and has a separate agent review the code.
-Do not edit api/common.yaml, the managed blocks, or api-standards.config.yaml to make a check pass.
+Do not edit {common}, the managed blocks, or {config} to make a check pass.
 {end}
 """
 
@@ -117,7 +120,7 @@ def write_new(path: Path, text: str, done: list, skipped: list, root: Path) -> N
 def onboarding(root: Path) -> tuple[dict, str | None]:
     """What `onboard.py` found and the owner answered; ({}, None) for a service that did not use it. It runs as a
     command because it needs the toolchain's YAML."""
-    used = [root / ".api-standards" / "onboard" / "inventory.json", root / "standards" / "onboarding.yaml"]
+    used = [root / project_config.onboard_dir(root) / "inventory.json", root / project_config.answers_path(root)]
     if not any(p.exists() for p in used):
         return {}, None
     p = subprocess.run([sys.executable, str(STANDARDS / "scripts" / "onboard.py"), "gate", "--root", str(root)],
@@ -149,16 +152,16 @@ def spec_entries(paths: list[str]) -> str:
     return "\n".join(f"  - name: {scalar(n)}\n    path: {scalar(p)}" for n, p in zip(names, paths))
 
 
-def service_block(found: dict) -> str:
+def service_block(found: dict, answers: str) -> str:
     lines = [f"  {key}: {json.dumps(found[key])}" for key in ("routes_command", "error_codes_command", "infra_routes")
              if found.get(key)]
-    return "\n# Declared during onboarding (standards/onboarding.yaml).\nservice:\n" + "\n".join(lines) + "\n" \
+    return f"\n# Declared during onboarding ({answers}).\nservice:\n" + "\n".join(lines) + "\n" \
         if lines else ""
 
 
-def update_claude_md(root: Path, version: str, done: list) -> None:
+def update_claude_md(root: Path, version: str, done: list, paths: dict, config: str) -> None:
     path = root / "CLAUDE.md"
-    block = CLAUDE_BLOCK.format(begin=BEGIN, end=END, version=version)
+    block = CLAUDE_BLOCK.format(begin=BEGIN, end=END, version=version, common=paths["common_schema"], config=config)
     text = path.read_text(encoding="utf-8") if path.exists() else ""
     if BEGIN in text and END in text:
         head, rest = text.split(BEGIN, 1)
@@ -178,15 +181,12 @@ def update_claude_md(root: Path, version: str, done: list) -> None:
     done.append("updated CLAUDE.md" if text.strip() else "created CLAUDE.md")
 
 
-IGNORED = ("findings/", ".api-standards/")
-
-
-def update_gitignore(root: Path, done: list) -> None:
-    """The checks write findings/ and the report into the repo; neither belongs in version control."""
+def update_gitignore(root: Path, done: list, ignored: tuple) -> None:
+    """The checks write their findings and the report into the repo; neither belongs in version control."""
     path = root / ".gitignore"
     text = path.read_text(encoding="utf-8") if path.exists() else ""
     have = {line.strip().rstrip("/") for line in text.splitlines()}
-    add = [i for i in IGNORED if i.rstrip("/") not in have]
+    add = [i for i in ignored if i.rstrip("/") not in have]
     if not add:
         return
     head = text if not text or text.endswith("\n") else text + "\n"
@@ -231,7 +231,20 @@ def main() -> int:
         return 2
     args.tenancy = args.tenancy or found.get("tenancy")
     specs = [args.spec] if args.spec else found.get("specs") or ["api/openapi.yaml"]
-    config = root / "api-standards.config.yaml"
+    if not project_config.is_legacy(root) and (root / project_config.FOLDER / "VERSION").is_file():
+        print(f"init: {project_config.FOLDER}/ holds a checkout of the conventions: move it, the service keeps its own "
+              "files there; nothing written", file=sys.stderr)
+        return 2
+    # A service set up before the folder keeps its places; a new one gets the folder.
+    try:
+        config = project_config.config_path(root)
+    except project_config.ConfigError as e:
+        print(f"init: {e}; nothing written", file=sys.stderr)
+        return 2
+    folder = not project_config.is_legacy(root)
+    if folder:
+        config = root / project_config.FOLDER_CONFIG
+    paths = project_config.default_paths(config)
     if not config.exists() and not args.tenancy:
         print("init: --tenancy multi|single is required (multi: every table has tenant_id; single: one organization)",
               file=sys.stderr)
@@ -240,9 +253,10 @@ def main() -> int:
     done: list[str] = []
     skipped: list[str] = []
     write_new(config, CONFIG.format(version=version, repo=repo, tenancy=args.tenancy, specs=spec_entries(specs),
-                                    plural=json.dumps(found.get("plural_allowlist") or []), service=service_block(found)),
+                                    plural=json.dumps(found.get("plural_allowlist") or []), service=service_block(found, project_config.answers_path(root).as_posix()),
+                                    waivers=paths["waivers"]),
               done, skipped, root)
-    write_new(root / "errors" / "catalog.yaml", CATALOG, done, skipped, root)
+    write_new(root / paths["catalog"], CATALOG, done, skipped, root)
 
     sync = subprocess.run([sys.executable, str(STANDARDS / "scripts" / "sync_copies.py"), "--write",
                            "--repo", repo, "--ref", version, "--root", str(root)],
@@ -254,8 +268,8 @@ def main() -> int:
     done += [line.replace(f"{root}/", "") for line in sync.stdout.splitlines()
              if line and not line.startswith("sync_copies:")]
 
-    update_claude_md(root, version, done)
-    update_gitignore(root, done)
+    update_claude_md(root, version, done, paths, str(config.relative_to(root)))
+    update_gitignore(root, done, ("findings/", f"{project_config.FOLDER}/out/" if folder else ".api-standards/"))
 
     if args.ci:
         template = (STANDARDS / "docs" / "service-ci.example.yml").read_text(encoding="utf-8")
@@ -268,10 +282,10 @@ def main() -> int:
         print(f"  + {line}")
     for line in skipped:
         print(f"  = {line}")
-    owner = repo.split("/")[0]
+    owner = sync_copies.service_owner(root) or "my-org"
     print(f"\napi-standards {version} is set up in {root}. Still to do by hand:")
     print(f"  - .github/CODEOWNERS: replace @{owner}/backend-leads and @{owner}/client-reps with real people or teams")
-    print(f"  - errors/catalog.yaml: add this service's business error codes when you define them")
+    print(f"  - {paths['catalog']}: add this service's business error codes when you define them")
     print(f"  - generate {specs[0]} from the ontology, or write it by hand first; commit on the base branch (the full check compares with it), "
           f"then run: python3 {STANDARDS / 'scripts' / 'local_check.py'}")
     if not (root / "src").is_dir():
@@ -279,7 +293,7 @@ def main() -> int:
               "with the backend leads for your auth, repository, transaction and audit code")
     for line in route_recipes.advice(root):
         print(f"  - {line}")
-    print("  - api-standards.config.yaml: set service.error_codes_command (prints the error codes your code returns); "
+    print(f"  - {config.relative_to(root)}: set service.error_codes_command (prints the error codes your code returns); "
           "without it and without routes_command, ERR-002 and route coverage are left to the independent review")
     tables = [f for f in (root / "migrations").glob("*.sql")] if (root / "migrations").is_dir() else []
     if tables:

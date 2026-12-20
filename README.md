@@ -65,7 +65,7 @@ The repo is private: Claude Code uses the machine's git login (`gh auth login`, 
 | `/api-standards:setup` | Set up a service repo once (runs `scripts/init.py`) |
 | `api-standards:api-workflow` | Starts by itself when Claude writes or changes an API: the process above |
 | `/api-standards:check` | Run `local_check.py` and report it without calling an incomplete run a pass |
-| `/api-standards:review` | The independent review; writes `.api-standards/review.md` and `review.json` |
+| `/api-standards:review` | The independent review; writes `api-standards/out/review.md` and `review.json` |
 | `/api-standards:runtime-report` | Probe a running local copy and add the result to the report |
 | `/api-standards:draft-spec` | Draft the spec of an existing module from its code, as the code behaves today |
 
@@ -75,7 +75,7 @@ The repo is private: Claude Code uses the machine's git login (`gh auth login`, 
 python3 <clone>/scripts/init.py --tenancy multi
 ```
 
-`--tenancy single` for a single-tenant service; `--ci` also writes the CI workflow. It creates `api-standards.config.yaml`, `errors/catalog.yaml`, the [managed copies](docs/reference.md#managed-copies) (`api/common.yaml`, the `AGENTS.md` block in `CLAUDE.md`, the PR template, CODEOWNERS) and the `.gitignore` entries, and never overwrites a file it did not create. Then replace the placeholder owners in `.github/CODEOWNERS` and commit on the base branch: `ERR-003` compares error codes with it.
+`--tenancy single` for a single-tenant service; `--ci` also writes the CI workflow. It puts the service's files of api-standards in one folder, `api-standards/` (`config.yaml`, `errors.yaml`, `common.yaml`; later `waivers.yaml`), adds the [managed copies](docs/reference.md#managed-copies) that tools read from fixed places (the `AGENTS.md` block in `CLAUDE.md`, the PR template, CODEOWNERS) and the `.gitignore` entry, and never overwrites a file it did not create. [Where a service keeps the files](docs/reference.md#where-a-service-keeps-the-files). Then replace the placeholder owners in `.github/CODEOWNERS` and commit on the base branch: `ERR-003` compares error codes with it.
 
 ### Check
 
@@ -87,7 +87,7 @@ python3 <clone>/scripts/local_check.py
 python3 <clone>/scripts/local_check.py --runtime-url http://localhost:8000
 ```
 
-The second form also probes a running instance; use only a local, disposable one with test data, since the requests are hostile on purpose. Each step prints `PASS`, `FAIL`, `ERROR` or `NOT RUN`, and the run writes `.api-standards/report.html` (for people) and `report.json` (for agents; its `fix_list` says how to fix each rule). A `NOT RUN` step leaves its rules to the review:
+The second form also probes a running instance; use only a local, disposable one with test data, since the requests are hostile on purpose. Each step prints `PASS`, `FAIL`, `ERROR` or `NOT RUN`, and the run writes `api-standards/out/report.html` (for people) and `report.json` (for agents; its `fix_list` says how to fix each rule). A `NOT RUN` step leaves its rules to the review:
 
 | Step | Runs when |
 |---|---|
@@ -150,13 +150,13 @@ No tool here checks the service's own tests, cookie attributes, the `Origin` che
 
 ### Report
 
-`.api-standards/report.html` is one page with no script. Its layers: **Check** (the only one that decides the exit code), **Modules** (every API in the spec), and **Probe** and **Independent review** when there are results. Violations are grouped by where the fix lands: fix once in a shared place, fix where it is, or changes the contract (decide first). Probe and review results are read from the report directory (`probe-result.json`, `review.json`) or given with `--probe` and `--review`; a review of another commit than the one checked is marked stale.
+`api-standards/out/report.html` is one page with no script. Its layers: **Check** (the only one that decides the exit code), **Modules** (every API in the spec), and **Probe** and **Independent review** when there are results. Violations are grouped by where the fix lands: fix once in a shared place, fix where it is, or changes the contract (decide first). Probe and review results are read from the report directory (`probe-result.json`, `review.json`) or given with `--probe` and `--review`; a review of another commit than the one checked is marked stale.
 
 ![Report overview: totals, a summary, and a table of modules](docs/images/runtime-report-overview.png)
 
 ### Waivers (Group 2)
 
-One book, `standards/waivers.yaml` (template: [docs/waivers.example.yaml](docs/waivers.example.yaml)), for both tiers. A waiver names the rule, the target, a reason, a compensating control and an approver, and lasts **at most 14 days**. Group 1 and `ENG-*` findings are never waived. **An AI never adds a waiver: it asks the user.**
+One book, `api-standards/waivers.yaml` (template: [docs/waivers.example.yaml](docs/waivers.example.yaml)), for both tiers. A waiver names the rule, the target, a reason, a compensating control and an approver, and lasts **at most 14 days**. Group 1 and `ENG-*` findings are never waived. **An AI never adds a waiver: it asks the user.**
 
 ### Breaking changes (API-11)
 

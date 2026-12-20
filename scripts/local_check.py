@@ -116,7 +116,7 @@ def split_by_stage(root: Path, code: int):
     if code not in (0, 1, 2):
         return (crashed,) * 4
     try:
-        cfg, _ = project_config.load_full(root / project_config.DEFAULT_PATH)
+        cfg, _ = project_config.load_full(project_config.config_path(root))
         res = gate.evaluate(root, cfg, root / "findings", dt.date.today())
     except Exception:  # noqa: BLE001
         return (crashed,) * 4 if code == 2 else (verdict(code),) * 4
@@ -155,7 +155,7 @@ def step_breaking(root: Path, args) -> tuple[str, str]:
     if not run_file.exists():   # check.py stopped first: the spec line already says so, and nothing was compared
         return NOT_RUN, "check.py wrote no result, so no spec was compared with the merge base"
     try:
-        cfg, _ = project_config.load_full(root / project_config.DEFAULT_PATH)
+        cfg, _ = project_config.load_full(project_config.config_path(root))
         run_info = json.loads(run_file.read_text(encoding="utf-8"))
         res = gate.evaluate(root, cfg, root / "findings", dt.date.today())
     except Exception:  # noqa: BLE001
@@ -274,6 +274,7 @@ def write_report(root: Path, cfg: dict, results: list, code: int, report_dir: Pa
         line = trend.report_line(model, root / report_dir / trend.HISTORY_FILE)
         if line:
             model["trend"] = line
+        model["dir"] = report_dir.as_posix()
         md, _ = report.write(root / report_dir, model)
         print(f"Report: {md.relative_to(root) if md.is_relative_to(root) else md}")
     except Exception as e:
@@ -287,8 +288,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--runtime-url", metavar="URL",
                     help="base URL of a running, disposable instance of the service; overrides runtime.base_url")
     ap.add_argument("--migrations", default="migrations", help="migrations directory (default: migrations)")
-    ap.add_argument("--report-dir", type=Path, default=Path(report.DEFAULT_DIR),
-                    help=f"where report.html and report.json are written (default: {report.DEFAULT_DIR})")
+    ap.add_argument("--report-dir", type=Path,
+                    help="where report.html and report.json are written (default: api-standards/out, or "
+                         f"{report.DEFAULT_DIR} in a service without api-standards/config.yaml)")
     ap.add_argument("--no-report", action="store_true", help="do not write the report")
     ap.add_argument("--probe", type=Path, help=f"probe result to show in the report (default: <report dir>/{report.PROBE_FILE} "
                     "when it exists); never changes the exit code")
@@ -297,8 +299,9 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     root = args.root.resolve()
-    config = root / project_config.DEFAULT_PATH
+    args.report_dir = args.report_dir or project_config.output_dir(root)
     try:
+        config = project_config.config_path(root)
         cfg, _ = project_config.load_full(config)
     except project_config.ConfigError as e:
         print(f"api-standards config error: {e}", file=sys.stderr)

@@ -67,7 +67,7 @@ def onboard(root: Path, *args: str):
 
 def scan(root: Path, *args: str):
     code, out, err = onboard(root, "scan", "--now", NOW, *args)
-    path = root / ".api-standards" / "onboard" / "inventory.json"
+    path = root / "api-standards" / "out" / "onboard" / "inventory.json"
     return code, json.loads(path.read_text()) if path.exists() else None, out + err
 
 
@@ -128,7 +128,7 @@ def test_scan_reconciles_routes_spec_and_tables(tmp_path):
 
 def test_scan_twice_gives_the_same_bytes_and_leaves_the_project_clean(tmp_path):
     root = project(tmp_path)
-    inventory = root / ".api-standards" / "onboard" / "inventory.json"
+    inventory = root / "api-standards" / "out" / "onboard" / "inventory.json"
     scan(root, "--routes-command", "cat routes.json")
     first = inventory.read_bytes()
     scan(root, "--routes-command", "cat routes.json")
@@ -229,7 +229,7 @@ def test_questions_come_from_evidence_and_keep_their_fingerprints(tmp_path):
 def test_answers_are_recorded_and_what_was_answered_is_not_asked_again(tmp_path):
     root, _ = onboarded(tmp_path)
     assert ask(root) == {}
-    text = (root / "standards" / "onboarding.yaml").read_text()
+    text = (root / "api-standards" / "onboarding.yaml").read_text()
     assert "kind: tenancy" in text and "routes: cat routes.json" in text and NOW in text
     assert steps(root)["questions"]["state"] == "done"
 
@@ -252,7 +252,7 @@ def test_init_refuses_while_a_question_is_open_even_if_it_was_never_asked(tmp_pa
     scan(root, "--routes-command", "cat routes.json")
     code, out = init(root, "--tenancy", "multi")
     assert code == 2 and "onboarding is not finished" in out and "tenancy" in out
-    assert not (root / "api-standards.config.yaml").exists() and not (root / "AGENTS.md").exists()
+    assert not (root / "api-standards" / "config.yaml").exists() and not (root / "AGENTS.md").exists()
 
 
 def test_init_writes_a_config_from_the_answers(tmp_path):
@@ -262,7 +262,7 @@ def test_init_writes_a_config_from_the_answers(tmp_path):
     sys.path.insert(0, str(SCRIPTS))
     import yaml
 
-    cfg = yaml.safe_load((root / "api-standards.config.yaml").read_text())
+    cfg = yaml.safe_load((root / "api-standards" / "config.yaml").read_text())
     assert cfg["tenancy"] == "multi" and cfg["specs"] == [{"name": "api", "path": "api/openapi.yaml"}]
     assert cfg["plural_allowlist"] == ["auth"]
     assert cfg["service"] == {"routes_command": "cat routes.json", "infra_routes": ["GET /healthz"]}
@@ -279,7 +279,7 @@ def test_init_follows_the_answers(tmp_path, changes, args, said):
     root, _ = onboarded(tmp_path, **changes)
     code, out = init(root, *args)
     assert code == 2 and said in out, out
-    assert not (root / "api-standards.config.yaml").exists()
+    assert not (root / "api-standards" / "config.yaml").exists()
 
 
 def test_chosen_specs_must_be_read_before_init(tmp_path):
@@ -294,11 +294,11 @@ def test_chosen_specs_must_be_read_before_init(tmp_path):
     scan(root)
     assert ask(root) == {}
     code, out = init(root)
-    assert code == 0 and "path: docs/lms.yaml" in (root / "api-standards.config.yaml").read_text(), out
+    assert code == 0 and "path: docs/lms.yaml" in (root / "api-standards" / "config.yaml").read_text(), out
 
 
 def test_a_broken_answers_file_stops_init_and_status_still_answers(tmp_path):
-    root = project(tmp_path, {"standards/onboarding.yaml": "answers: [oops\n"})
+    root = project(tmp_path, {"api-standards/onboarding.yaml": "answers: [oops\n"})
     assert steps(root)["questions"]["state"] == "pending"
     code, out = init(root, "--tenancy", "multi")
     assert code == 2 and "cannot be read" in out, out
@@ -307,7 +307,7 @@ def test_a_broken_answers_file_stops_init_and_status_still_answers(tmp_path):
 # ---------- gaps an independent review found ----------
 
 def inventory(root: Path) -> dict:
-    return json.loads((root / ".api-standards" / "onboard" / "inventory.json").read_text())
+    return json.loads((root / "api-standards" / "out" / "onboard" / "inventory.json").read_text())
 
 
 def test_a_spec_that_does_not_parse_is_an_error_not_left_out(tmp_path):
@@ -351,9 +351,9 @@ def test_a_fresh_clone_without_an_inventory_is_still_refused(tmp_path):
     scan(root)
     code, out, err = reply(root, {"tenancy": "multi"}, ask(root))
     assert code == 0, out + err
-    shutil.rmtree(root / ".api-standards")
+    shutil.rmtree(root / "api-standards" / "out")
     code, out = init(root, "--ci")
-    assert code == 2 and "onboard.py" in out and not (root / "api-standards.config.yaml").exists(), out
+    assert code == 2 and "onboard.py" in out and not (root / "api-standards" / "config.yaml").exists(), out
 
 
 def spec_choice(tmp_path, files: dict[str, str], choice):
@@ -383,7 +383,7 @@ def test_every_chosen_spec_reaches_a_valid_config(tmp_path, names):
     sys.path.insert(0, str(SCRIPTS))
     import project_config
 
-    cfg = project_config.load_full(root / "api-standards.config.yaml")[0]
+    cfg = project_config.load_full(root / "api-standards" / "config.yaml")[0]
     assert sorted(s["path"] for s in cfg["specs"]) == sorted(names)
 
 
@@ -394,7 +394,7 @@ def test_a_recorded_answer_can_be_changed(tmp_path):
     q = {x["kind"]: x for x in json.loads(out)["questions"]}
     assert q["tenancy"]["answer"] == "multi"
     code, out, err = reply(root, {"tenancy": "single"}, q)
-    assert code == 0 and "choice: single" in (root / "standards" / "onboarding.yaml").read_text(), out + err
+    assert code == 0 and "choice: single" in (root / "api-standards" / "onboarding.yaml").read_text(), out + err
 
 
 @pytest.mark.parametrize("old,new", [
@@ -404,11 +404,11 @@ def test_a_recorded_answer_can_be_changed(tmp_path):
 ])
 def test_an_edited_answers_file_is_checked_before_it_reaches_the_config(tmp_path, old, new):
     root, _ = onboarded(tmp_path)
-    f = root / "standards" / "onboarding.yaml"
+    f = root / "api-standards" / "onboarding.yaml"
     assert old in f.read_text()
     f.write_text(f.read_text().replace(old, new, 1))
     code, out = init(root)
-    assert code == 2 and "onboarding.yaml" in out and not (root / "api-standards.config.yaml").exists(), out
+    assert code == 2 and "onboarding.yaml" in out and not (root / "api-standards" / "config.yaml").exists(), out
 
 
 def test_a_command_declared_after_the_last_answer_reaches_the_config(tmp_path):
@@ -420,7 +420,7 @@ def test_a_command_declared_after_the_last_answer_reaches_the_config(tmp_path):
     (root / "orders.json").write_text(json.dumps([{"method": "GET", "path": "/v1/orders"}]))
     scan(root, "--routes-command", "cat orders.json")
     code, out = init(root)
-    assert code == 0 and "cat orders.json" in (root / "api-standards.config.yaml").read_text(), out
+    assert code == 0 and "cat orders.json" in (root / "api-standards" / "config.yaml").read_text(), out
 
 
 def test_an_answer_about_a_conflict_that_is_gone_no_longer_restricts(tmp_path):
@@ -498,9 +498,9 @@ def test_a_command_that_only_works_on_this_machine_is_not_recorded(tmp_path, com
     assert code == 0 and "not be recorded" in out, out
     code, out, err = reply(root, ANSWERS, ask(root))
     assert code == 0, out + err
-    assert "routes.json" not in (root / "standards" / "onboarding.yaml").read_text()
+    assert "routes.json" not in (root / "api-standards" / "onboarding.yaml").read_text()
     code, out = init(root)
-    assert code == 0 and "routes.json" not in (root / "api-standards.config.yaml").read_text(), out
+    assert code == 0 and "routes.json" not in (root / "api-standards" / "config.yaml").read_text(), out
 
 
 def test_scan_shows_what_differs_and_status_does_not_call_a_partial_spec_done(tmp_path):

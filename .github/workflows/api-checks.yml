@@ -17,9 +17,9 @@ on:
         type: string
         default: v1.9.0
       config_path:
-        description: Project configuration (specs, paths, tenancy, plural_allowlist, session_cookie_name, base_branch); defaults apply without the file
+        description: Project configuration; leave empty for api-standards/config.yaml (or api-standards.config.yaml in a service set up before that folder). Defaults apply without a file
         type: string
-        default: api-standards.config.yaml
+        default: ""
       migrations_dir:
         type: string
         default: migrations
@@ -56,7 +56,8 @@ jobs:
         # With runtime.base_url (and runtime.start_command) in the config, this also starts the service and probes it.
         env:
           API_STANDARDS_SESSION_COOKIE: ${{ secrets.runtime_session_cookie }}
-        run: python3 .standards/scripts/check.py --config "${{ inputs.config_path }}"
+          API_STANDARDS_CONFIG: ${{ inputs.config_path }}
+        run: python3 .standards/scripts/check.py ${API_STANDARDS_CONFIG:+--config "$API_STANDARDS_CONFIG"}
 
   migrations:
     name: migrations (REL-002)
@@ -74,6 +75,8 @@ jobs:
       - run: pip install pyyaml==6.*
 
       - name: REL-002 — audit columns on every business table
+        env:
+          API_STANDARDS_CONFIG: ${{ inputs.config_path }}
         run: |
           exempt=()
           if [ -f "${{ inputs.migrations_dir }}/.audit-exempt" ]; then
@@ -83,7 +86,7 @@ jobs:
           # passes with a visible warning, never silently; 1 (violations) and 2 (could not read) fail it.
           code=0
           python3 .standards/scripts/check_migrations.py --dir "${{ inputs.migrations_dir }}" \
-            --config "${{ inputs.config_path }}" "${exempt[@]}" || code=$?
+            ${API_STANDARDS_CONFIG:+--config "$API_STANDARDS_CONFIG"} "${exempt[@]}" || code=$?
           if [ "$code" = 3 ]; then
             echo "::warning title=REL-002 not checked::no SQL migrations with CREATE TABLE under '${{ inputs.migrations_dir }}': audit columns were not checked; set migrations_dir or review them by hand"
             exit 0

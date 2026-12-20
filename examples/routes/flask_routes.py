@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Prints the routes a Flask app serves, for the api-standards route coverage check
-(service.routes_command in api-standards.config.yaml). Blueprints are included: Flask's url_map has full paths.
+(service.routes_command in the api-standards config). Blueprints are included: Flask's url_map has full paths.
 
-Copy to scripts/print_routes.py:
-    routes_command: python3 scripts/print_routes.py myservice.app:app
-    routes_command: python3 scripts/print_routes.py myservice:create_app()   # an application factory
+Copy to api-standards/print-routes/print_routes.py:
+    routes_command: python3 api-standards/print-routes/print_routes.py myservice.app:app
+    routes_command: python3 api-standards/print-routes/print_routes.py myservice:create_app()   # an application factory
 Flask writes <int:order_id> placeholders; they are printed as {order_id}.
 """
 import importlib

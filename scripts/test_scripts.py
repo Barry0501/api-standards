@@ -245,7 +245,7 @@ def test_sync_creates_copies_then_check_passes(tmp_path):
     template = (tmp_path / ".github" / "pull_request_template.md").read_text()
     assert "github.com/acme/api-standards/blob/v1.1.0/docs/rules.md#url-003" in template
     assert "my-org" not in template
-    assert "@acme/backend-leads" in (tmp_path / ".github" / "CODEOWNERS").read_text()
+    assert "@my-org/backend-leads" in (tmp_path / ".github" / "CODEOWNERS").read_text()
 
 
 def test_sync_project_text_outside_block_is_kept_and_allowed(tmp_path):

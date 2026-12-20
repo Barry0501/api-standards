@@ -263,14 +263,16 @@ def render_text(res: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", type=Path, default=Path("."), help="service repo root (default: current directory)")
-    ap.add_argument("--report-dir", type=Path, default=Path(report.DEFAULT_DIR),
-                    help=f"where report.json is and history.jsonl goes (default: {report.DEFAULT_DIR})")
+    ap.add_argument("--report-dir", type=Path,
+                    help="where report.json is and history.jsonl goes (default: api-standards/out, or "
+                         f"{report.DEFAULT_DIR} in a service without api-standards/config.yaml)")
     ap.add_argument("--report", type=Path, help="report.json, or the output of `check.py --format json` "
                                                 "(default: <report dir>/report.json)")
     ap.add_argument("--today", help="YYYY-MM-DD, for the tests; default today")
     ap.add_argument("--format", choices=("text", "json"), default="text")
     args = ap.parse_args(argv)
     root = args.root.resolve()
+    args.report_dir = args.report_dir or project_config.output_dir(root)
     source = root / (args.report or args.report_dir / "report.json")
     history = root / args.report_dir / HISTORY_FILE
     now = dt.datetime.now(dt.timezone.utc)
@@ -285,12 +287,12 @@ def main(argv: list[str] | None = None) -> int:
         except (KeyError, TypeError, AttributeError) as e:
             raise Unreadable(f"{source.name} is not a report this version understands (missing {e})") from e
         res = compare(current, load_history(history))
-        waivers, problem = expiring_waivers(root, root / project_config.DEFAULT_PATH, today)
+        waivers, problem = expiring_waivers(root, project_config.config_path(root), today)
         res["waivers"] = waivers
         if problem:
             res["notes"].append(problem)
         record(history, {**current, "status": res["status"], "waivers": waivers})
-    except (Unreadable, OSError, ValueError) as e:
+    except (Unreadable, OSError, ValueError, project_config.ConfigError) as e:
         res = {"status": None, "error": str(e), "exit_code": 2}
         print(json.dumps(res, ensure_ascii=False, indent=2) if args.format == "json" else f"trend: cannot tell: {e}")
         return 2

@@ -112,11 +112,11 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", required=True, type=Path)
     ap.add_argument("--exempt", type=Path)
-    ap.add_argument("--config", default=project_config.DEFAULT_PATH, help="project config (missing = defaults: multi-tenant)")
+    ap.add_argument("--config", help="project config (default: the one of the current folder; missing = multi-tenant)")
     args = ap.parse_args()
 
     try:
-        cfg = project_config.load(args.config)
+        cfg = project_config.load(args.config or project_config.config_path("."))
     except project_config.ConfigError as e:
         print(f"api-standards config error: {e}")
         return 2

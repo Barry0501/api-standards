@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Prints the routes an Axum service registers, for the api-standards route coverage check
-(service.routes_command in api-standards.config.yaml).
+(service.routes_command in the api-standards config).
 
-Copy to scripts/print_routes.py and name the source folders that register routes:
-    routes_command: python3 scripts/print_routes.py crates/api/src
+Copy to api-standards/print-routes/print_routes.py and name the source folders that register routes:
+    routes_command: python3 api-standards/print-routes/print_routes.py crates/api/src
 
 Axum has no route table to ask at run time, so this reads the source: every `.route(path, method_router)`, where the
 path is a string literal, a `const` of the same file (the one Rust would see there) or `format!` of such constants.

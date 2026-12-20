@@ -464,8 +464,8 @@ def main(argv=None) -> int:
     ap.add_argument("--common", type=Path, help="the service's copy of common.yaml (default: <out>/common.yaml)")
     ap.add_argument("--catalog", type=Path, help="the service's errors/catalog.yaml; without it error codes are not written or checked")
     ap.add_argument("--cookie-name", default="session", help="session_cookie_name of the service's config")
-    ap.add_argument("--service", type=Path, metavar="ROOT", help="a service repo: take all of the above from its api-standards.config.yaml")
-    ap.add_argument("--config", type=Path, help="with --service: the config file (default: <ROOT>/api-standards.config.yaml)")
+    ap.add_argument("--service", type=Path, metavar="ROOT", help="a service repo: take all of the above from its api-standards config")
+    ap.add_argument("--config", type=Path, help="with --service: the config file (default: <ROOT>/api-standards/config.yaml, else api-standards.config.yaml)")
     ap.add_argument("--check", action="store_true", help="write nothing; exit 1 if a file is missing, differs or is left over")
     ap.add_argument("--format", choices=("text", "json"), default="text")
     args = ap.parse_args(argv)
@@ -475,11 +475,11 @@ def main(argv=None) -> int:
     try:
         if args.service is not None:
             try:
-                cfg = project_config.load_full(args.config or args.service / project_config.DEFAULT_PATH)[0]
+                cfg = project_config.load_full(args.config or project_config.config_path(args.service))[0]
             except project_config.ConfigError as e:
                 raise Refused(f"api-standards config error: {e}") from None
             if not cfg.get("ontology"):
-                raise Refused("the service's api-standards.config.yaml has no `ontology` key, e.g. ontology: { dir: ontology, out: api }")
+                raise Refused("the service's api-standards config has no `ontology` key, e.g. ontology: { dir: ontology, out: api }")
             args.ontology, args.out = args.service / cfg["ontology"]["dir"], args.service / cfg["ontology"]["out"]
             args.common = args.service / cfg["paths"]["common_schema"]
             args.catalog = args.service / cfg["paths"]["catalog"]

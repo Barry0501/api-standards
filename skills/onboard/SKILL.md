@@ -7,7 +7,7 @@ argument-hint: "[path to the service]"
 # Onboard an existing service
 
 Read first, ask, then set up. Nothing here changes the service's code, and only `answer` writes a file the service
-commits (`standards/onboarding.yaml`). For a new, empty service use the `setup` skill instead.
+commits (`api-standards/onboarding.yaml`; in a service set up before the folder, `standards/onboarding.yaml`). For a new, empty service use the `setup` skill instead.
 
 `$ROOT` below is the root of the service repo: `$ARGUMENTS`, else the current directory. Always pass `--root`.
 

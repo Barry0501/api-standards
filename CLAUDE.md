@@ -36,4 +36,4 @@ Notes:
 - Do not edit the conventions, the shared schemas or the checking tools to make your spec pass.
 - The check command cannot see all runtime behaviour. Review runtime behaviour (cookie, `Origin`, transactions, auditing, authorization) yourself and write tests for it.
 
-In this project the paths are `schemas/v1/common.yaml` and `scripts/check.py`. The paths in `AGENTS.md` (`api/common.yaml`, `<api-standards>/...`) apply to a service repo.
+In this project the paths are `schemas/v1/common.yaml` and `scripts/check.py`. The paths in `AGENTS.md` (`api-standards/...`, `<api-standards>/...`) apply to a service repo.

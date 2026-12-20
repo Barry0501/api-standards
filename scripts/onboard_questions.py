@@ -1,7 +1,7 @@
 """The owner's questions of onboard.py: what a machine must not decide, found in the inventory, answered by a person.
 
 Every question comes from certain evidence, never from names that look alike (R-055). Its fingerprint covers its kind
-and what it is about, so an answer stops counting when that changes. Answers are kept in standards/onboarding.yaml,
+and what it is about, so an answer stops counting when that changes. Answers are kept in api-standards/onboarding.yaml,
 which a person commits; scripts/init.py refuses to write while a question is open (`gate`).
 """
 import hashlib
@@ -13,10 +13,6 @@ import yaml
 
 import project_config
 
-ANSWERS = Path("standards") / "onboarding.yaml"
-WORK = Path(".api-standards") / "onboard"
-INVENTORY = WORK / "inventory.json"
-PENDING = WORK / "pending.json"
 INFRA_WORDS = {"health", "healthz", "ready", "readyz", "live", "livez", "metrics", "ping", "version", "docs",
                "swagger", "openapi.json"}
 CHOICES = {"tenancy": ("multi", "single"), "rule-conflict": ("migrate", "wait", "trial"),
@@ -187,15 +183,16 @@ def well_formed(data) -> bool:
 
 
 def load_answers(root: Path) -> dict:
-    path = root / ANSWERS
+    name = project_config.answers_path(root)
+    path = root / name
     if not path.exists():
         return {"version": 1, "answers": []}
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
-        raise Refused(f"{ANSWERS} cannot be read ({type(e).__name__}): repair it or restore it from git") from e
+        raise Refused(f"{name} cannot be read ({type(e).__name__}): repair it or restore it from git") from e
     if not well_formed(data):
-        raise Refused(f"{ANSWERS} cannot be read: it holds something onboard.py never writes; repair it or restore it")
+        raise Refused(f"{name} cannot be read: it holds something onboard.py never writes; repair it or restore it")
     return data
 
 
@@ -208,13 +205,13 @@ def answered(root: Path, kind: str):
 
 
 def load_inventory(root: Path) -> dict | None:
-    path = root / INVENTORY
+    path = root / project_config.onboard_dir(root) / "inventory.json"
     if not path.exists():
         return None
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as e:
-        raise Refused(f"{INVENTORY} cannot be read: run onboard.py scan again") from e
+        raise Refused(f"the inventory cannot be read: run onboard.py scan again") from e
 
 
 def current_choices(data: dict, inventory: dict | None) -> dict:
@@ -237,7 +234,8 @@ def open_questions(root: Path) -> tuple[list[dict], list[str]]:
         blocked.append("rule-conflict is answered `wait`: onboarding stops until rules.md is decided")
     if inventory is None:
         # a clone holds the answers but not the inventory, so what is still open is not known
-        if (root / ANSWERS).exists() and not (root / "api-standards.config.yaml").exists():
+        configured = project_config.is_legacy(root) or (root / project_config.FOLDER_CONFIG).is_file()
+        if (root / project_config.answers_path(root)).exists() and not configured:
             blocked.append("no inventory in this checkout: run onboard.py scan")
         return [], blocked
     blocked += [f"the scan could not read {name}: {source['reason']}"
@@ -277,7 +275,7 @@ def ask(root: Path, fmt: str, everything: bool = False) -> int:
     questions, blocked = open_questions(root)
     if everything:
         questions = [{**q, "answer": given.get(q["fingerprint"])} for q in detect(inventory)]
-    (root / PENDING).write_text(json.dumps({"questions": questions}, indent=2) + "\n", encoding="utf-8")
+    (root / project_config.onboard_dir(root) / "pending.json").write_text(json.dumps({"questions": questions}, indent=2) + "\n", encoding="utf-8")
     if fmt == "markdown":
         for line in unread(inventory):
             print(f"> Not read by the conflict check: {line}")
@@ -345,12 +343,13 @@ def answer(root: Path, file: Path | None, now: str) -> int:
     data["commands"] = {**(data.get("commands") or {}), **commands}
     if src["spec"].get("status") == "READ":
         data["specs"] = [f["path"] for f in src["spec"]["files"]]
-    path = root / ANSWERS
+    name = project_config.answers_path(root)
+    path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(HEADER + yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
 
     questions, blocked = open_questions(root)
-    print(f"recorded {len(records)} answer(s) in {ANSWERS}; {len(questions)} question(s) open")
+    print(f"recorded {len(records)} answer(s) in {name}; {len(questions)} question(s) open")
     print(f"Next: python3 {script('onboard.py')} questions --root {root}" if questions
           else f"Next: {next_step(root, blocked)}")
     return 0

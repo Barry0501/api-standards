@@ -10,7 +10,7 @@ Run it from the service repo root (or pass --root). <api-standards> must be a ch
 
 | Copy in the service | Source in api-standards | How it is kept in step |
 |---|---|---|
-| api/common.yaml | schemas/v1/common.yaml | identical (GEN-002) |
+| api-standards/common.yaml | schemas/v1/common.yaml | identical (GEN-002) |
 | AGENTS.md (or CLAUDE.md) | AGENTS.md | managed block: identical between the begin/end markers; anything outside is the project's own |
 | .github/pull_request_template.md | docs/pull_request_template.md | managed block, links point to --repo at --ref |
 | .github/CODEOWNERS | docs/CODEOWNERS.example | every protected path, every spec and every project rule file in the config, is listed with an owner; owners are the project's own |
@@ -18,7 +18,9 @@ Run it from the service repo root (or pass --root). <api-standards> must be a ch
 The shared error codes are not copied at all: check_error_codes.py reads them from api-standards.
 """
 import argparse
+import posixpath
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -29,11 +31,22 @@ TEMPLATE_REPO = "my-org/api-standards"
 TEMPLATE_REF = "v1.0.0"
 
 
-def render(text: str, repo: str, ref: str) -> str:
-    owner = repo.split("/")[0]
+def service_owner(root) -> str | None:
+    """The account or organisation of the service's own origin remote: its teams own its files."""
+    try:
+        p = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"], capture_output=True, text=True,
+                           timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.search(r"github\.com[:/]([A-Za-z0-9_.-]+)/[^/]+$", p.stdout.strip()) if p.returncode == 0 else None
+    return m.group(1) if m else None
+
+
+def render(text: str, repo: str, ref: str, owner: str | None = None) -> str:
+    """`owner` names the teams in CODEOWNERS; without it the placeholder @my-org stays for a person to replace."""
     text = text.replace(f"github.com/{TEMPLATE_REPO}/blob/{TEMPLATE_REF}/", f"github.com/{repo}/blob/{ref}/")
     text = text.replace(TEMPLATE_REPO, repo)
-    return text.replace("@my-org/", f"@{owner}/")
+    return text.replace("@my-org/", f"@{owner}/") if owner else text
 
 
 def norm(text: str) -> str:
@@ -120,8 +133,6 @@ def patterns(text: str) -> dict[str, list[str]]:
     return out
 
 
-SPEC_OWNERS_FROM = "/errors/catalog.yaml"  # a spec is the API contract: same reviewers as the error catalog
-LEAD_OWNERS_FROM = "/standards/waivers.yaml"  # project rules can block merges: same reviewers as the waiver book
 CODE_AREA = "/src/"  # the template's code areas (auth, repository, transaction, audit) assume a src/ layout
 
 
@@ -136,17 +147,42 @@ def drop_code_areas(template: str) -> str:
     return out + "\n"
 
 
-def protected_paths(name, source: Path, target: Path, repo, ref, write, spec_paths=(), project_paths=(), root=None):
+def move_template(template: str, paths: dict, config: str) -> str:
+    """The CODEOWNERS template names the files of the api-standards/ folder; name the places this service uses."""
+    places = {"/api-standards/waivers.yaml": paths["waivers"],
+              "/api-standards/breaking-changes.yaml": paths["breaking_changes"],
+              "/api-standards/errors.yaml": paths["catalog"], "/api-standards/config.yaml": config}
+    for old, new in places.items():
+        template = re.sub(rf"^{re.escape(old)}\s+", lambda m: f"/{new} ".ljust(len(m.group(0))), template, flags=re.M)
+    return template.replace("in api-standards/config.yaml", f"in {config}")
+
+
+def places_of(config: Path | None, cfg: dict | None) -> tuple[dict, str]:
+    """(paths, config file) to name in CODEOWNERS: those of the folder, else those from before it."""
+    import project_config
+
+    if config is not None and project_config.default_paths(config) is project_config.FOLDER_PATHS:
+        paths = cfg["paths"] if cfg else project_config.FOLDER_PATHS
+        # as GitHub reads them: it does not match a pattern with ./ in it
+        return {k: posixpath.normpath(v) for k, v in paths.items()}, project_config.FOLDER_CONFIG
+    return project_config.V2_PATHS, project_config.DEFAULT_PATH
+
+
+def protected_paths(name, source: Path, target: Path, repo, ref, write, spec_paths=(), project_paths=(), root=None,
+                    places: tuple[dict, str] | None = None):
     """Every protected path of the template, plus every spec file of the service (spec_paths, repo-relative) and every
     file of its project rules (project_paths), must have an owner. The template names neither: where they are is the
     service's choice. The template's /src/ code areas apply only to a service that has src/ (root given)."""
-    template = render(source.read_text(encoding="utf-8"), repo, ref)
+    template = render(source.read_text(encoding="utf-8"), repo, ref, service_owner(root) if root is not None else None)
+    paths, config = places or places_of(None, None)
+    template = move_template(template, paths, config)
+    spec_owners_from, lead_owners_from = f"/{paths['catalog']}", f"/{paths['waivers']}"
     if root is not None and not (Path(root) / CODE_AREA.strip("/")).is_dir():
         template = drop_code_areas(template)
     want = patterns(template)
     for paths, owners_from, heading in (
-            (spec_paths, SPEC_OWNERS_FROM, "The service's OpenAPI specs (api-standards.config.yaml `specs`)"),
-            (project_paths, LEAD_OWNERS_FROM, "The service's own rules (api-standards.config.yaml `project_rules`)")):
+            (spec_paths, spec_owners_from, "The service's OpenAPI specs (`specs` in the api-standards config)"),
+            (project_paths, lead_owners_from, "The service's own rules (`project_rules` in the api-standards config)")):
         owners = " ".join(want.get(owners_from) or [])
         extra = list(dict.fromkeys(f"/{p.lstrip('/')}" for p in paths if f"/{p.lstrip('/')}" not in want))
         if extra:
@@ -176,23 +212,25 @@ def main() -> int:
     ap.add_argument("--repo", required=True, help="the api-standards repo, owner/name (for links and owner teams)")
     ap.add_argument("--ref", required=True, help="the api-standards version the service uses, e.g. v1.1.0")
     ap.add_argument("--root", type=Path, default=Path("."), help="service repo root (default: current directory)")
-    ap.add_argument("--common-schema", default="api/common.yaml")
+    ap.add_argument("--common-schema", help="default: paths.common_schema of the config")
     ap.add_argument("--config", type=Path, help="service config, for the spec paths that need an owner "
-                                                "(default: <root>/api-standards.config.yaml if it exists)")
+                                                "(default: <root>/api-standards/config.yaml, else api-standards.config.yaml)")
     args = ap.parse_args()
-    spec_paths, project_paths = [], []
-    config = args.config or args.root / "api-standards.config.yaml"
-    if config.exists():
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
-        import project_config
+    spec_paths, project_paths, cfg = [], [], None
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import project_config
 
-        try:
+    try:
+        config = args.config or project_config.config_path(args.root)
+        common = args.common_schema or project_config.default_paths(config)["common_schema"]
+        if config.exists():
             cfg = project_config.load_full(config)[0]
             spec_paths = [s["path"] for s in cfg["specs"]]
             project_paths = project_config.project_files(cfg)
-        except project_config.ConfigError as e:
-            print(f"api-standards config error: {e}")
-            return 1
+            common = args.common_schema or cfg["paths"]["common_schema"]
+    except project_config.ConfigError as e:
+        print(f"api-standards config error: {e}")
+        return 1
 
     root = args.root
     agents = first_existing(root, ["AGENTS.md", "CLAUDE.md"])
@@ -201,11 +239,11 @@ def main() -> int:
     codeowners = first_existing(root, [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"])
 
     results = []
-    results += exact("shared schemas", STANDARDS / "schemas/v1/common.yaml", root / args.common_schema, args.ref, args.write)
+    results += exact("shared schemas", STANDARDS / "schemas/v1/common.yaml", root / common, args.ref, args.write)
     results += managed_block("guide for AI agents and developers", STANDARDS / "AGENTS.md", agents, args.repo, args.ref, args.write)
     results += managed_block("PR checklist", STANDARDS / "docs/pull_request_template.md", template, args.repo, args.ref, args.write)
     results += protected_paths("review gate", STANDARDS / "docs/CODEOWNERS.example", codeowners, args.repo, args.ref, args.write,
-                               spec_paths, project_paths, root)
+                               spec_paths, project_paths, root, places_of(config, cfg))
 
     for r in results:
         print(r)

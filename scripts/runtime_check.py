@@ -951,7 +951,7 @@ def stop_list(stops: list[tuple[str, set]], limit: int | None = None) -> str:
 def client_from_config(rt: dict, base_url: str | None, environ: dict) -> Client:
     base_url = base_url or rt.get("base_url")
     if not base_url:
-        raise RuntimeConfigError("no runtime.base_url in api-standards.config.yaml and no --runtime-url")
+        raise RuntimeConfigError("no runtime.base_url in the config and no --runtime-url")
     host = urllib.parse.urlsplit(base_url).hostname or ""
     if not is_local(host) and not rt.get("allow_non_local"):
         raise RuntimeConfigError(f"{base_url} is not a local host; the probes send hostile requests, so they run only "

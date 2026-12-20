@@ -42,7 +42,11 @@ def test_detect(tmp_path, files, expected):
 def test_advice_names_the_recipe_or_says_there_is_none(tmp_path):
     (tmp_path / "go.mod").write_text("module x\nrequire github.com/labstack/echo/v4 v4.15.4\n")
     [line] = rr.advice(tmp_path)
-    assert "go-echo/main.go" in line and "go run ./cmd/print-routes" in line
+    assert "go-echo/main.go" in line and "go run ./api-standards/print-routes" in line
+    (tmp_path / "api-standards.config.yaml").write_text("version: 2\n")   # set up before the folder
+    [line] = rr.advice(tmp_path)
+    assert "go run ./cmd/print-routes" in line and line.startswith("api-standards.config.yaml:")
+    (tmp_path / "api-standards.config.yaml").unlink()
     (tmp_path / "go.mod").unlink()
     (tmp_path / "package.json").write_text(json.dumps({"dependencies": {"fastify": "^4"}}))
     [line] = rr.advice(tmp_path)

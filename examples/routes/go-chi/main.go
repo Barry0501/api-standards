@@ -1,11 +1,11 @@
 // Command print-routes prints the routes this service serves, for the api-standards route coverage check
-// (service.routes_command in api-standards.config.yaml). Recipe for chi v5.
+// (service.routes_command in the api-standards config). Recipe for chi v5.
 //
-// Copy to cmd/print-routes/main.go and change buildRouter and sample only: build your router the way your main does, with
+// Copy to api-standards/print-routes/main.go and change buildRouter and sample only: build your router the way your main does, with
 // zero-value deps. Building the router never calls a handler, so nil handlers and repositories are safe. Turn on
 // every optional group (feature flags) so no route is missed.
 //
-//	routes_command: go run ./cmd/print-routes
+//	routes_command: go run ./api-standards/print-routes
 package main
 
 import (

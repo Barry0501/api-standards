@@ -12,7 +12,7 @@ All scripts need python3. The checks also need node, npm and git. Tools are pinn
 |---|---|
 | `scripts/check.py` | The gate. Runs stages, writes `findings/<stage>.jsonl`, prints the verdict. `--spec [NAME=]PATH` (repeatable) and `--stage generate\|spec\|copies\|catalog\|breaking\|coverage\|runtime\|project` for a quick, partial check; `--runtime-url` to probe a running instance; `--format json` for agents and CI; `--emit-only` to write findings without a verdict |
 | `scripts/local_check.py` | What a developer runs: `check.py` + error codes + migrations, then writes the report. `--spec` for one file, `--runtime-url` for the runtime stage, `--root`, `--migrations <dir>`, `--probe` and `--review` (files for the [report](../README.md#report)), `--report-dir`, `--no-report`. Run inside this repo, the error codes step reads the samples' business codes from `docs/catalog.example.yaml` |
-| `scripts/trend.py` | Better or worse than last time: records one reading per run in `.api-standards/history.jsonl` and compares it. See [Trend](#trend) |
+| `scripts/trend.py` | Better or worse than last time: records one reading per run in `api-standards/out/history.jsonl` and compares it. See [Trend](#trend) |
 | `scripts/runtime_check.py`, `scripts/runtime_canary.py` | The [runtime stage](#runtime-stage), and its fake service (canary, tests, demo) |
 | `scripts/gate.py` | The verdict over every `findings/*.jsonl`: Group 1 fails, Group 2 fails unless an approved, unexpired waiver matches, Group 3 is printed. Run by `check.py`; can be run alone after `check.py --emit-only` |
 | `scripts/init.py` | One-command setup of a service repo (see [How](../README.md#how)) |
@@ -63,7 +63,7 @@ A tool failure becomes a finding `ENG-001` and fails the run: there is no `|| tr
 
 ### Breaking changes (API-11)
 
-`standards/breaking-changes.yaml` (`paths.breaking_changes`) lists the breaking changes that owners accepted. Group 1 is never waived, so this is not the waiver book: an approval names **one kind of change** and the operations it covers, so it cannot cover more than it was written for.
+`api-standards/breaking-changes.yaml` (`paths.breaking_changes`) lists the breaking changes that owners accepted. Group 1 is never waived, so this is not the waiver book: an approval names **one kind of change** and the operations it covers, so it cannot cover more than it was written for.
 
 ```yaml
 approvals:
@@ -82,10 +82,10 @@ An approval that matches nothing, or has expired, is reported as a note: remove 
 
 ```bash
 python3 <api-standards>/scripts/local_check.py
-python3 <api-standards>/scripts/trend.py          # reads .api-standards/report.json
+python3 <api-standards>/scripts/trend.py          # reads api-standards/out/report.json
 ```
 
-`trend.py` also reads the output of `check.py --format json` (`--report result.json`); run it right after, since that output has no commit and no time. Each run appends one line to `.api-standards/history.jsonl` (earlier lines are never rewritten): commit, `standards_version`, verdict, finding counts by rule, module and kind of fix, the steps that ran, and the waivers that expire within 3 days. A waived finding is still counted, so a waiver never looks like a fix.
+`trend.py` also reads the output of `check.py --format json` (`--report result.json`); run it right after, since that output has no commit and no time. Each run appends one line to `api-standards/out/history.jsonl` (earlier lines are never rewritten): commit, `standards_version`, verdict, finding counts by rule, module and kind of fix, the steps that ran, and the waivers that expire within 3 days. A waived finding is still counted, so a waiver never looks like a fix.
 
 The comparison is with the last reading of the **same rules** (`standards_version`, and a hash of the registry, the Spectral ruleset and `tools.lock`) from the same kind of input, skipping `incomplete` ones:
 
@@ -108,9 +108,9 @@ A report with no findings at all because the spec step did not finish gives no r
 | Command | Does | Writes | Exit |
 |---|---|---|---|
 | `status` (default) | Checklist: done, missing or to look at, each with the command that fixes it. Runs no code of the service; `--json` for agents | Nothing | 0 |
-| `scan` | Inventory of routes, specs, tables (audit columns, `tenant_id`), error codes, the service's own standard and ontology files, and the routes compared with the spec operations | `.api-standards/onboard/inventory.json` | 0; 2 when a source it was pointed at cannot be read |
-| `questions` | The questions only the owner can decide (`--format markdown` for a sheet; `--all` also shows the answered ones, to change one) | `.api-standards/onboard/pending.json` | 0 |
-| `answer --file <answers.json>` | Records the choices; all or none, and a stale or unknown fingerprint is refused | `standards/onboarding.yaml`, to commit | 0; 2 when refused |
+| `scan` | Inventory of routes, specs, tables (audit columns, `tenant_id`), error codes, the service's own standard and ontology files, and the routes compared with the spec operations | `api-standards/out/onboard/inventory.json` | 0; 2 when a source it was pointed at cannot be read |
+| `questions` | The questions only the owner can decide (`--format markdown` for a sheet; `--all` also shows the answered ones, to change one) | `api-standards/out/onboard/pending.json` | 0 |
+| `answer --file <answers.json>` | Records the choices; all or none, and a stale or unknown fingerprint is refused | `api-standards/onboarding.yaml`, to commit | 0; 2 when refused |
 
 - **Declared commands only.** `scan` runs `--routes-command` and `--error-codes-command`, or `service.*` of the config. A command that names a path outside the service (absolute, `~` or `..`) is used for the scan and not recorded. It does not guess routes from the code itself.
 - **A source is `READ`, `NOT RUN` or `ERROR`**, with the reason. A spec that was named and is missing, a file that starts like a spec and does not parse, or a reference that cannot be followed is `ERROR`. `NOT RUN` is not "none", and `READ` is what could be read, not proof that it is everything.
@@ -118,16 +118,34 @@ A report with no findings at all because the spec step did not finish gives no r
 - **Questions** come from evidence: `tenancy`, `spec-files`, `rule-conflict` (the service differs on the wire from Group 1 rules: error format, the `data` + `pagination` envelope, field or path parameter case, routes without `/v<n>`; read from specs and the route list, not from handler code; `scan` and `questions` say what could not be read, e.g. error responses with no body in the spec), `own-standard`, `infra-routes`, `resource-nouns`. Similar names are never linked, so "one resource under two names" or "two codes with one meaning" stay with the independent review.
 - **`init.py` follows the answers.** It refuses while a question is open (whether or not `questions` was run), while the scan has an `ERROR`, in a checkout that has the answers but no inventory and no config yet (run `scan`), when `--tenancy` contradicts the answer, after `rule-conflict: wait`, and `--ci` after `rule-conflict: trial`. A new config takes `tenancy`, `specs`, `plural_allowlist`, `service.infra_routes` and the declared commands from them. A service that never ran `onboard.py` is set up as before.
 
+## Where a service keeps the files
+
+| In `api-standards/` | What |
+|---|---|
+| `config.yaml` | Every input of the checks ([Configuration](#configuration)) |
+| `common.yaml` | The shared schemas, a [managed copy](#managed-copies) |
+| `errors.yaml` | The service's own business error codes |
+| `waivers.yaml`, `breaking-changes.yaml` | What an owner accepted |
+| `onboarding.yaml` | The owner's answers during [onboarding](#onboarding) |
+| `print-routes/` | The route command, copied from a [recipe](../examples/routes/README.md) |
+| `out/` | Reports and the inventory. Not committed |
+
+Outside the folder, because a tool reads them from a fixed place: `AGENTS.md`, `CLAUDE.md`, `.gitignore` and the files under `.github/`; and `findings/` (not committed), where both tiers write for the same gate. The service's own specs stay where they are.
+
+Not in `v1.9.0`: a workflow pinned to that tag does not find `api-standards/config.yaml`, so set up a new service from a release that has the folder.
+
+A service set up before the folder has `api-standards.config.yaml` at its root, or a file of ours at an old place when it ran on the defaults, and keeps its places: `api/common.yaml`, `errors/catalog.yaml`, `standards/`, `.api-standards/` and `findings/`. Nothing has to move. To move, move the files, change the `$ref`s to `common.yaml` in the specs and `paths` in the config, and run `sync_copies.py --write`. A service with both configs is refused, unless `--config` names one.
+
 ## Configuration
 
-`api-standards.config.yaml` at the service root holds every input of the checks, so a local run and CI use the same settings (template: [docs/api-standards.config.example.yaml](api-standards.config.example.yaml)). It describes the project; it cannot turn rules off or relax them. Unknown keys fail the check.
+`api-standards/config.yaml` holds every input of the checks, so a local run and CI use the same settings (template: [docs/api-standards.config.example.yaml](api-standards.config.example.yaml)). It describes the project; it cannot turn rules off or relax them. Unknown keys fail the check.
 
 | Key | Meaning |
 |---|---|
 | `version` | `2` (version 1, with only `tenancy`, `plural_allowlist` and `session_cookie_name`, is still read) |
 | `standards_version`, `standards_repo` | The api-standards tag the service uses (must equal this checkout's `VERSION`, else exit 2) and its `owner/name` |
 | `specs` | One or more `{name, path}`; the name prefixes targets in the waiver book. Default `api` = `api/openapi.yaml` |
-| `paths` | `common_schema` (`api/common.yaml`), `catalog` (`errors/catalog.yaml`), `waivers` (`standards/waivers.yaml`, the Group 2 waiver book of both tiers), `exceptions` (`api/exceptions.yaml`, the register before `v1.4.0`: an entry left there fails the gate) |
+| `paths` | `common_schema` (`api-standards/common.yaml`), `catalog` (`api-standards/errors.yaml`), `waivers` (`api-standards/waivers.yaml`, the Group 2 waiver book of both tiers), `breaking_changes` (`api-standards/breaking-changes.yaml`), `exceptions` (`api/exceptions.yaml`, the register before `v1.4.0`: an entry left there fails the gate) |
 | `base_branch` | Branch for the released-error-codes comparison (default `main`) |
 | `required_stages` | Extra stages the gate must see findings for |
 | `tenancy` | `multi` (default: `tenant_id` required on every business table) or `single` |
@@ -165,7 +183,7 @@ The requests are hostile on purpose. A host that is not local is refused unless 
 The runtime stage gates nine rules on a running instance; a probe shows a person everything a running API answers, from scenarios written for one service:
 
 1. Copy `examples/probe_example.py`, a worked example for one service, and change the scenarios for yours. It uses `scripts/probe_lib.py`, which records requests and responses and applies the checks that hold for any response (status, headers, envelope, error shape, formats).
-2. Run the probe against a **local, disposable** instance with test data: it sends invalid and hostile requests on purpose. Save the result as `.api-standards/probe-result.json`. One probe per module is fine: `Probe.save(path, append=True)` adds to the same file.
+2. Run the probe against a **local, disposable** instance with test data: it sends invalid and hostile requests on purpose. Save the result as `api-standards/out/probe-result.json`. One probe per module is fine: `Probe.save(path, append=True)` adds to the same file.
 3. Run `local_check.py`: each module page now shows, per API, the calls the probe made and what came back.
 
 The runtime stage needs a session to get past `401`: a test cookie in `runtime.cookie_env`, or, for an API its clients reach with a bearer token (`HDR-003`), a test token in `runtime.bearer_env`. Both variables are read whatever `runtime.auth` says, so unset the one you do not mean to send. With `runtime.start_command` the instance only exists during the check, so `runtime.login_command` logs in once it answers and prints the session. A run may hold both, each in its own variable. Every request carries one credential: the scheme the operation's `security` accepts, and the one `runtime.auth` names when the operation accepts both or the spec does not say. `runtime.login_command` prints the credential of `runtime.auth`; the other comes from its variable. An operation that accepts only a scheme the run has no credential for is probed without a session, answers `401` and is reported as not reached (`ENG-001`); when the run holds the other credential, a note names those operations. A token issuer (`x-token-issuer: true`) is never sent the cookie.
@@ -178,7 +196,7 @@ To run the probes with the check, in one command, set `runtime.probe_command` (s
 
 ## Waivers (Group 2)
 
-A Group 2 finding passes only with a waiver in `standards/waivers.yaml` (template: [docs/waivers.example.yaml](waivers.example.yaml)) with `id`, `rule`, `target`, `reason`, `compensating`, `approved_by`, `created` and `expires`. One book serves both tiers: the conventions rules here and the framework's Group 2 criteria (`API-xx`). A waiver lasts at most 14 days and names a compensating control; past `expires` the finding fails again. The `target` is `<spec name>:<path in the spec>` (for example `api:paths./v1/tenant-settings.put`), `src:<file>` or an action id, matched as a prefix on whole segments. Group 1 and `ENG-*` codes are never waived. CODEOWNERS makes a backend lead approve every change to the book. **An AI does not add waivers: it asks the user.**
+A Group 2 finding passes only with a waiver in `api-standards/waivers.yaml` (template: [docs/waivers.example.yaml](waivers.example.yaml)) with `id`, `rule`, `target`, `reason`, `compensating`, `approved_by`, `created` and `expires`. One book serves both tiers: the conventions rules here and the framework's Group 2 criteria (`API-xx`). A waiver lasts at most 14 days and names a compensating control; past `expires` the finding fails again. The `target` is `<spec name>:<path in the spec>` (for example `api:paths./v1/tenant-settings.put`), `src:<file>` or an action id, matched as a prefix on whole segments. Group 1 and `ENG-*` codes are never waived. CODEOWNERS makes a backend lead approve every change to the book. **An AI does not add waivers: it asks the user.**
 
 Up to `v1.3.0`, tier 1 used a separate register, `api/exceptions.yaml`, with a `review_date` and no time limit. It is no longer read: an entry left there fails the gate (exit 2) until it is moved to the waiver book.
 
@@ -190,7 +208,7 @@ Every file that can turn a project rule off lives in **one directory**, `project
 
 | File in the service | Template | Role |
 |---|---|---|
-| `project_rules` in `api-standards.config.yaml` | [config example](api-standards.config.example.yaml) | `prefix` (three capital letters, e.g. `ACM`), `dir`, the paths below, optional `checks` |
+| `project_rules` in `api-standards/config.yaml` | [config example](api-standards.config.example.yaml) | `prefix` (three capital letters, e.g. `ACM`), `dir`, the paths below, optional `checks` |
 | `doc`, e.g. `standards/project/rules.md` | [docs/project-rules.example.md](project-rules.example.md) | Rule text, one heading per code (`ACM-001`); the AI reads it with `rules.md` |
 | `registry`, e.g. `standards/project/registry.yaml` | [docs/project-registry.example.yaml](project-registry.example.yaml) | Group, scan and title per code; Spectral ids |
 | `spectral_ruleset` (optional) | [docs/project.spectral.example.yaml](project.spectral.example.yaml) | Spec rules (YAML or JSON), run on every spec in stage `project.spec`; custom functions and local `extends` inside `dir` |
@@ -211,10 +229,10 @@ A service keeps copies of a few files from this repo. `scripts/sync_copies.py --
 
 | Copy in the service | Source here | How it is kept in step |
 |---|---|---|
-| `api/common.yaml` | `schemas/v1/common.yaml` | Identical (GEN-002) |
+| `api-standards/common.yaml` | `schemas/v1/common.yaml` | Identical (GEN-002) |
 | `AGENTS.md` (or `CLAUDE.md`) | `AGENTS.md` | Managed block: identical between the begin and end markers; anything outside is the project's own |
 | `.github/pull_request_template.md` | `docs/pull_request_template.md` | Managed block; links point to the service's `standards_repo` at its version |
-| `.github/CODEOWNERS` | `docs/CODEOWNERS.example` | Every protected path, every spec and the project rules directory in the config, is listed with an owner; the owners are the project's own |
+| `.github/CODEOWNERS` | `docs/CODEOWNERS.example` | Every protected path, every spec and the project rules directory in the config, is listed with an owner; the owners are the project's own. New lines name the account of the service's `origin` remote; without one they stay `@my-org/...` for a person to replace |
 
 The shared error codes are not copied: `check_error_codes.py` reads them from this repo.
 
@@ -232,7 +250,7 @@ The workflow has two jobs and runs the same commands as a developer machine, so 
 | `contract` | `scripts/check.py --config <config_path>` | GEN-001, GEN-002, Spectral rules, managed copies, error codes (ERR-002, ERR-003 against the base branch), Group 2 waivers; with `ontology` in the config, stage `base.generate`; with `runtime` in the config, the runtime stage (the optional secret `runtime_session_cookie` becomes `API_STANDARDS_SESSION_COOKIE`) |
 | `migrations` | `scripts/check_migrations.py` | REL-002 |
 
-Its inputs are `standards_repo`, `standards_ref` (must equal `standards_version` in the config), `config_path` and `migrations_dir`. The specs, paths and base branch come from `api-standards.config.yaml`, not from the workflow. Exit 1 (violations) and exit 2 (the check could not run) both fail the job.
+Its inputs are `standards_repo`, `standards_ref` (must equal `standards_version` in the config), `config_path` and `migrations_dir`. The specs, paths and base branch come from the service's config, not from the workflow. Exit 1 (violations) and exit 2 (the check could not run) both fail the job.
 
 CI blocks merges only when the jobs are set as **required checks** in branch protection (applied to admins too). `self-test.yml` runs on every pull request and push to `main` of this repo; `api-checks.yml` has not yet been called from a service repo.
 

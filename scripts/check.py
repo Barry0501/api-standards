@@ -15,11 +15,11 @@ Stages, each writing findings/<stage>.jsonl:
     base.generate   only with `ontology` in the config, and then required: the ontology is valid (ONT-xxx), and the
                     specs generated from it are exactly what it gives and are listed under `specs` (GEN-001)
     base.spec       Spectral: OpenAPI structure + the conventions ruleset, per spec; plus the canary
-    base.copies     managed copies: api/common.yaml (GEN-002), AGENTS.md, PR template, CODEOWNERS (ENG-003)
+    base.copies     managed copies: common.yaml (GEN-002), AGENTS.md, PR template, CODEOWNERS (ENG-003)
     base.catalog    error codes: spec + service code vs the shared and the service catalog, and vs the catalog
                     at the merge base with base_branch (ERR-002, ERR-003)
     framework.breaking  API-11: each spec against the same spec at the merge base (oasdiff, pinned in tools.lock); a breaking
-                    change is a finding unless a new major version carries it or standards/breaking-changes.yaml
+                    change is a finding unless a new major version carries it or breaking-changes.yaml
                     approves it. Tier 2 code, run as a subprocess. Without a merge base or without oasdiff it is NOT RUN
                     (a note, and exit 2 when it is in required_stages), never a pass
     base.coverage   the routes the code serves (service.routes_command) vs the operations of the specs, both ways
@@ -168,7 +168,7 @@ def base_ref(ctx: Ctx) -> tuple[str | None, str | None]:
             ref = "FETCH_HEAD"
     if ref is None:
         ctx._base = (None, f"base_branch '{branch}' cannot be resolved in this git repo (tried {branch}, origin/{branch}, "
-                           f"and one git fetch); set base_branch in api-standards.config.yaml or fetch the branch")
+                           f"and one git fetch); set base_branch in the config or fetch the branch")
         return ctx._base
     mb = git(ctx, "merge-base", "HEAD", ref)
     sha = mb.stdout.strip() if mb.returncode == 0 and mb.stdout.strip() else git(ctx, "rev-parse", ref).stdout.strip()
@@ -325,15 +325,25 @@ def base_spec_paths(ctx: Ctx, base_root: Path) -> list[str]:
     """The specs the service listed at the merge base, so a spec that was removed is not missed. When the config of the
     base cannot be read, the specs of this run are all there is."""
     mine = [s["rel"] for s in ctx.specs_ok]
-    cfg_file = base_root / (ctx.config_path.name if ctx.config_path else project_config.DEFAULT_PATH)
-    if ctx.cli_specs or not cfg_file.is_file():
+    if ctx.cli_specs:
         return mine
     try:
-        base_cfg, _ = project_config.load_full(cfg_file)
+        base_cfg = base_config(ctx, base_root)
     except project_config.ConfigError:
         ctx.notes.append("framework.breaking: the config at the merge base could not be read, so a removed spec is not seen")
         return mine
-    return sorted(set(mine) | {s["path"] for s in base_cfg["specs"]})
+    return sorted(set(mine) | {s["path"] for s in base_cfg["specs"]}) if base_cfg else mine
+
+
+def base_config(ctx: Ctx, base_root: Path) -> dict | None:
+    """The config at the merge base, wherever the service kept it then: it may have moved its files since."""
+    here = []
+    if ctx.config_path and ctx.config_path.is_relative_to(ctx.root.resolve()):
+        here = [ctx.config_path.relative_to(ctx.root.resolve())]
+    for rel in here + [Path(project_config.FOLDER_CONFIG), Path(project_config.DEFAULT_PATH)]:
+        if (base_root / rel).is_file():
+            return project_config.load_full(base_root / rel)[0]
+    return None
 
 
 # ---------- stage 1: spec (Spectral) ----------
@@ -545,6 +555,7 @@ def stage_copies(ctx: Ctx) -> list[dict]:
                                                  "pull_request_template.md", "docs/pull_request_template.md"])
     codeowners = sync_copies.first_existing(root, [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"])
     common = root / ctx.cfg["paths"]["common_schema"]
+    places = sync_copies.places_of(ctx.config_path, ctx.cfg)
     checks = [
         ("GEN-002", "common-schema", common,
          sync_copies.exact("shared schemas", STANDARDS / "schemas/v1/common.yaml", common, ref, False)),
@@ -555,7 +566,7 @@ def stage_copies(ctx: Ctx) -> list[dict]:
         ("ENG-003", "codeowners", codeowners,
          sync_copies.protected_paths("review gate", STANDARDS / "docs/CODEOWNERS.example", codeowners, repo, ref, False,
                                      [s["rel"] for s in ctx.specs if not Path(s["rel"]).is_absolute()],
-                                     project_config.project_files(ctx.cfg), ctx.root)),
+                                     project_config.project_files(ctx.cfg), ctx.root, places)),
     ]
     fix = (f"to fix: python3 {STANDARDS}/scripts/sync_copies.py --write --repo {repo} --ref {ref}, "
            "then review and commit")
@@ -615,9 +626,13 @@ def stage_catalog(ctx: Ctx) -> list[dict]:
     sha, why = base_ref(ctx)
     if sha is not None:
         try:
-            base_file = base_tree(ctx, sha) / own_rel
+            base_root = base_tree(ctx, sha)
+            base_file = base_root / own_rel
+            if not base_file.exists():   # the catalog may have been somewhere else then
+                then = base_config(ctx, base_root)
+                base_file = base_root / then["paths"]["catalog"] if then else base_file
             base = check_error_codes.load_catalog(base_file) if base_file.exists() else {}
-        except (run_tool.ToolFailure, yaml.YAMLError) as e:
+        except (run_tool.ToolFailure, yaml.YAMLError, project_config.ConfigError) as e:
             out.append(engine.engine_failure("git", f"reading {own_rel} at {sha[:12]}: {e}"))
     elif why == "not-git":
         ctx.notes.append("base.catalog: not a git repo, so ERR-003 (released codes are kept) is not compared")
@@ -865,7 +880,7 @@ def run_stage(ctx: Ctx, name: str, func) -> list[dict]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--root", type=Path, default=Path("."), help="service repo root (default: current directory)")
-    ap.add_argument("--config", type=Path, help="default: <root>/api-standards.config.yaml")
+    ap.add_argument("--config", type=Path, help="default: <root>/api-standards/config.yaml, else api-standards.config.yaml")
     ap.add_argument("--spec", action="append", default=[], metavar="[NAME=]PATH",
                     help="spec to check, repeatable; replaces 'specs' of the config")
     ap.add_argument("--stage", action="append", choices=STAGES, default=[],
@@ -880,8 +895,8 @@ def main() -> int:
     args = ap.parse_args()
 
     root = args.root.resolve()
-    config_path = args.config or root / project_config.DEFAULT_PATH
     try:
+        config_path = args.config or project_config.config_path(root)
         cfg, source = project_config.load_full(config_path)
         if args.spec:
             cfg["specs"] = parse_cli_specs(args.spec)

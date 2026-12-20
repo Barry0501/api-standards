@@ -90,19 +90,21 @@ fixes:
       List every response field in `required`. An optional value is typed `[string, "null"]` and returned as `null`,
       never omitted; an empty list is `[]`.
   ERR-001:
-    how: Give every 4xx and 5xx response the shared error response.
+    how: >-
+      Give every 4xx and 5xx response the shared error response. The `$ref` is the path from the spec to the service's
+      copy of `common.yaml`.
     example: |
       "404": { $ref: "./common.yaml#/components/responses/Error" }
   ERR-002:
     how: >-
-      Add the code to this service's `errors/catalog.yaml` (UPPER_SNAKE_CASE, starting with the resource name), or use a
+      Add the code to this service's error catalog (`api-standards/errors.yaml`, or `paths.catalog`) (UPPER_SNAKE_CASE, starting with the resource name), or use a
       shared code instead.
     example: |
       codes:
         ORDER_ALREADY_SHIPPED: { http: 409, meaning: "Order has been handed to the carrier" }
   ERR-003:
     how: >-
-      Put back the code that was removed or changed in `errors/catalog.yaml`. To retire a released code set
+      Put back the code that was removed or changed in the service's error catalog. To retire a released code set
       `deprecated: true`; never delete it or change its HTTP status.
   ERR-004:
     how: >-
@@ -139,7 +141,7 @@ fixes:
   HDR-003:
     how: >-
       Declare the session as a cookie scheme named `__Host-<session_cookie_name>` (`type: apiKey`, `in: cookie`;
-      `session_cookie_name` is in `api-standards.config.yaml`). For clients that are not browsers (MCP server, mobile
+      `session_cookie_name` is in the api-standards config). For clients that are not browsers (MCP server, mobile
       app, another service) you may also declare a bearer scheme (`type: http`, `scheme: bearer`); no other scheme is
       allowed. Each security requirement names exactly one scheme: list both to open an operation to both channels.
       Mark every endpoint that needs no login with `x-public: true` next to `security: []`. Only a `POST` marked
@@ -250,7 +252,7 @@ fixes:
     decision: true
     how: >-
       A segment that names a collection must be a plural noun (`/orders`). For an uncountable or singleton name that
-      really is the resource (`me`, `settings`) add it to `plural_allowlist` in `api-standards.config.yaml`. A first
+      really is the resource (`me`, `settings`) add it to `plural_allowlist` in the api-standards config. A first
       segment that only groups resources (`admin` in `/admin/orders`) goes in `path_prefixes` instead. Endpoints
       that are not resources (`/health`, `/auth/login`) are a decision for the team: this is Group 1, so no waiver is
       possible; either reshape the path (for example `/sessions`) or add the word to the allowlist on purpose.
@@ -271,7 +273,7 @@ fixes:
     how: Nest at most 2 resource levels. Flatten the path and filter with a query parameter instead.
   ENG-003:
     how: >-
-      A file copied from api-standards (`api/common.yaml`, `AGENTS.md`, the PR template, CODEOWNERS) differs from the
+      A file copied from api-standards (`common.yaml`, `AGENTS.md`, the PR template, CODEOWNERS) differs from the
       version this service uses. Run `sync_copies.py --write --repo <owner>/api-standards --ref <version>` from the service
       root, review the change and commit it. Never edit a managed block by hand.
   ENG-004:

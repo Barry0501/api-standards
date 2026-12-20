@@ -22,7 +22,9 @@ import re
 import sys
 from pathlib import Path
 
-DEFAULT_PATH = "api-standards.config.yaml"
+DEFAULT_PATH = "api-standards.config.yaml"   # a service set up before the api-standards/ folder
+FOLDER = "api-standards"                      # where a service keeps the files of api-standards
+FOLDER_CONFIG = f"{FOLDER}/config.yaml"
 DEFAULTS = {
     "version": 1,
     # multi: every business table has tenant_id (REL-002); single: tenant_id is not required.
@@ -54,6 +56,9 @@ V2_PATHS = {
     # The tier 1 register before v1.4.0: read only so that an entry left in it fails the gate (exit 2).
     "exceptions": "api/exceptions.yaml",
 }
+# The defaults when the config is api-standards/config.yaml: everything next to it.
+FOLDER_PATHS = {**V2_PATHS, "common_schema": f"{FOLDER}/common.yaml", "catalog": f"{FOLDER}/errors.yaml",
+                "waivers": f"{FOLDER}/waivers.yaml", "breaking_changes": f"{FOLDER}/breaking-changes.yaml"}
 V2_SERVICE = {"routes_command": None, "error_codes_command": None, "infra_routes": []}
 # Stage base.runtime (scripts/runtime_check.py): a running, disposable instance of the service.
 V2_RUNTIME = {"base_url": None, "start_command": None, "start_timeout_seconds": 60, "origin": None,
@@ -142,7 +147,7 @@ def validate_specs(specs) -> list:
     return out
 
 
-def validate_v2(raw: dict) -> dict:
+def validate_v2(raw: dict, paths: dict = V2_PATHS) -> dict:
     unknown = sorted(set(raw) - set(V2_DEFAULTS))
     if unknown:
         raise ConfigError(f"unknown key(s): {', '.join(unknown)}; allowed: {', '.join(V2_DEFAULTS)}")
@@ -163,7 +168,7 @@ def validate_v2(raw: dict) -> dict:
         raise ConfigError(f"path_prefixes entries must be lowercase kebab-case URL segments, without /: {', '.join(bad)}")
     cfg["path_prefixes"] = sorted(set(prefixes))
     cfg["specs"] = validate_specs(cfg["specs"])
-    cfg["paths"] = _mapping(cfg["paths"], "paths", V2_PATHS)
+    cfg["paths"] = _mapping(raw.get("paths"), "paths", paths)
     for k, v in cfg["paths"].items():
         if not isinstance(v, str) or not v:
             raise ConfigError(f"paths.{k} must be a file path")
@@ -309,6 +314,55 @@ def project_files(cfg: dict) -> list[str]:
     return [pr["dir"] + "/"] if pr else []
 
 
+# What a service on the defaults of before the folder has, with or without a config file: the file, and what shows it
+# is ours rather than a file of the service's own with the same name.
+LEGACY_MARKS = (("paths", "catalog", r"^codes\s*:"), ("paths", "waivers", r"^waivers\s*:"),
+                ("paths", "breaking_changes", r"^approvals\s*:"),
+                ("paths", "common_schema", r"^\s*title: API Standards — shared schemas\s*$"))
+
+
+def is_legacy(root) -> bool:
+    """A service set up before the api-standards/ folder: its files stay where they were."""
+    root = Path(root)
+    if (root / DEFAULT_PATH).is_file():
+        return True
+    if (root / FOLDER_CONFIG).is_file():
+        return False
+    for _, key, mark in LEGACY_MARKS:
+        path = root / V2_PATHS[key]
+        if path.is_file() and re.search(mark, path.read_text(encoding="utf-8", errors="replace"), re.M):
+            return True
+    return False
+
+
+def onboard_dir(root) -> Path:
+    """Where onboard.py writes its inventory, relative to the service."""
+    return (Path(".api-standards") if is_legacy(root) else Path(FOLDER) / "out") / "onboard"
+
+
+def answers_path(root) -> Path:
+    """The owner's onboarding answers, committed; relative to the service."""
+    return Path("standards" if is_legacy(root) else FOLDER) / "onboarding.yaml"
+
+
+def config_path(root) -> Path:
+    """The config of a service: api-standards/config.yaml, else api-standards.config.yaml (which may not exist)."""
+    new, old = Path(root) / FOLDER_CONFIG, Path(root) / DEFAULT_PATH
+    if new.is_file() and old.is_file():
+        raise ConfigError(f"both {FOLDER_CONFIG} and {DEFAULT_PATH} exist: keep one")
+    return new if new.is_file() else old
+
+
+def default_paths(path) -> dict:
+    p = Path(path)
+    return FOLDER_PATHS if (p.parent.name, p.name) == (FOLDER, "config.yaml") else V2_PATHS
+
+
+def output_dir(root) -> Path:
+    """Where the report and the other machine output go, relative to the service root. Never committed."""
+    return Path(FOLDER) / "out" if (Path(root) / FOLDER_CONFIG).is_file() else Path(".api-standards")
+
+
 def load_full(path) -> tuple[dict, str]:
     """The config in the version 2 shape, for check.py and gate.py, and where it came from.
 
@@ -329,12 +383,12 @@ def load_full(path) -> tuple[dict, str]:
         raise ConfigError(f"{path}: the config must be a YAML mapping")
     try:
         if raw.get("version", 1) == 2:
-            return validate_v2(raw), str(path)
+            return validate_v2(raw, default_paths(path)), str(path)
         v1 = validate(raw)
     except ConfigError as e:
         raise ConfigError(f"{path}: {e}") from e
     return {**_fresh(V2_DEFAULTS), "version": 1, "tenancy": v1["tenancy"], "plural_allowlist": v1["plural_allowlist"],
-            "session_cookie_name": v1["session_cookie_name"]}, str(path)
+            "session_cookie_name": v1["session_cookie_name"], "paths": dict(default_paths(path))}, str(path)
 
 
 def validate(raw) -> dict:
@@ -375,7 +429,7 @@ def load(path) -> dict:
         raise ConfigError(f"{path} is not valid YAML: {e}") from e
     try:
         if isinstance(raw, dict) and raw.get("version") == 2:
-            return validate_v2(raw)
+            return validate_v2(raw, default_paths(path))
         return validate(raw)
     except ConfigError as e:
         raise ConfigError(f"{path}: {e}") from e
@@ -396,11 +450,12 @@ def ruleset_module(cfg: dict, rules_module: str = "./rules.mjs") -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default=DEFAULT_PATH, help=f"project config file (default {DEFAULT_PATH}; missing = defaults)")
+    ap.add_argument("--config", help=f"project config file (default: {FOLDER_CONFIG}, else {DEFAULT_PATH}; missing = defaults)")
     ap.add_argument("--emit-ruleset", type=Path, help="write a Spectral ruleset applying the config to this path")
     args = ap.parse_args()
 
     try:
+        args.config = args.config or str(config_path("."))
         cfg = load(args.config)
     except ConfigError as e:
         print(f"api-standards config error: {e}")
