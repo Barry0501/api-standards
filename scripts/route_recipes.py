@@ -2,7 +2,7 @@
 set service.routes_command for the stage base.coverage instead of writing the command from nothing.
 
 A recipe is detected from the service's own dependency files at the repo root: go.mod, package.json, and
-pyproject.toml / requirements*.txt / Pipfile / setup.cfg.
+pyproject.toml / requirements*.txt / Pipfile / setup.cfg, and Cargo.toml (root and crates/*).
 """
 import json
 import re
@@ -28,6 +28,8 @@ RECIPES = {
     "django": ("Django", "django_routes.py", "scripts/print_routes.py",
                "DJANGO_SETTINGS_MODULE=project.settings python3 scripts/print_routes.py",
                "set DJANGO_SETTINGS_MODULE to your settings module"),
+    "axum": ("Axum", "axum_routes.py", "scripts/print_routes.py", "python3 scripts/print_routes.py src",
+             "name the source folders that register routes (e.g. crates/api/src)"),
 }
 # Frameworks seen but without a recipe yet: say so instead of staying silent.
 NO_RECIPE = {"@nestjs/core": "NestJS", "fastify": "Fastify", "spring-boot": "Spring Boot", "fiber": "Fiber"}
@@ -67,6 +69,9 @@ def detect(root: Path) -> list[str]:
             found.append(key)
     if any(_read(p).find("spring-boot") >= 0 for p in (root / "pom.xml", root / "build.gradle", root / "build.gradle.kts")):
         found.append("spring-boot")
+    cargo = [root / "Cargo.toml", *sorted(root.glob("crates/*/Cargo.toml"))]
+    if any(re.search(r"^\s*(axum\s*[=.]|\[[\w.-]*dependencies\.axum\])", _read(p), re.M) for p in cargo):
+        found.append("axum")
     return list(dict.fromkeys(found))
 
 

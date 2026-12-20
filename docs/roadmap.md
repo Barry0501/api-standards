@@ -80,6 +80,20 @@ What a go does not say yet:
 - It is proven on one module that fits the supported subset. Public actions, search and derived filters, summaries, `decimal`, `time`, `money` that may be null, and input entries with `field` or `of` are refused as "not supported yet". The real module of the 2026-12-14 trial uses several of them, so they come before the trial in phase 4.
 - A name in the ontology that breaks a convention (an output field called `token`, a command verb ending in "s") is found only after generating, as a tier 1 finding on the generated spec. `check_ontology.py` does not say it first.
 
+## Onboard, stage 1
+
+Step 1 of [purpose.md](purpose.md), "read what the project already has", following the onboarding of design-os: diagnose without writing, inventory by machine, ask the owner, and let the existing setup command write. Commands: [reference.md](reference.md#onboarding).
+
+| Done when | How it is checked |
+| --- | --- |
+| The checklist writes nothing and runs no code of the service | `scripts/test_onboard.py` |
+| A source that could not be read is `NOT RUN` or `ERROR`, never an empty success (R-065) | `scripts/test_onboard.py` |
+| Setup is refused while an owner question is open (R-064) | `scripts/test_onboard.py` |
+| An agent asks the owner's questions and answers none itself (R-066) | Review of `skills/onboard` |
+| The inventory of one module of a real service is read and its owner answers the questions | Not done |
+
+Not in stage 1: compiling what was read into the ontology, converting a service's own ontology, and reading routes with a model.
+
 ## Work, by priority
 
 | Priority | Work | Why here | Can run in parallel |

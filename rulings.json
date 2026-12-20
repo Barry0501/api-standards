@@ -1312,6 +1312,42 @@
           "at": "2026-12-20"
         }
       ]
+    },
+    {
+      "id": "R-064",
+      "category": "onboarding",
+      "text": "Onboarding reads and asks; it never writes the setup of a service. scripts/init.py writes it, and refuses while an owner question is open.",
+      "scope": "global",
+      "status": "draft",
+      "since": "2026-12-20",
+      "source": [
+        "docs/roadmap.md#onboard-stage-1"
+      ],
+      "verified_by": "scripts/test_onboard.py::test_init_refuses_while_a_question_is_open_even_if_it_was_never_asked; review"
+    },
+    {
+      "id": "R-065",
+      "category": "onboarding",
+      "text": "Onboarding runs only a command a person declared, and a source it could not read is NOT RUN or ERROR, never an empty success.",
+      "scope": "global",
+      "status": "draft",
+      "since": "2026-12-20",
+      "source": [
+        "docs/roadmap.md#onboard-stage-1"
+      ],
+      "verified_by": "scripts/test_onboard.py::test_scan_without_a_source_says_not_run_never_empty_success; review"
+    },
+    {
+      "id": "R-066",
+      "category": "onboarding",
+      "text": "An agent asks the owner the questions of onboarding and never answers one itself.",
+      "scope": "global",
+      "status": "draft",
+      "since": "2026-12-20",
+      "source": [
+        "docs/roadmap.md#onboard-stage-1"
+      ],
+      "verified_by": "review"
     }
   ]
 }

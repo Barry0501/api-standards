@@ -16,6 +16,7 @@ All scripts need python3. The checks also need node, npm and git. Tools are pinn
 | `scripts/runtime_check.py`, `scripts/runtime_canary.py` | The [runtime stage](#runtime-stage), and its fake service (canary, tests, demo) |
 | `scripts/gate.py` | The verdict over every `findings/*.jsonl`: Group 1 fails, Group 2 fails unless an approved, unexpired waiver matches, Group 3 is printed. Run by `check.py`; can be run alone after `check.py --emit-only` |
 | `scripts/init.py` | One-command setup of a service repo (see [How](../README.md#how)) |
+| `scripts/onboard.py` | Reads an existing service before its setup: see [Onboarding](#onboarding) |
 | `scripts/route_recipes.py` | Detects the service's framework for `init.py` and names the [route recipe](../examples/routes/README.md) to copy for `service.routes_command` |
 | `scripts/sync_copies.py` | `--write` creates or updates the [managed copies](#managed-copies), `--check` fails if one drifted from the version in use |
 | `scripts/check_error_codes.py`, `scripts/check_migrations.py` | ERR-002 / ERR-003 (error codes against the catalog) and REL-002 (audit columns in SQL migrations) |
@@ -99,6 +100,23 @@ The comparison is with the last reading of the **same rules** (`standards_versio
 A report with no findings at all because the spec step did not finish gives no reading (exit 2, nothing appended), and so does a history line that cannot be read. A service that stops running a step for good stays `incomplete` until its history file is moved away. A change to the checkers' own code under the same version and rules is not detected.
 
 `report.html` shows one line under the result when the history exists, such as "7 findings, 3 fewer than the run of 2026-12-10 on abc1234". The trend hides no finding and never changes the exit code of `check.py` or `local_check.py`. `history.jsonl` stays local unless the service commits it or keeps it as a CI artifact.
+
+## Onboarding
+
+`scripts/onboard.py` reads an existing service before `init.py` writes its setup. Not in `v1.9.0`. Every command takes `--root <service>`.
+
+| Command | Does | Writes | Exit |
+|---|---|---|---|
+| `status` (default) | Checklist: done, missing or to look at, each with the command that fixes it. Runs no code of the service; `--json` for agents | Nothing | 0 |
+| `scan` | Inventory of routes, specs, tables (audit columns, `tenant_id`), error codes, the service's own standard and ontology files, and the routes compared with the spec operations | `.api-standards/onboard/inventory.json` | 0; 2 when a source it was pointed at cannot be read |
+| `questions` | The questions only the owner can decide (`--format markdown` for a sheet; `--all` also shows the answered ones, to change one) | `.api-standards/onboard/pending.json` | 0 |
+| `answer --file <answers.json>` | Records the choices; all or none, and a stale or unknown fingerprint is refused | `standards/onboarding.yaml`, to commit | 0; 2 when refused |
+
+- **Declared commands only.** `scan` runs `--routes-command` and `--error-codes-command`, or `service.*` of the config. It does not guess routes from the code itself.
+- **A source is `READ`, `NOT RUN` or `ERROR`**, with the reason. A spec that was named and is missing, a file that starts like a spec and does not parse, or a reference that cannot be followed is `ERROR`. `NOT RUN` is not "none", and `READ` is what could be read, not proof that it is everything.
+- **Which spec:** `--spec` (repeatable), else the specs of the config, else the answer to `spec-files`, else the only OpenAPI 3 file with paths. Several candidates are never chosen between.
+- **Questions** come from evidence: `tenancy`, `spec-files`, `rule-conflict` (the spec declares `application/problem+json`, against `ERR-001`), `own-standard`, `infra-routes`, `resource-nouns`. Similar names are never linked, so "one resource under two names" or "two codes with one meaning" stay with the independent review.
+- **`init.py` follows the answers.** It refuses while a question is open (whether or not `questions` was run), while the scan has an `ERROR`, in a checkout that has the answers but no inventory and no config yet (run `scan`), when `--tenancy` contradicts the answer, after `rule-conflict: wait`, and `--ci` after `rule-conflict: trial`. A new config takes `tenancy`, `specs`, `plural_allowlist`, `service.infra_routes` and the declared commands from them. A service that never ran `onboard.py` is set up as before.
 
 ## Configuration
 

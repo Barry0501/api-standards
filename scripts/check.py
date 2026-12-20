@@ -45,7 +45,6 @@ if __name__ == "__main__":
 
 import argparse  # noqa: E402
 import datetime as dt  # noqa: E402
-import fnmatch  # noqa: E402
 import io  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
@@ -68,6 +67,8 @@ import resolve_spec  # noqa: E402
 import run_tool  # noqa: E402
 import runtime_canary  # noqa: E402
 import runtime_check  # noqa: E402
+from route_match import (HTTP_METHODS, PARAM_SEGMENT, is_infra, norm_route, server_prefix,  # noqa: E402,F401
+                         spec_operations)
 import sync_copies  # noqa: E402
 
 STANDARDS = toolchain.STANDARDS
@@ -632,52 +633,6 @@ def stage_catalog(ctx: Ctx) -> list[dict]:
 
 
 # ---------- stage: coverage (the routes the code serves vs the specs) ----------
-
-HTTP_METHODS = ("get", "post", "put", "patch", "delete", "head", "options", "trace")
-PARAM_SEGMENT = re.compile(r"^(\{[^}]*\}|:[^/]+|\*.*)$")
-
-
-def norm_route(path: str) -> str:
-    """'/api/v1/orders/:id/' and '/api/v1/orders/{order_id}' both become '/api/v1/orders/{}'."""
-    segs = [("{}" if PARAM_SEGMENT.match(seg) else seg) for seg in path.strip().split("/") if seg]
-    return "/" + "/".join(segs)
-
-
-def server_prefix(doc: dict) -> str:
-    """The path of the first server URL ('/api/v1' for 'https://x.io/api/v1'), the prefix of every spec path."""
-    servers = doc.get("servers") if isinstance(doc, dict) else None
-    if not isinstance(servers, list) or not servers or not isinstance(servers[0], dict):
-        return ""
-    url = str(servers[0].get("url") or "")
-    path = re.sub(r"^[a-z][a-z0-9+.-]*://[^/]*", "", url, flags=re.I)
-    return path.rstrip("/")
-
-
-def spec_operations(specs: list[dict]) -> dict[tuple[str, str], tuple[str, str]]:
-    """(METHOD, normalized full path) -> (spec name, target) for every operation of every spec."""
-    ops = {}
-    for s in specs:
-        doc = yaml.safe_load(s["path"].read_text(encoding="utf-8")) or {}
-        prefix = server_prefix(doc)
-        for path, item in (doc.get("paths") or {}).items():
-            if not isinstance(item, dict):
-                continue
-            for method in item:
-                if method in HTTP_METHODS:
-                    key = (method.upper(), norm_route(prefix + str(path)))
-                    ops.setdefault(key, (s["name"], engine.spec_target(s["name"], ["paths", path, method])))
-    return ops
-
-
-def is_infra(method: str, path: str, patterns: list[str]) -> bool:
-    """service.infra_routes: 'METHOD /path' or '/path', '*' matches any characters (e.g. /internal/*)."""
-    for p in patterns:
-        parts = p.split()
-        m, pat = (parts[0].upper(), parts[1]) if len(parts) == 2 else ("", p.strip())
-        if (not m or m == method) and (fnmatch.fnmatchcase(path, pat) or fnmatch.fnmatchcase(norm_route(path), norm_route(pat))):
-            return True
-    return False
-
 
 def stage_coverage(ctx: Ctx) -> list[dict]:
     """GEN-001: every route the code serves is in a spec, and every spec operation is served. The routes come from

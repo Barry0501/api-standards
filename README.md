@@ -61,6 +61,7 @@ The repo is private: Claude Code uses the machine's git login (`gh auth login`, 
 
 | Skill | Use it to |
 |---|---|
+| `/api-standards:onboard` | Read an existing service before setting it up: checklist, inventory, the owner's questions |
 | `/api-standards:setup` | Set up a service repo once (runs `scripts/init.py`) |
 | `api-standards:api-workflow` | Starts by itself when Claude writes or changes an API: the process above |
 | `/api-standards:check` | Run `local_check.py` and report it without calling an incomplete run a pass |
@@ -105,9 +106,17 @@ Call the reusable workflow `.github/workflows/api-checks.yml` from the service (
 
 ### Adopting on an existing service
 
+Read the service first (not in `v1.9.0`):
+
+```bash
+python3 <clone>/scripts/onboard.py status --root <service>
+```
+
+`status` lists what is missing and the command that fixes it. `scan` records the routes, specs, tables and error codes it can read, `questions` and `answer` record what only the owner can decide, and `init.py` then writes the setup from those answers, refusing while a question is open. Details: [reference](docs/reference.md#onboarding).
+
 The first run on an old service fails, usually by a lot. That is the starting point, not a setup error, and no baseline hides the findings. To see whether the number goes down, run [`scripts/trend.py`](docs/reference.md#trend) after the check. Work them down in this order:
 
-1. **Coverage.** Set `service.routes_command` from a [route recipe](examples/routes/README.md) (Echo, Gin, chi, Express, FastAPI, Flask, Django; `init.py` names the one that fits). List health, metrics and docs routes in `service.infra_routes`.
+1. **Coverage.** Set `service.routes_command` from a [route recipe](examples/routes/README.md) (Echo, Gin, chi, Express, FastAPI, Flask, Django, Axum; `onboard.py status` and `init.py` name the one that fits). List health, metrics and docs routes in `service.infra_routes`.
 2. **Spec.** For a module with no spec, `/api-standards:draft-spec` writes one from the code as it behaves today. Move old specs to OpenAPI 3.1. A change on the wire breaks clients: version it (`/v2`) or agree it with them first.
 3. **Tables.** `check_migrations.py` groups the missing audit columns by column (`version in 60 table(s)`): one migration per column fixes many tables. `migrations/.audit-exempt` is only for technical tables (audit log, idempotency keys, outbox).
 4. **Code.** Review one module at a time.
@@ -172,7 +181,7 @@ A service with its own standard adds it as a third rule book (`policy: project`,
 | `ontology/`, `generator/` | Tier 2: the meta-schema and its checks; the OpenAPI generator |
 | `scripts/` | The checks, the report, setup, and their tests |
 | `examples/` | `orders.openapi.yaml` (compliant), `auth.openapi.yaml` (compliant: login, refresh and logout on both channels), `bad.openapi.yaml` (the canary), `probe_example.py`, `routes/` |
-| `skills/`, `.claude-plugin/` | The six skills, and the plugin and marketplace manifests |
+| `skills/`, `.claude-plugin/` | The seven skills, and the plugin and marketplace manifests |
 | `eval/` | Measurements of the AI review |
 
 ### Status

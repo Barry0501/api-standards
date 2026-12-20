@@ -64,31 +64,13 @@ def is_down_migration(path: Path) -> bool:
     return path.name.endswith(".down.sql") or "/down" in path.as_posix()
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--dir", required=True, type=Path)
-    ap.add_argument("--exempt", type=Path)
-    ap.add_argument("--config", default=project_config.DEFAULT_PATH, help="project config (missing = defaults: multi-tenant)")
-    args = ap.parse_args()
-
-    try:
-        cfg = project_config.load(args.config)
-    except project_config.ConfigError as e:
-        print(f"api-standards config error: {e}")
-        return 2
-    required = AUDIT_COLUMNS + (["tenant_id"] if cfg["tenancy"] == "multi" else [])
-
-    exempt = set()
-    if args.exempt and args.exempt.exists():
-        exempt = {norm(l.split("#")[0].strip()) for l in args.exempt.read_text().splitlines() if l.split("#")[0].strip()}
-
-    if not args.dir.is_dir():
-        print(f"check_migrations: nothing checked: no directory {args.dir} (REL-002 audit columns are left to the review)")
-        return 3
+def read_tables(directory: Path, key=norm) -> tuple[dict[str, set[str]], dict[str, str], list[str]]:
+    """The tables the .sql files under directory leave: table -> columns, table -> file that created it, and the
+    CREATE TABLE statements that could not be read. key names a table (default: without its schema)."""
     tables: dict[str, set[str]] = {}
     origin: dict[str, str] = {}
     unread: list[str] = []
-    for file in sorted(p for p in args.dir.rglob("*.sql") if not is_down_migration(p)):
+    for file in sorted(p for p in directory.rglob("*.sql") if not is_down_migration(p)):
         sql = strip_comments(file.read_text(encoding="utf-8"))
         read_at = {m.start() for m in CREATE.finditer(sql)}
         for m in ANY_CREATE.finditer(sql):
@@ -100,7 +82,7 @@ def main() -> int:
         events += [(m.start(), "alter", m) for m in ALTER.finditer(sql)]
         events += [(m.start(), "drop", m) for m in DROP_TABLE.finditer(sql)]
         for _, kind, m in sorted(events, key=lambda e: e[0]):
-            table = norm(m.group(1))
+            table = key(m.group(1))
             if kind == "create":
                 cols = set()
                 for part in split_top_level(m.group(2)):
@@ -123,6 +105,31 @@ def main() -> int:
                 for old, new in RENAME_COL.findall(action):
                     cols.discard(norm(old))
                     cols.add(norm(new))
+    return tables, origin, unread
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dir", required=True, type=Path)
+    ap.add_argument("--exempt", type=Path)
+    ap.add_argument("--config", default=project_config.DEFAULT_PATH, help="project config (missing = defaults: multi-tenant)")
+    args = ap.parse_args()
+
+    try:
+        cfg = project_config.load(args.config)
+    except project_config.ConfigError as e:
+        print(f"api-standards config error: {e}")
+        return 2
+    required = AUDIT_COLUMNS + (["tenant_id"] if cfg["tenancy"] == "multi" else [])
+
+    exempt = set()
+    if args.exempt and args.exempt.exists():
+        exempt = {norm(l.split("#")[0].strip()) for l in args.exempt.read_text().splitlines() if l.split("#")[0].strip()}
+
+    if not args.dir.is_dir():
+        print(f"check_migrations: nothing checked: no directory {args.dir} (REL-002 audit columns are left to the review)")
+        return 3
+    tables, origin, unread = read_tables(args.dir)
 
     errors = []
     by_column: dict[str, int] = {}

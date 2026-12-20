@@ -46,8 +46,7 @@ standards_repo: {repo}
 
 # The OpenAPI spec files, written before the code (GEN-001).
 specs:
-  - name: api
-    path: {spec}
+{specs}
 
 # multi: every business table has tenant_id (REL-002) and tenant_id comes only from the session.
 # single: the project serves one organization.
@@ -57,8 +56,8 @@ tenancy: {tenancy}
 session_cookie_name: session
 
 # Resource nouns that do not end in "s" (uncountable or singleton). Add one only when it really is the resource name.
-plural_allowlist: []
-"""
+plural_allowlist: {plural}
+{service}"""
 
 CATALOG = """\
 # This service's business error codes (ERR-002): UPPER_SNAKE_CASE, each starting with the resource name.
@@ -115,6 +114,48 @@ def write_new(path: Path, text: str, done: list, skipped: list, root: Path) -> N
     done.append(f"created {rel}")
 
 
+def onboarding(root: Path) -> tuple[dict, str | None]:
+    """What `onboard.py` found and the owner answered; ({}, None) for a service that did not use it. It runs as a
+    command because it needs the toolchain's YAML."""
+    used = [root / ".api-standards" / "onboard" / "inventory.json", root / "standards" / "onboarding.yaml"]
+    if not any(p.exists() for p in used):
+        return {}, None
+    p = subprocess.run([sys.executable, str(STANDARDS / "scripts" / "onboard.py"), "gate", "--root", str(root)],
+                       capture_output=True, text=True)
+    try:
+        return json.loads(p.stdout), None if p.returncode == 0 else p.stderr
+    except json.JSONDecodeError:
+        return {}, p.stdout + p.stderr
+
+
+def scalar(value: str) -> str:
+    """Plain where YAML reads it back as the same string, else quoted."""
+    plain = re.fullmatch(r"[A-Za-z_./][\w./-]*", value) and value.lower() not in ("true", "false", "null", "yes", "no",
+                                                                                 "on", "off")
+    return value if plain else json.dumps(value)
+
+
+def spec_entries(paths: list[str]) -> str:
+    """The `specs:` list, with a name the config accepts for every file; a file name may hold anything."""
+    names: list[str] = []
+    for path in paths:
+        stem = Path(path).name.lstrip(".").split(".")[0].lower()
+        name = "api" if len(paths) == 1 else re.sub(r"[^a-z0-9]+", "-", stem).strip("-")
+        if not re.match(r"[a-z]", name) or name in ("src", "catalog"):
+            name = f"spec-{name}".rstrip("-")
+        while name in names:
+            name += "-2"
+        names.append(name)
+    return "\n".join(f"  - name: {scalar(n)}\n    path: {scalar(p)}" for n, p in zip(names, paths))
+
+
+def service_block(found: dict) -> str:
+    lines = [f"  {key}: {json.dumps(found[key])}" for key in ("routes_command", "error_codes_command", "infra_routes")
+             if found.get(key)]
+    return "\n# Declared during onboarding (standards/onboarding.yaml).\nservice:\n" + "\n".join(lines) + "\n" \
+        if lines else ""
+
+
 def update_claude_md(root: Path, version: str, done: list) -> None:
     path = root / "CLAUDE.md"
     block = CLAUDE_BLOCK.format(begin=BEGIN, end=END, version=version)
@@ -159,7 +200,7 @@ def main() -> int:
     ap.add_argument("--root", type=Path, default=Path("."), help="service repo root (default: current directory)")
     ap.add_argument("--repo", help="the api-standards repository, owner/name (default: detected)")
     ap.add_argument("--tenancy", choices=("multi", "single"), help="required when the config is created")
-    ap.add_argument("--spec", default="api/openapi.yaml", help="path of the OpenAPI spec (default: api/openapi.yaml)")
+    ap.add_argument("--spec", help="path of the OpenAPI spec (default: what onboarding recorded, else api/openapi.yaml)")
     ap.add_argument("--ci", action="store_true", help="also create .github/workflows/api-standards.yml")
     args = ap.parse_args()
 
@@ -172,6 +213,24 @@ def main() -> int:
     if not repo or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         print("init: cannot tell the api-standards repository; pass --repo owner/name", file=sys.stderr)
         return 2
+    found, broken = onboarding(root)
+    if broken:
+        print(f"init: the onboarding of this service cannot be read:\n{broken}", file=sys.stderr)
+        return 2
+    if found.get("blocked"):
+        print("init: nothing written, onboarding is not finished:\n  " + "\n  ".join(found["blocked"])
+              + f"\nRun: python3 {STANDARDS / 'scripts' / 'onboard.py'} questions --root {root}", file=sys.stderr)
+        return 2
+    if args.tenancy and found.get("tenancy") and args.tenancy != found["tenancy"]:
+        print(f"init: --tenancy {args.tenancy} contradicts the recorded answer `{found['tenancy']}`: nothing written; "
+              "change the answer (onboard.py questions --all, then answer) if it is wrong", file=sys.stderr)
+        return 2
+    if args.ci and found.get("ci_allowed") is False:
+        print("init: the recorded answer is a trial with reports only, so --ci is refused: nothing written",
+              file=sys.stderr)
+        return 2
+    args.tenancy = args.tenancy or found.get("tenancy")
+    specs = [args.spec] if args.spec else found.get("specs") or ["api/openapi.yaml"]
     config = root / "api-standards.config.yaml"
     if not config.exists() and not args.tenancy:
         print("init: --tenancy multi|single is required (multi: every table has tenant_id; single: one organization)",
@@ -180,7 +239,8 @@ def main() -> int:
 
     done: list[str] = []
     skipped: list[str] = []
-    write_new(config, CONFIG.format(version=version, repo=repo, tenancy=args.tenancy, spec=args.spec),
+    write_new(config, CONFIG.format(version=version, repo=repo, tenancy=args.tenancy, specs=spec_entries(specs),
+                                    plural=json.dumps(found.get("plural_allowlist") or []), service=service_block(found)),
               done, skipped, root)
     write_new(root / "errors" / "catalog.yaml", CATALOG, done, skipped, root)
 
@@ -212,7 +272,7 @@ def main() -> int:
     print(f"\napi-standards {version} is set up in {root}. Still to do by hand:")
     print(f"  - .github/CODEOWNERS: replace @{owner}/backend-leads and @{owner}/client-reps with real people or teams")
     print(f"  - errors/catalog.yaml: add this service's business error codes when you define them")
-    print(f"  - generate {args.spec} from the ontology, or write it by hand first; commit on the base branch (the full check compares with it), "
+    print(f"  - generate {specs[0]} from the ontology, or write it by hand first; commit on the base branch (the full check compares with it), "
           f"then run: python3 {STANDARDS / 'scripts' / 'local_check.py'}")
     if not (root / "src").is_dir():
         print("  - .github/CODEOWNERS: this repo has no src/, so the template's code areas were left out; add a line "
