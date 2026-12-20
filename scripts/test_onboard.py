@@ -522,3 +522,39 @@ def test_an_mcp_endpoint_is_asked_about_and_an_option_shows_its_method(tmp_path)
     assert [o["id"] for o in q["infra-routes"]["options"]] == ["POST /mcp"]
     labels = {o["id"]: o["label"] for o in q["resource-nouns"]["options"]}
     assert labels["export"] == "GET /v1/stock/export"
+
+
+BARE_ERRORS = SPEC.replace('{"200": {description: ok}}',
+                           '{"200": {description: ok}, "204": {description: ok}, "404": {description: no}}')
+
+
+def test_what_the_conflict_check_could_not_read_is_said_not_left_silent(tmp_path):
+    routes = json.dumps([{"method": "GET", "path": "/v1/orders"}, {"method": "POST", "path": "/v1/refunds"}])
+    root = project(tmp_path, {"api/openapi.yaml": BARE_ERRORS, "routes.json": routes})
+    code, inv, out = scan(root, "--routes-command", "cat routes.json")
+    for part in ("error format: 0 of", "success bodies: 0 of", "1 route(s) in no spec"):
+        assert part in out, out
+    code, out, err = onboard(root, "questions")
+    result = json.loads(out)
+    assert "rule-conflict" not in [q["kind"] for q in result["questions"]]
+    assert any(line.startswith("error format: 0 of") for line in result["not_read"]), result
+
+
+def test_the_conflict_question_says_what_it_did_not_read(tmp_path):
+    root = project(tmp_path, {"api/openapi.yaml": DIFFERENT, "routes.json": "[]"})
+    scan(root)
+    evidence = ask(root)["rule-conflict"]["evidence"]
+    assert "Not read:" in evidence and "no route list" in evidence, evidence
+
+
+def test_a_spec_that_describes_every_body_leaves_nothing_unread(tmp_path):
+    body = "{content: {application/json: {schema: {type: object, properties: {data: {type: object}}}}}}"
+    error = ("{content: {application/json: {schema: {type: object, properties: {error: {type: object, properties: "
+             "{trace_id: {type: string}}}}}}}}")
+    spec = ("openapi: 3.1.0\ninfo: {title: t, version: '1'}\npaths:\n  /v1/orders:\n    get:\n      responses:\n"
+            f"        '200': {body}\n        '400': {error}\n")
+    root = project(tmp_path, {"api/openapi.yaml": spec,
+                              "routes.json": json.dumps([{"method": "GET", "path": "/v1/orders"}])})
+    code, inv, out = scan(root, "--routes-command", "cat routes.json")
+    assert "not read" not in out, out
+    assert json.loads(onboard(root, "questions")[1])["not_read"] == []

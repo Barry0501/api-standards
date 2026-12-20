@@ -91,6 +91,27 @@ def differences(inventory: dict) -> dict[str, str]:
     return out
 
 
+def unread(inventory: dict) -> list[str]:
+    """What the conflict check could not look at. Said out loud, so that finding nothing is not read as compliant."""
+    spec, routes = inventory["sources"]["spec"], inventory["sources"]["routes"]
+    if spec["status"] != "READ":
+        return ["no spec was read: response bodies, field names and the error format are not checked"]
+    out = []
+    bodies = spec.get("bodies_read") or {}
+    for kind, label, what in (("errors", "error format", "error"), ("successes", "success bodies", "success")):
+        judged, total = bodies.get(kind) or [0, 0]
+        if not total and kind == "errors":
+            out.append(f"{label}: the specs declare no error response")
+        elif judged < total:
+            out.append(f"{label}: {judged} of {total} {what} responses in the specs describe a body that can be read")
+    unwritten = len(inventory["reconciliation"].get("code_only") or [])
+    if unwritten:
+        out.append(f"{unwritten} route(s) in no spec: their bodies and field names are not read")
+    if routes["status"] != "READ":
+        out.append("no route list: paths are checked from the specs only")
+    return out
+
+
 def detect(inventory: dict) -> list[dict]:
     src = inventory["sources"]
     spec, tables, rec = src["spec"], src["tables"], inventory["reconciliation"]
@@ -116,8 +137,8 @@ def detect(inventory: dict) -> list[dict]:
             [("migrate", "Change the service to the conventions (clients must change too)"),
              ("wait", "Stop onboarding until the owners of api-standards decide about rules.md"),
              ("trial", "Try it anyway: reports only, no CI gate")],
-            "; ".join(differs.values()) + ". Read from the specs and the route list: what only the handler code does "
-            "is not seen"))
+            "; ".join(differs.values()) + "".join(f". Not read: {line}" for line in unread(inventory))
+            + ". Read from the specs and the route list: what only the handler code does is not seen"))
     standard = src["standards"]["own_standard"]
     if standard:
         out.append(question("own-standard", "This service has an API standard of its own. How does it relate to "
@@ -131,12 +152,12 @@ def detect(inventory: dict) -> list[dict]:
                             infra, [(r, r) for r in infra], "served by the code, in no spec", multi=True))
     words = spec.get("segments_not_plural") or []
     if words and not setup_done:
-        unread = len(rec.get("code_only") or [])
+        unwritten = len(rec.get("code_only") or [])
         out.append(question("resource-nouns", "Which of these URL segments are resource names that do not end in "
                             "\"s\"? Leave out verbs and groupings.", words,
                             [(w, (spec.get("segment_examples") or {}).get(w, w)) for w in words],
                             "from the paths of the specs only"
-                            + (f"; {unread} routes of the code are in no spec and are not looked at" if unread else ""),
+                            + (f"; {unwritten} routes of the code are in no spec and are not looked at" if unwritten else ""),
                             multi=True))
     return out
 
@@ -258,12 +279,14 @@ def ask(root: Path, fmt: str, everything: bool = False) -> int:
         questions = [{**q, "answer": given.get(q["fingerprint"])} for q in detect(inventory)]
     (root / PENDING).write_text(json.dumps({"questions": questions}, indent=2) + "\n", encoding="utf-8")
     if fmt == "markdown":
+        for line in unread(inventory):
+            print(f"> Not read by the conflict check: {line}")
         if questions:
             print(to_markdown(questions))
         else:
             print(f"No question is open. Next: {next_step(root, blocked)}")
         return 0
-    out = {"questions": questions, "blocked": blocked}
+    out = {"questions": questions, "blocked": blocked, "not_read": unread(inventory)}
     if questions:
         out["answers_file"] = {"answers": [{"fingerprint": "<fingerprint>", "choice": "<id, or a list of ids>"}]}
     else:

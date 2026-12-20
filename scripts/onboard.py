@@ -230,33 +230,41 @@ def properties_of(schema, at: Path) -> tuple[dict | None, Path]:
     return (props if isinstance(props, dict) and not composed else None), at
 
 
-def response_differences(items: dict, files: dict) -> tuple[list[str], list[str]]:
-    """(error responses that are not {"error": {..., "trace_id"}}, success responses without the data envelope).
-    Only what a schema says for certain: nothing is read from a composed one."""
-    errors, successes = [], []
+def response_differences(items: dict, files: dict) -> tuple[list[str], list[str], dict]:
+    """(error responses that are not {"error": {..., "trace_id"}}, success responses without the data envelope,
+    {"errors" | "successes": [how many a schema could be judged for, how many there are]}). Only what a schema says
+    for certain: nothing is read from a missing or composed one, and the counts say how much that is."""
+    errors, successes, counts = [], [], {"errors": [0, 0], "successes": [0, 0]}
     for path, item in items.items():
         for method, operation in item.items():
             if method not in route_match.HTTP_METHODS or not isinstance(operation, dict):
                 continue
             for status, response in (operation.get("responses") or {}).items():
+                status = str(status)
+                kind = "errors" if status[:1] in ("4", "5") else "successes" if status[:1] == "2" else None
+                if kind is None or status in ("204", "205") or method == "head":
+                    continue
                 response, at = follow(response, files[path])
-                where = f"{method.upper()} {path} {status}"
+                judged, differs = False, False
                 for media, content in (response.get("content") or {}).items():
                     if not str(media).split(";")[0].strip().endswith("json"):
                         continue
                     props, inside = properties_of((content or {}).get("schema"), at)
                     if props is None:
                         continue
-                    if str(status)[:1] in ("4", "5"):
+                    if kind == "errors":
                         error = properties_of(props["error"], inside)[0] if "error" in props else {}
-                        if error is not None and "trace_id" not in error:
-                            errors.append(where)
-                    elif str(status)[:1] == "2":
+                        judged, differs = judged or error is not None, differs or (
+                            error is not None and "trace_id" not in error)
+                    else:
                         data = properties_of(props["data"], inside)[0] if "data" in props else None
                         paged = data and "items" in data and {"total", "page", "page_size", "limit"} & set(data)
-                        if "data" not in props or paged:
-                            successes.append(where)
-    return errors, successes
+                        judged, differs = True, differs or bool("data" not in props or paged)
+                counts[kind][0] += judged
+                counts[kind][1] += 1
+                if differs:
+                    (errors if kind == "errors" else successes).append(f"{method.upper()} {path} {status}")
+    return errors, successes, counts
 
 
 def field_names(node):
@@ -326,10 +334,11 @@ def read_specs(root: Path, choice: Choice) -> dict:
         return {**out, "status": "ERROR" if choice.error else "NOT RUN", "reason": choice.why}
     files, params, segments, codes, served, problem = [], set(), {}, set(), set(), False
     errors, successes, fields = [], [], set()
+    judged = {"errors": [0, 0], "successes": [0, 0]}
     for name in choice.specs:
         try:
             docs, items, where = read_spec(root, name)
-            bad_errors, bad_successes = response_differences(items, where)
+            bad_errors, bad_successes, counts = response_differences(items, where)
             codes |= {code for code, _ in check_error_codes.spec_codes(root / name)}
         except (OSError, UnicodeDecodeError, yaml.YAMLError, ValueError, KeyError, IndexError, TypeError) as e:
             return {**out, "status": "ERROR", "reason": f"{name} cannot be read: {e}"}
@@ -343,6 +352,7 @@ def read_specs(root: Path, choice: Choice) -> dict:
         params |= more_params
         errors += bad_errors
         successes += bad_successes
+        judged = {kind: [a + b for a, b in zip(judged[kind], counts[kind])] for kind in judged}
         fields |= {f for d in docs for f in field_names(d) if re.search(r"[a-z0-9][A-Z]|^[A-Z]", f)}
         segments = {**more_segments, **segments}
         problem = problem or any(key.split(";")[0].strip().lower() == "application/problem+json"
@@ -350,7 +360,7 @@ def read_specs(root: Path, choice: Choice) -> dict:
     return {**out, "status": "READ", "files": files, "operations": sum(f["operations"] for f in files),
             "served": sorted(f"{m} {p}" for m, p in served), "problem_json": problem,
             "error_responses_that_differ": errors, "success_responses_that_differ": successes,
-            "fields_not_snake_case": sorted(fields),
+            "fields_not_snake_case": sorted(fields), "bodies_read": judged,
             "path_params_not_snake_case": sorted(params), "segments_not_plural": sorted(segments),
             "segment_examples": segments, "error_codes": sorted(codes)}
 
@@ -474,6 +484,8 @@ def print_details(inventory: dict) -> None:
         if found:
             print(f"         {label}: " + ", ".join(found[:10])
                   + (f" (+{len(found) - 10} more in the inventory)" if len(found) > 10 else ""))
+    for line in oq.unread(inventory):
+        print(f"         not read by the conflict check: {line}")
     missing = [column for columns in (tables.get("missing_audit_columns") or {}).values() for column in columns]
     if missing:
         print("         missing audit columns: "

@@ -36,7 +36,8 @@ commits (`standards/onboarding.yaml`). For a new, empty service use the `setup` 
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/onboard.py" questions --root "$ROOT"
    ```
 
-   Ask the user each question, with its evidence and its options, in their language. **Never answer one yourself**,
+   Ask the user each question, with its evidence and its options, in their language. Tell them what `not_read` lists:
+   finding no difference there is not the same as the service following the rules. **Never answer one yourself**,
    not even when one choice looks obvious. Write their choices to a file outside the repo, as
    `{"answers": [{"fingerprint": "...", "choice": "id or [ids]"}]}`, then:
 
