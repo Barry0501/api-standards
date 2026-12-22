@@ -178,7 +178,7 @@ A service with its own standard adds it as a third rule book (`policy: project`,
 | `rules/` | `registry.yaml` (group, policy, tool ids), `fixes.yaml` (how to fix each rule) |
 | `schemas/v1/common.yaml`, `errors/catalog.yaml` | Shared schemas and shared error codes |
 | `spectral/` | The ruleset and its tests |
-| `ontology/`, `generator/` | Tier 2: the meta-schema and its checks; the OpenAPI generator |
+| `ontology/`, `generator/`, `graph/` | Tier 2: the meta-schema and its checks; the OpenAPI generator; the graph an agent queries before it writes |
 | `scripts/` | The checks, the report, setup, and their tests |
 | `examples/` | `orders.openapi.yaml` (compliant), `auth.openapi.yaml` (compliant: login, refresh and logout on both channels), `bad.openapi.yaml` (the canary), `probe_example.py`, `routes/` |
 | `skills/`, `.claude-plugin/` | The seven skills, and the plugin and marketplace manifests |
@@ -206,6 +206,7 @@ python3 -m pytest ontology/ -q
 
 ```bash
 python3 -m pytest generator/ -q
+python3 -m pytest graph/ -q
 ```
 
 The Python tests need `pytest` and `pyyaml`. The release tag test is skipped unless `HEAD` has a `v*` tag or `RELEASE_TAG` is set.
