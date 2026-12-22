@@ -1360,6 +1360,19 @@
         "docs/reference.md#where-a-service-keeps-the-files"
       ],
       "verified_by": "scripts/test_layout.py::test_a_new_service_keeps_the_files_in_one_folder; scripts/test_layout.py::test_a_service_set_up_before_keeps_its_places"
+    },
+    {
+      "id": "R-068",
+      "category": "conventions",
+      "text": "A money field that may be empty is anyOf of the shared Money and { type: null }, the one such form DAT-005 accepts.",
+      "scope": "global",
+      "status": "active",
+      "since": "2026-12-22",
+      "source": [
+        "docs/rules.md#dat-005",
+        "docs/rules.md#dat-008"
+      ],
+      "verified_by": "rule DAT-005; review"
     }
   ]
 }

@@ -138,7 +138,7 @@ def test_an_invalid_ontology_is_reported_with_its_own_code(service):
 def test_something_not_supported_yet_is_not_a_pass(service):
     f = service / "ontology" / ORDERS.name
     data = yaml.safe_load(f.read_text())
-    data["actions"]["ORD-ACT-001"]["filters"].append({"search": ["order_number"]})
+    data["actions"]["ORD-ACT-001"]["filters"].append("shipping_address_id")
     f.write_text(yaml.safe_dump(data, sort_keys=False))
     code, found = stage(service)
     assert code == 2 and [r for r, _, _ in found] == ["ENG-001"] and "not supported yet" in found[0][2]

@@ -381,3 +381,13 @@ test("URL-003: a path prefix is skipped only in front of a plural collection", (
   assert.deepEqual(url003(admin, "/admin/orders"), []);
   assert.deepEqual(url003({ ...admin, plural_allowlist: ["personnel"] }, "/admin/personnel", "get"), [], "a declared uncountable collection counts as plural");
 });
+
+test("DAT-005: a money field may be null, and only that way", () => {
+  const fn = RULE_FUNCTIONS.find((r) => r.id === "dat-005").fn;
+  const money = { type: "object", properties: { amount: { type: "integer" }, currency: { type: "string" } } };
+  const count = (price) => fn({ components: { schemas: { A: { type: "object", properties: { price } } } } }).length;
+  assert.equal(count({ anyOf: [money, { type: "null" }] }), 0);
+  assert.equal(count({ oneOf: [money, { type: "null" }] }), 1);
+  assert.equal(count({ anyOf: [money, { type: "number" }] }), 1);
+  assert.equal(count({ anyOf: [{ type: "number" }, { type: "null" }] }), 1);
+});

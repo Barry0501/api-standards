@@ -310,7 +310,8 @@ Points in time SHOULD end in `_at`; dates SHOULD end in `_date`.
 Scan: CI + AI
 
 Money MUST be the shared `Money`: `{ "amount": <integer in the smallest unit>, "currency": "<ISO 4217>" }`. Never a
-float or a formatted string.
+float or a formatted string. A money
+field that may be empty is `anyOf: [Money, { type: "null" }]` (DAT-008).
 
 <a id="dat-006"></a>
 ### DAT-006 IDs are opaque strings

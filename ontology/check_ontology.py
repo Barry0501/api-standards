@@ -466,8 +466,8 @@ def check_action(doc, aid, a, base, tenancy, entities, purposes, perms, errors, 
             fx.add("ONT-003", doc, p + ("purposes", i), f"purpose {pur!r} is not declared in purposes")
     if "addressed_by" in a:
         f = fields.get(a["addressed_by"])
-        if entity and (not f or not cls(f).get("secret")):
-            fx.add("ONT-003", doc, p + ("addressed_by",), f"addressed_by names a SECRET field of {a['entity']}")
+        if entity and (not f or not cls(f).get("secret") or f.get("type") != "string"):
+            fx.add("ONT-003", doc, p + ("addressed_by",), f"addressed_by names a SECRET field, a string, of {a['entity']}")
 
     # ONT-004: access and exposure
     public = a["access"] == "public"
@@ -563,6 +563,11 @@ def check_action(doc, aid, a, base, tenancy, entities, purposes, perms, errors, 
         for n, f in reachable_fields(name, fields, entities):
             if cls(f).get("secret"):
                 fx.add("ONT-005", doc, p + ("output", i), f"{n!r} is a secret; it never goes in a response")
+    returned = entities[a["returns"]].get("fields") or {} if a.get("returns") in entities else {}
+    for sub_name in returned:
+        for n, f in reachable_fields(sub_name, returned, entities):
+            if cls(f).get("secret"):
+                fx.add("ONT-005", doc, p + ("returns",), f"{n!r} is a secret; it never goes in a response")
     for key in ("filters", "sort"):
         for i, flt in enumerate(a.get(key) or []):
             excepted = isinstance(flt, dict) and "search" in flt and "personal_data" in flt

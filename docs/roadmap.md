@@ -77,7 +77,7 @@ The meta-schema needed no change beyond the decisions of B2.
 
 What a go does not say yet:
 
-- It is proven on one module that fits the supported subset. Public actions, search and derived filters, summaries, `decimal`, `time`, `money` that may be null, and input entries with `field` or `of` are refused as "not supported yet". The real module of the 2026-12-14 trial uses several of them, so they come before the trial in phase 4.
+- It is proven on one module that fits the supported subset. Public actions, search, derived and date filters, summaries, `decimal`, `time`, `money` that may be null, and input entries with `field` or `of` were refused then; they are generated now ([ontology/README.md](../ontology/README.md#from-a-module-to-a-spec)), tried on test modules only. Still refused: a filter on an id, integer or boolean field, a list of scalars, a public job.
 - A name in the ontology that breaks a convention (an output field called `token`, a command verb ending in "s") is found only after generating, as a tier 1 finding on the generated spec. `check_ontology.py` does not say it first.
 
 ## Onboard, stage 1

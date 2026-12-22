@@ -25,14 +25,14 @@ A field's `type` is a base type or `list`/`object`; `list` and `object` name an 
 
 A resource entity has `resource` and `deletion` (`soft`, `hard` or `never`); its `owner`, when set, is a read-only `id` field. An embedded entity has none of `resource`, `deletion`, `owner`, `versioned`; its `role` is `both` (default), `input` (only sent: never the `of` of a stored field) or `output` (only returned, through `returns`).
 
-An action's `kind` is a base action kind, its `entity` a declared resource entity, and every field in `input`, `output`, `sort` and `filters` a field of that entity (with the system fields that apply). An input entry `{ name, field, of }` sends `field` under the body key `name`, and `of` replaces the field's own `of` by an embedded entity a client may send. A filter is a field, `{ field, as: date }` on a timestamp, `{ search: [string fields] }` (the shared `q`), or `{ name, derived: [VALUES] }` whose name is not a field. `returns` names an embedded entity that may be returned; `purposes` are declared purposes; `addressed_by` names a `SECRET` field.
+An action's `kind` is a base action kind, its `entity` a declared resource entity, and every field in `input`, `output`, `sort` and `filters` a field of that entity (with the system fields that apply). An input entry `{ name, field, of }` sends `field` under the body key `name`, and `of` replaces the field's own `of` by an embedded entity a client may send. A filter is a field, `{ field, as: date }` on a timestamp, `{ search: [string fields] }` (the shared `q`), or `{ name, derived: [VALUES] }` whose name is not a field. `returns` names an embedded entity that may be returned; `purposes` are declared purposes; `addressed_by` names a `SECRET` `string` field.
 
 <a id="ont-004"></a>
 ### ONT-004 Every action has a permission and an exposure
 
 `access` is `public` or a list of `{ permission, scope, condition? }`. Each permission is declared (API-02) and listed once per action; each scope is a base scope: `all` reaches every item of the tenant, `own` only the items whose `owner` field is the caller, so `own` needs an `owner` on the entity (API-05). Every declared permission is used.
 
-A `public` action needs no session: it sets `nfr.rate_per_minute`, its limit per client (API-15), and is never on `mcp`. Only a public action is `addressed_by` a secret; every other action addresses an item by its id.
+A `public` action needs no session: it sets `nfr.rate_per_minute`, its limit per client (API-15), and is never on `mcp`. Only a public action is `addressed_by` a secret (a `SECRET` `string` field); every other action addresses an item by its id.
 
 Every action is exposed on at least one base channel (`rest`, `mcp`) (API-01). A write exposed on `mcp` sets `mcp_confirmation: true`, so the MCP client asks the user before it runs.
 
@@ -41,7 +41,7 @@ Every action is exposed on at least one base channel (`rest`, `mcp`) (API-01). A
 
 Every field has a base `class`. A field of a class with `pii: true` (`PII`, `SENSITIVE`) lists the declared `purposes` it may serve; any other field lists none. An action whose `input`, `output` or `returns` reaches a personal data field, directly or inside an embedded entity, declares `purposes`; every such field allows at least one of them, and every one of them covers at least one such field, so an action lists no purpose it does not need (API-07). An action that reaches no personal data lists no purposes.
 
-A personal data or `SECRET` field is never in `filters`, `sort` or a `search`, because those become query parameters (API-08). A `SECRET` field (a link token) is never in a response.
+A personal data or `SECRET` field is never in `filters`, `sort` or a `search`, because those become query parameters (API-08). A `SECRET` field (a link token) is never in a response, the `returns` of a summary included.
 
 **Exception: searching personal data.** A `search` may read `PII` fields when it says so: `{ search: [...], personal_data: { reason } }`. Then every searched personal field is of class `PII` (never `SENSITIVE` or `SECRET`), the action is not `public`, and the searched fields count as personal data the action touches, so its `purposes` must cover them. The generator marks the `q` parameter `x-pii: true`, so log redaction masks it in logs and traces (API-08, logs part). The risk accepted: the search text still passes through the URL, so browser history and any proxy that logs URLs can see it. Decided 2026-12-14 for staff screens that find a customer by name or phone.
 
