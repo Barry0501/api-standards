@@ -558,12 +558,9 @@ def test_a_missing_spec_is_incomplete(tmp_path):
 
 
 UNSUPPORTED = {
-    "a public action": lambda o: (o["actions"]["ORD-ACT-002"].pop("auth"),
-                                  o["actions"]["ORD-ACT-002"].update(access="public", exposure=["rest"],
-                                                                     nfr={"critical": False, "rate_per_minute": 10})),
-    "a search filter": lambda o: o["actions"]["ORD-ACT-001"]["filters"].append({"search": ["order_number"]}),
-    "a decimal field": lambda o: (o["entities"]["Order"]["fields"].update(rate={"type": "decimal", "class": "INTERNAL", "read_only": True}),
-                                  o["actions"]["ORD-ACT-002"]["output"].append("rate")),
+    "a filter on an id field": lambda o: o["actions"]["ORD-ACT-001"]["filters"].append("shipping_address_id"),
+    "a list of strings": lambda o: (o["entities"]["Order"]["fields"].update(tags={"type": "list", "of": "string", "class": "INTERNAL", "read_only": True}),
+                                    o["actions"]["ORD-ACT-002"]["output"].append("tags")),
 }
 
 

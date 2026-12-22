@@ -65,15 +65,23 @@ What the generator has to produce, and what `check_conformance.py` compares. Dec
 | `update` | none (JSON Merge Patch); inside a list, which is sent whole, the fields with `required: true` |
 | `replace` | every field, at every level (MTH-005) |
 
-**Fields that may be null.** `type: [..., "null"]` for plain types, `anyOf: [{ $ref }, { type: "null" }]` for a `timestamp`. An `id` is `type: [string, "null"]` and a `date` the same with `format: date`, inline: tier 1's DAT-003 and DAT-006 do not look through `anyOf`. A `money` that may be null is not supported: DAT-005 accepts no way to write it without copying the shared `Money`.
+**Fields that may be null.** `type: [..., "null"]` for plain types, `anyOf: [{ $ref }, { type: "null" }]` for a `timestamp`. An `id` is `type: [string, "null"]` and a `date` the same with `format: date`, inline: tier 1's DAT-003 and DAT-006 do not look through `anyOf`. A `money` that may be null is `anyOf: [{ $ref: Money }, { type: "null" }]`, the one such form DAT-005 accepts.
+
+**Public actions** have `security: []` and `x-public: true`. One with `addressed_by` takes that secret in the path instead of the id, as `{<entity>_<field>}` (`{order_feedback_token}`; the field name alone when it already starts so). Two paths that differ only in the parameter name are refused. A public `job`, and a module with only public actions, are not supported.
+
+**Summaries** are `GET /<resource>/<verb>`, `200` with `{ data }` of the `returns` entity, not paginated. A verb that is not plural needs an entry in `plural_allowlist` (URL-003).
+
+**Query filters.** `search` is `q`, 1 to 200 characters, marked `x-pii` with `personal_data`. A derived filter is its `name`, listing its values. `{ field, as: date }` and a `date` field are `<field>_from` and `<field>_to` with the shared `Date`.
+
+**Types.** `decimal` is `type: number`, `scale` is `multipleOf`. `time` is a string with the pattern `HH:MM`. An input entry `{ name, field, of }` is the body key `name` with the schema of `field`, its items those of `of`.
 
 **Failure statuses.** An operation declares exactly these, plus the status of every code in the action's `errors`:
 
 | Status | Declared when |
 | --- | --- |
-| `400` | there is a request body, query parameters, `If-Match` or `Idempotency-Key`, or the module accepts both `cookie` and `bearer` (a request with both is refused, HDR-003) |
-| `401` | always (public actions are not supported by the check yet) |
-| `403` | every kind except `get`: a write checks `Origin` (HDR-003) and permission, a list can be refused as a whole; an item the caller may not read is a `404` |
+| `400` | there is a request body, query parameters or filters, `If-Match` or `Idempotency-Key`, or the module accepts both `cookie` and `bearer` and the action is not public (a request with both is refused, HDR-003) |
+| `401` | the action is not public |
+| `403` | every kind except `get`: a write checks `Origin` (HDR-003) and permission, a list or summary can be refused as a whole (not a public one); an item the caller may not read is a `404` |
 | `404` | the path has the item's id (and on `GET /jobs/{job_id}`) |
 | `409` | `nfr.critical: true` (`Idempotency-Key` reused or in progress, HDR-004) |
 | `412` | the operation takes `If-Match` (HDR-005) |
@@ -86,7 +94,7 @@ What the generator has to produce, and what `check_conformance.py` compares. Dec
 python3 <api-standards>/ontology/check_conformance.py orders.ontology.yaml orders.openapi.yaml
 ```
 
-Exit 0 they match, 1 they differ, 2 the comparison could not run or the module uses something it does not support yet (public actions, summaries, search and derived filters, `decimal` and `time` fields, `money` that may be null, input entries with `field` or `of`).
+Exit 0 they match, 1 they differ, 2 the comparison could not run or the module uses something it does not support yet (a filter on an id, integer or boolean field, a list of scalars, a public job).
 
 ## Running the check
 

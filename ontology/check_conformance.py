@@ -41,18 +41,20 @@ KINDS = {
     "delete": ("delete", True, "204"),
     "command": ("post", True, "200"),
     "job": ("post", False, "202"),
+    "summary": ("get", False, "200"),
 }
+TIME_PATTERN = "^([01][0-9]|2[0-3]):[0-5][0-9]$"
 SERVERS = [{"url": "/v1"}]
 JOB_PATH = "/jobs/{job_id}"
 SHARED = {"id": "Id", "timestamp": "Timestamp", "date": "Date", "money": "Money"}
 # Tier 1's name-based rules (DAT-003, DAT-006) do not look through anyOf: these two are inline when they may be null.
 NULLABLE_INLINE = {"id": {"type": "string"}, "date": {"type": "string", "format": "date"}}
-PLAIN = {"string": "string", "integer": "integer", "boolean": "boolean", "enum": "string"}
+PLAIN = {"string": "string", "integer": "integer", "boolean": "boolean", "enum": "string", "decimal": "number", "time": "string"}
 # ontology key -> OpenAPI keyword
 LIMITS = {"max_length": "maxLength", "pattern": "pattern", "format": "format", "minimum": "minimum",
-          "maximum": "maximum", "min_items": "minItems", "max_items": "maxItems"}
+          "min_length": "minLength", "maximum": "maximum", "min_items": "minItems", "max_items": "maxItems"}
 # The keywords this check reads, and the ones that change nothing about a value. Any other keyword is reported.
-READ = {"type", "enum", "format", "pattern", "maxLength", "minimum", "maximum", "minItems", "maxItems",
+READ = {"type", "enum", "format", "pattern", "maxLength", "minimum", "maximum", "minItems", "maxItems", "multipleOf", "minLength",
         "additionalProperties", "readOnly", "writeOnly"}
 ANNOTATIONS = {"description", "title", "example", "examples", "default", "deprecated"}
 COMMON = co.STANDARDS / "schemas" / "v1" / "common.yaml"
@@ -189,15 +191,15 @@ def snake(pascal: str) -> str:
 
 
 def failure_statuses(kind: str, on_item: bool, has_body: bool, has_query: bool, if_match: bool, critical: bool,
-                     rate_limited: bool, both_schemes: bool, error_statuses: set[str]) -> set[str]:
-    """The 4xx an operation that needs a session declares: the table in ontology/README.md. 500 and 503 are never
+                     rate_limited: bool, both_schemes: bool, error_statuses: set[str], public: bool = False) -> set[str]:
+    """The 4xx an operation declares: the table in ontology/README.md. 500 and 503 are never
     declared."""
     when = {
         # both_schemes: a request with the cookie and a token is refused on every operation (HDR-003)
-        "400": has_body or has_query or if_match or critical or both_schemes,
-        "401": True,
+        "400": has_body or has_query or if_match or critical or (both_schemes and not public),
+        "401": not public,
         # every write checks Origin (HDR-003), and a list can be refused as a whole; an item one may not read is 404
-        "403": kind != "get",
+        "403": kind != "get" and not (public and kind in ("list", "summary")),
         "404": on_item,
         "409": critical,
         "412": if_match,
@@ -234,23 +236,23 @@ def unsupported(module: dict, base: dict) -> list[str]:
         if a["kind"] not in KINDS:
             out.append(f"{aid}: action kind {a['kind']!r}")
             continue
-        if a["access"] == "public":
-            out.append(f"{aid}: a public action")
-        for e in a.get("input") or []:
-            if not isinstance(e, str):
-                out.append(f"{aid}: an input entry with field or of")
+        if a["access"] == "public" and a["kind"] == "job":
+            out.append(f"{aid}: a public job (GET /jobs/{{job_id}} needs a session)")
         fields = co.entity_fields(entities[a["entity"]], base, module["module"]["tenancy"])
         for f in a.get("filters") or []:
-            if not isinstance(f, str):
-                out.append(f"{aid}: a search, derived or as: date filter")
-            elif fields[f]["type"] not in ("enum", "string", "timestamp"):
+            if isinstance(f, str) and fields[f]["type"] not in ("enum", "string", "timestamp", "date"):
                 out.append(f"{aid}: a filter on a field of type {fields[f]['type']}")
-        named = set(a.get("output") or []) | {e for e in a.get("input") or [] if isinstance(e, str)}
-        for name in sorted(named):
-            for path, f in co.reachable_fields(name, fields, entities):
-                t = f["type"]
-                if t == "money" and f.get("nullable"):
-                    out.append(f"{aid}: field {path!r}, money that may be null (tier 1's DAT-005 accepts no way to write it)")
+        walk = [(n, fields, "") for n in a.get("output") or []]
+        for e in a.get("input") or []:
+            e = {"name": e} if isinstance(e, str) else e
+            field = fields[e.get("field", e["name"])]
+            walk.append((e["name"], {e["name"]: {**field, "of": e["of"]} if "of" in e else field}, ""))
+        if a.get("returns"):
+            inner = entities[a["returns"]].get("fields") or {}
+            walk += [(n, inner, a["returns"] + ".") for n in inner]
+        for name, within, prefix in walk:
+            for path, f in co.reachable_fields(name, within, entities):
+                path, t = prefix + path, f["type"]
                 if t == "list":
                     if f.get("nullable"):
                         out.append(f"{aid}: field {path!r}, a list that may be null (an empty list is [], DAT-008)")
@@ -298,7 +300,8 @@ class Comparison:
             method, on_item, status = KINDS[a["kind"]]
             entity = self.entities[a["entity"]]
             path = "/" + entity["resource"]
-            id_param = snake(a["entity"]) + "_id"
+            prefix, secret = snake(a["entity"]) + "_", a.get("addressed_by")
+            id_param = (secret if secret and secret.startswith(prefix) else prefix + (secret or "id"))
             if on_item:
                 path += "/{" + id_param + "}"
             if a.get("verb"):
@@ -390,13 +393,13 @@ class Comparison:
                 self.response(a, fields, status, responses[status], file)
         self.request(a, fields, op, file)
         self.parameters(a, entity, id_param, op, shared_params, file)
-        self.security(a["auth"], op)
+        self.security(a.get("auth") or [], op, public=a["access"] == "public")
         self.errors(a.get("errors") or [], responses, file)
         self.statuses(responses, file, failure_statuses(
-            a["kind"], id_param is not None, bool(a.get("input")), a["kind"] == "list",
+            a["kind"], id_param is not None, bool(a.get("input")), a["kind"] == "list" or bool(a.get("filters")),
             bool(entity.get("versioned")) and a["kind"] in ("update", "replace", "delete"), a["nfr"]["critical"],
             bool(a["nfr"].get("rate_per_minute")), self.both_schemes,
-            {str(self.error_status(c)) for c in a.get("errors") or []}))
+            {str(self.error_status(c)) for c in a.get("errors") or []}, a["access"] == "public"))
 
     def statuses(self, responses: dict, file: Path, wanted: set[str]) -> None:
         have = {c for c in responses if not c.startswith("2")}
@@ -456,7 +459,7 @@ class Comparison:
             return
         if not self.is_object(body, label):
             return
-        is_list = a["kind"] == "list"
+        is_list, summary = a["kind"] == "list", a["kind"] == "summary"
         top = {"data", "pagination"} if is_list else {"data"}
         for key in sorted(top - set(body.properties)):
             self.say(f"{label}: {key!r} is missing")
@@ -478,11 +481,14 @@ class Comparison:
                 return
             data = Value(self.spec, *data.items)
             label += "[]"
-        wanted = {n: (n, fields[n]) for n in a["output"]}
+        returned = self.entities[a["returns"]].get("fields") or {} if summary else None
+        wanted = ({n: (n, f) for n, f in returned.items() if not f.get("internal")} if summary
+                  else {n: (n, fields[n]) for n in a["output"]})
         self.object(data, wanted, f"response {status}", label, "", sending=False, rule="all")
 
     def request(self, a: dict, fields: dict, op: dict, file: Path) -> None:
-        names = a.get("input") or []
+        entries = [{"name": e} if isinstance(e, str) else e for e in a.get("input") or []]
+        names = [e["name"] for e in entries]
         node = op.get("requestBody")
         if not names:
             if node is not None:
@@ -498,7 +504,10 @@ class Comparison:
         if body is None:
             self.say("request body has no application/json schema")
             return
-        wanted = {n: (n, fields[n]) for n in names}
+        wanted = {}
+        for e in entries:
+            field = fields[e.get("field", e["name"])]
+            wanted[e["name"]] = (e["name"], {**field, "of": e["of"]} if "of" in e else field)
         rule = {"replace": "all", "update": "none"}.get(a["kind"], "marked")
         self.object(body, wanted, "request", "request", "", sending=True, rule=rule)
 
@@ -533,6 +542,16 @@ class Comparison:
         if value.nullable != nullable:
             say("must allow null (nullable: true)" if nullable else "allows null, the ontology does not")
         t = f["type"]
+        if "multipleOf" in value.keys and t != "decimal":
+            say("has multipleOf, which only a decimal with scale has")
+        if t == "decimal":
+            want_step = float(f"1e-{f['scale']}") if "scale" in f else None
+            if value.keys.get("multipleOf") != want_step:
+                say(f"multipleOf is {value.keys.get('multipleOf')!r}, the ontology's scale gives {want_step!r}")
+        if t == "time":
+            f = {**f, "pattern": TIME_PATTERN}
+            if value.keys.get("pattern") != TIME_PATTERN:
+                say("is a time of day, so its pattern is HH:MM")
         if nullable and t in NULLABLE_INLINE:
             want = NULLABLE_INLINE[t]
             got = {k: v for k, v in value.keys.items() if k not in ("readOnly", "writeOnly")}
@@ -598,17 +617,16 @@ class Comparison:
             wanted |= {("query", "page"), ("query", "page_size")}
             if a.get("sort"):
                 wanted.add(("query", "sort"))
-            for name in a.get("filters") or []:
-                if fields[name]["type"] in ("timestamp", "date"):
-                    wanted |= {("query", name + "_from"), ("query", name + "_to")}
-                else:
-                    wanted.add(("query", name))
+        for flt in a.get("filters") or []:
+            wanted |= {("query", name) for name in self.filter_params(flt, fields)}
         if entity.get("versioned") and a["kind"] in ("update", "replace", "delete"):
             wanted.add(("header", "If-Match"))
         if a["nfr"]["critical"]:
             wanted.add(("header", "Idempotency-Key"))
         self.compare_parameters(wanted, found)
-        if a["kind"] == "list":
+        if id_param and ("path", id_param) in found:
+            self.path_schema(a, fields, id_param, *found[("path", id_param)][:2])
+        if a["kind"] in ("list", "summary"):
             self.query_schemas(a, fields, found)
         if bool(op.get("x-critical-write")) != bool(a["nfr"]["critical"]):
             self.say(f"x-critical-write must be {str(bool(a['nfr']['critical'])).lower()} (nfr.critical)")
@@ -616,21 +634,61 @@ class Comparison:
             p, p_file, _ = found[("query", "sort")]
             self.sort(a["sort"], Value(self.spec, p.get("schema") or {}, p_file))
 
+    def path_schema(self, a: dict, fields: dict, name: str, p: dict, p_file: Path) -> None:
+        """The id is the shared Id; a secret (addressed_by) is its string field with that field's limits."""
+        value = Value(self.spec, p.get("schema") or {}, p_file)
+        secret = a.get("addressed_by")
+        if not secret:
+            ok, want = value.shared == "Id", "the shared schema Id of common.yaml"
+        else:
+            f = fields[secret]
+            keys = {"type": "string", **{k: f[n] for n, k in LIMITS.items() if n in f}}
+            ok, want = not value.shared and value.keys == keys, f"{keys}, from the field {secret!r}"
+        if value.unread or value.nullable or not ok:
+            self.say(f"path parameter {name!r} must be {want}")
+
     def query_schemas(self, a: dict, fields: dict, found: dict) -> None:
         for name, component in (("page", "Page"), ("page_size", "PageSize")):
             if ("query", name) in found and found[("query", name)][2] != component:
                 self.say(f"query parameter {name!r} must $ref the shared parameter {component} of common.yaml")
-        for field in a.get("filters") or []:
-            ranged = fields[field]["type"] == "timestamp"
-            for name in ([field + "_from", field + "_to"] if ranged else [field]):
-                if ("query", name) not in found:
-                    continue
-                p, p_file, _ = found[("query", name)]
-                value = Value(self.spec, p.get("schema") or {}, p_file)
-                if ranged and (value.shared != "Timestamp" or value.unread):
-                    self.say(f"query parameter {name!r} must $ref the shared schema Timestamp of common.yaml")
-                elif not ranged and (value.shared or value.keys.get("type") != "string"):
-                    self.say(f"query parameter {name!r} is a string (one value or several, COL-005)")
+        for flt in a.get("filters") or []:
+            for name in self.filter_params(flt, fields):
+                if ("query", name) in found:
+                    self.query_schema(name, flt, fields, *found[("query", name)][:2])
+
+    @staticmethod
+    def filter_params(flt, fields: dict) -> list[str]:
+        if isinstance(flt, dict):
+            if "search" in flt:
+                return ["q"]
+            if "derived" in flt:
+                return [flt["name"]]
+            return [flt["field"] + "_from", flt["field"] + "_to"]
+        if fields[flt]["type"] in ("timestamp", "date"):
+            return [flt + "_from", flt + "_to"]
+        return [flt]
+
+    def query_schema(self, name: str, flt, fields: dict, p: dict, p_file: Path) -> None:
+        value = Value(self.spec, p.get("schema") or {}, p_file)
+        search = isinstance(flt, dict) and "search" in flt
+        if search and bool(p.get("x-pii")) != ("personal_data" in flt):
+            self.say(f"query parameter 'q' must {'' if 'personal_data' in flt else 'not '}be marked x-pii (API-08)")
+        if search:
+            ok = not value.shared and value.keys == {"type": "string", "minLength": 1, "maxLength": 200}
+            want = "a string of 1 to 200 characters"
+        elif isinstance(flt, dict) and "derived" in flt or not isinstance(flt, dict) and fields[flt]["type"] == "enum":
+            values = flt["derived"] if isinstance(flt, dict) else fields[flt]["values"]
+            any_of = "|".join(values)
+            ok = not value.shared and value.keys == {"type": "string", "pattern": f"^({any_of})(,({any_of}))*$"}
+            want = f"a string listing {any_of} (COL-005)"
+        elif isinstance(flt, dict) or fields[flt]["type"] in ("timestamp", "date"):
+            shared = "Date" if isinstance(flt, dict) or fields[flt]["type"] == "date" else "Timestamp"
+            ok, want = value.shared == shared, f"the shared schema {shared} of common.yaml"
+        else:
+            ok = not value.shared and value.keys == {"type": "string"}
+            want = "a string (one value or several, COL-005)"
+        if value.unread or not ok:
+            self.say(f"query parameter {name!r} must be {want}")
 
     def sort(self, allowed: list, value: Value) -> None:
         """A regular expression cannot be tested for what else it accepts, so only the one form of COL-003 passes."""
@@ -643,7 +701,11 @@ class Comparison:
 
     # ---------- security and errors ----------
 
-    def security(self, auth: list, op: dict) -> None:
+    def security(self, auth: list, op: dict, public: bool = False) -> None:
+        if public:
+            if op.get("x-public") is not True or op.get("security") != []:
+                self.say("a public action has x-public: true and security: []")
+            return
         if op.get("x-public"):
             self.say("x-public is set, the action is not public")
         schemes = (self.spec.root.get("components") or {}).get("securitySchemes") or {}

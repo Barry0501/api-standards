@@ -573,6 +573,14 @@ function isMoneyShape(e) {
     && typesOf(eff(p.currency)).includes("string");
 }
 
+// A money field that may be null: anyOf of one money shape and { type: "null" }, nothing else (DAT-008).
+function isNullableMoney(e) {
+  const options = e?.anyOf;
+  if (!Array.isArray(options) || options.length !== 2) return false;
+  const isNull = (o) => isObj(o) && o.type === "null" && Object.keys(o).length === 1;
+  return options.some(isNull) && options.some((o) => !isNull(o) && isMoneyShape(eff(o)));
+}
+
 export function dat005Money(doc) {
   const out = [];
   const roots = allSchemaRoots(doc);
@@ -587,7 +595,7 @@ export function dat005Money(doc) {
   }
   forEachProperty(doc, roots, (name, e, path, parent) => {
     if (name === "amount" && isObj(parent?.properties?.currency)) return; // field inside Money
-    if (MONEY_NAME.test(name) && !isMoneyShape(e)) {
+    if (MONEY_NAME.test(name) && !isMoneyShape(e) && !isNullableMoney(e)) {
       out.push(res(`Money field "${name}" must use the Money schema { amount: integer, currency }`, path));
     }
   });

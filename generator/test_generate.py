@@ -209,17 +209,9 @@ def test_an_invalid_ontology_writes_nothing(onto, api):
 
 
 def test_what_is_not_supported_yet_writes_nothing(onto, api):
-    change(onto, lambda d: d["actions"]["ORD-ACT-001"]["filters"].append({"search": ["order_number"]}))
+    change(onto, lambda d: d["actions"]["ORD-ACT-001"]["filters"].append("shipping_address_id"))
     code, out = generate(onto, api)
     assert code == 2 and "not supported yet" in out
-    assert not (api / "orders.openapi.yaml").exists()
-
-
-def test_nullable_money_writes_nothing(onto, api):
-    """There is no way to write it that tier 1 accepts: DAT-005 does not look through anyOf."""
-    change(onto, lambda d: d["entities"]["Order"]["fields"]["total_amount"].update(nullable=True))
-    code, out = generate(onto, api)
-    assert code == 2 and "not supported yet" in out and "money" in out
     assert not (api / "orders.openapi.yaml").exists()
 
 
