@@ -558,6 +558,7 @@ def fix_card_html(g: dict) -> str:
 
 def layers_html(m: dict) -> str:
     """What this report is made of: the check always, a probe and a review when they were given."""
+    where = m.get("dir") or DEFAULT_DIR   # the report folder of this service
     rows = [f'<li><strong>Check</strong> (the gate): <span class="badge {m["result"].lower()}">{esc(m["result"])}</span> '
             "the exit code comes from this alone.</li>"]
     pr = m.get("probe")
@@ -568,7 +569,7 @@ def layers_html(m: dict) -> str:
                     "Not a gate: it shows what each API answered.</li>")
     else:
         rows.append("<li><strong>Probe</strong>: none in this run. Write one from <code>examples/probe_example.py</code>, run it "
-                    f"against a disposable instance and save it as <code>{DEFAULT_DIR}/{PROBE_FILE}</code> (or pass "
+                    f"against a disposable instance and save it as <code>{where}/{PROBE_FILE}</code> (or pass "
                     "<code>--probe</code>); each API then shows what it answered.</li>")
     rv = m.get("independent_review")
     if rv:
@@ -579,18 +580,19 @@ def layers_html(m: dict) -> str:
                     + ' <a href="#p-review">open</a></li>')
     else:
         rows.append("<li><strong>Independent review</strong>: none yet. Run the <code>review</code> skill (an agent that did "
-                    f"not write the code); it writes <code>{DEFAULT_DIR}/{REVIEW_FILE}</code> and this report shows it.</li>")
+                    f"not write the code); it writes <code>{where}/{REVIEW_FILE}</code> and this report shows it.</li>")
     rows += [f'<li class="r">{esc(x)}</li>' for x in m.get("layer_errors") or []]
     return f'<div class="box"><ul class="plain">{"".join(rows)}</ul></div>'
 
 
 def review_page_html(m: dict) -> str:
+    where = m.get("dir") or DEFAULT_DIR   # the report folder of this service
     rv, ck = m.get("independent_review"), m["review"]
     h = ['<div class="page" id="p-review"><div class="crumb"><a href="#p-overview">Overview</a> › Independent review</div>'
          '<h1>Independent review</h1>']
     if not rv:
         h.append('<p class="empty">No review result yet. The <code>review</code> skill writes '
-                 f'<code>{DEFAULT_DIR}/{REVIEW_FILE}</code>; run the check again afterwards to see it here.</p>')
+                 f'<code>{where}/{REVIEW_FILE}</code>; run the check again afterwards to see it here.</p>')
     else:
         h.append(f'<div class="hero"><span class="badge {rv["verdict"].lower()}">{esc(rv["verdict"])}</span>'
                  f'<span class="meta">commit <code>{esc(rv.get("commit") or "?")}</code> · <code>{esc(rv["file"])}</code></span></div>')

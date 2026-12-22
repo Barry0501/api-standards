@@ -14,7 +14,7 @@ const ALLOWED_HEADERS = [
   "content-length", "accept-ranges", "referrer-policy",
   "content-range", "content-disposition", "content-security-policy", "range", "www-authenticate", "allow",
 ];
-// HDR-003: a project sets its own name via session_cookie_name in api-standards.config.yaml.
+// HDR-003: a project sets its own name via session_cookie_name in api-standards config.
 export const DEFAULT_SESSION_COOKIE_NAME = "session";
 const TOKEN_QUERY_NAMES = ["access_token", "refresh_token", "session_token", "token", "jwt", "api_key", "apikey"];
 // Compared without case and underscores, so accessToken is caught like access_token.
@@ -153,7 +153,7 @@ function isActionPath(key, item, allowlist) {
 }
 
 // allowlist: the project's plural_allowlist. There is no shared list: every resource name that does not end in "s"
-// (`me`, `settings`) is declared by the project in api-standards.config.yaml.
+// (`me`, `settings`) is declared by the project in api-standards config.
 function looksPlural(seg, allowlist = []) {
   const lastWord = seg.split("-").pop();
   return lastWord.endsWith("s") || allowlist.includes(seg) || allowlist.includes(lastWord);

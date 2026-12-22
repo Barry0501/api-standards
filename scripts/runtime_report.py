@@ -32,6 +32,8 @@ import tempfile  # noqa: E402
 
 import yaml  # noqa: E402
 
+import project_config  # noqa: E402
+
 STANDARDS = toolchain.STANDARDS
 DEFAULT_OUT = ".api-standards/runtime-report.html"
 METHODS = ["get", "post", "put", "patch", "delete"]
@@ -882,8 +884,9 @@ def main(argv=None):
     ap.add_argument("--lang", choices=sorted(T), default="en", help="report language (default: en)")
     ap.add_argument("--title", help="report title (default: the probe's title)")
     ap.add_argument("--strip-prefix", default="", help="prefix to drop from probe paths before matching them to the spec")
-    ap.add_argument("--out", type=Path, default=Path(DEFAULT_OUT))
+    ap.add_argument("--out", type=Path, help=f"default: api-standards/out/runtime-report.html, or {DEFAULT_OUT}")
     args = ap.parse_args(argv)
+    args.out = args.out or project_config.output_dir(".") / "runtime-report.html"
 
     probe, doc, findings, registry, fixes = load_inputs(args)
     model = Model(probe, doc, findings, registry, fixes, args.lang, args.strip_prefix)

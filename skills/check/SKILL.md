@@ -6,6 +6,8 @@ argument-hint: "[--spec path/to/openapi.yaml]"
 
 # Run the api-standards checks
 
+Paths here are those of a service with `api-standards/`. In a service set up before that folder (it has `api-standards.config.yaml` at its root, or its files at the old places), use `.api-standards/` for `api-standards/out/`, `standards/` for the waiver book, and `api/common.yaml`, `errors/catalog.yaml` and `api-standards.config.yaml` for the other files; do not create `api-standards/` there.
+
 Run from the root of the service repo:
 
 ```bash
@@ -18,7 +20,7 @@ Read the summary at the end of the output and report it as it is:
 - **Exit 1 / `FAIL`**: list each failing rule with its code (for example `URL-003`), the location, and the link the tool prints. Fix the spec or code, never the rules, the shared schema or the tool, with the fix loop in step 3 of the `api-workflow` skill (`central`, then `local`, at most 3 rounds; `contract` and `decision` items go to the user).
 - **Exit 2 / `INCOMPLETE` or `ERROR`**: a step could not run (bad config, tool error, wrong version). This is not a pass. Say which step and why, and what the user must install or fix.
 
-Every run writes a report to the repo: `.api-standards/report.html` for the user (a self-contained page for a browser) and `.api-standards/report.json` for you to read (same content): the result, `fix_list` (the violations grouped by rule, each with how to fix it and a `decision` flag for the ones that are a team's choice, not a mechanical edit), what was not checked, and a checklist of what must be reviewed by hand. Read the JSON, summarise it for the user in a few lines (what to fix first, and which items need a decision from them), and give the path of the HTML page; do not paste the whole file. Pass `--no-report` only if the user asks.
+Every run writes a report to the repo: `api-standards/out/report.html` for the user (a self-contained page for a browser) and `api-standards/out/report.json` for you to read (same content): the result, `fix_list` (the violations grouped by rule, each with how to fix it and a `decision` flag for the ones that are a team's choice, not a mechanical edit), what was not checked, and a checklist of what must be reviewed by hand. Read the JSON, summarise it for the user in a few lines (what to fix first, and which items need a decision from them), and give the path of the HTML page; do not paste the whole file. Pass `--no-report` only if the user asks.
 
 When the config has `ontology`, stage `base.generate` also runs: an `ONT-xxx` finding is fixed in the ontology file, and a `GEN-001` on a generated spec by running `generator/generate.py --service .` again, never by editing the spec.
 

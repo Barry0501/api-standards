@@ -1,15 +1,16 @@
 // Command print-routes prints the routes this service serves, for the api-standards route coverage check
-// (service.routes_command in api-standards.config.yaml). Recipe for Echo v4.
+// (service.routes_command in the api-standards config). Recipe for Echo v4.
 //
-// Copy to cmd/print-routes/main.go and change buildRouter only: register your routes the way your main does,
+// Copy to api-standards/print-routes/main.go and change buildRouter and sample only: register your routes the way your main does,
 // with zero-value deps. Registration stores route entries and builds middleware; it never calls a handler, so
 // nil handlers and repositories are safe. Turn on every optional group (feature flags) so no route is missed.
 //
-//	routes_command: go run ./cmd/print-routes
+//	routes_command: go run ./api-standards/print-routes
 package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"sort"
@@ -17,6 +18,9 @@ import (
 
 	"github.com/labstack/echo/v4"
 )
+
+// sample is true while buildRouter holds the demo routes below. Set it to false when it registers your own.
+const sample = true
 
 // buildRouter: CHANGE ME. Call your own Register functions here, e.g. router.RegisterOrders(e, router.OrderDeps{}).
 func buildRouter() *echo.Echo {
@@ -36,6 +40,10 @@ type route struct {
 }
 
 func main() {
+	if sample {
+		fmt.Fprintln(os.Stderr, "print-routes: buildRouter still holds the sample routes: register your own, then set sample to false")
+		os.Exit(1)
+	}
 	seen := map[string]bool{}
 	out := []route{}
 	for _, r := range buildRouter().Routes() {

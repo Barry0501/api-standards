@@ -1,7 +1,7 @@
 # ACME API rules (project rules)
 
 Place in the service repo inside `project_rules.dir`, e.g. `standards/project/rules.md`, and name it in
-`project_rules.doc` of `api-standards.config.yaml`. These rules are added to the api-standards conventions (`docs/rules.md` of api-standards);
+`project_rules.doc` of `api-standards/config.yaml`. These rules are added to the api-standards conventions (`docs/rules.md` of api-standards);
 they never replace, relax or turn off one of them. When this file and `docs/rules.md` differ, `docs/rules.md` wins:
 change or drop the rule here, or propose the change to api-standards.
 

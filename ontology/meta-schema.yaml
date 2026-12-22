@@ -157,7 +157,7 @@ $defs:
           properties:
             description: { $ref: "#/$defs/text" }
       errors:
-        description: The module's business error codes; the generator adds them to the service's errors/catalog.yaml.
+        description: The module's business error codes; the generator adds them to the service's error catalog (api-standards/errors.yaml).
         type: object
         propertyNames: { $ref: "#/$defs/upper_snake" }
         additionalProperties:

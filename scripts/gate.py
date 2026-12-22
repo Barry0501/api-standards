@@ -298,14 +298,14 @@ def render_text(res: dict) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Judge every findings/*.jsonl by the 3 groups and the waiver book.")
     ap.add_argument("--root", type=Path, default=Path("."), help="service repo root (default: current directory)")
-    ap.add_argument("--config", type=Path, help="default: <root>/api-standards.config.yaml")
+    ap.add_argument("--config", type=Path, help="default: <root>/api-standards/config.yaml, else api-standards.config.yaml")
     ap.add_argument("--findings-dir", type=Path, help="default: <root>/findings")
     ap.add_argument("--format", choices=("text", "json"), default="text")
     ap.add_argument("--today", help="YYYY-MM-DD (tests)")
     args = ap.parse_args()
     root = args.root.resolve()
     try:
-        cfg, _ = project_config.load_full(args.config or root / project_config.DEFAULT_PATH)
+        cfg, _ = project_config.load_full(args.config or project_config.config_path(root))
     except project_config.ConfigError as e:
         print(f"api-standards config error: {e}", file=sys.stderr)
         return 2

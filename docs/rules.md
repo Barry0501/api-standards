@@ -24,9 +24,9 @@ Every API MUST have an OpenAPI 3.1 spec, and the code MUST match it.
 ### GEN-002 Use shared schemas via `$ref`
 Scan: CI
 
-A spec MUST reference the shared schemas of `api/common.yaml` (`Id`, `Timestamp`, `Date`, `Money`, `Pagination`,
+A spec MUST reference the shared schemas of the service's `common.yaml`, kept at `api-standards/common.yaml` (`api/common.yaml` in a service set up before that folder) (`Id`, `Timestamp`, `Date`, `Money`, `Pagination`,
 `CursorPagination`, `ErrorDetail`, `ErrorBody`, `Error`, `Job`, `JobResponse`) via `$ref`
-(`$ref: "./common.yaml#/components/schemas/Money"`) and MUST NOT define a schema with one of these names. The shape
+(from `api/openapi.yaml`: `$ref: "../api-standards/common.yaml#/components/schemas/Money"`) and MUST NOT define a schema with one of these names. The shape
 of each kind of value is checked by its own rule (DAT-002, DAT-005, DAT-006, COL-002, ERR-001).
 
 <a id="gen-003"></a>
@@ -61,7 +61,7 @@ Scan: CI + AI
 
 A segment that names a collection MUST be a plural noun; a single item is the collection plus its ID. CI only checks
 that the segment ends in "s"; uncountable and singleton names (`me`, `settings`) go in `plural_allowlist` of
-`api-standards.config.yaml`. There is no shared list: a project declares every such name it uses. AI checks the real
+the service's config. There is no shared list: a project declares every such name it uses. AI checks the real
 plural.
 
 A first segment that only groups resources and names none itself (`admin` in `/admin/orders`) is not a collection. The
@@ -352,7 +352,7 @@ are required:
 Scan: CI
 
 `code` MUST be `UPPER_SNAKE_CASE` and listed in the [error code catalog](#error-catalog) or the service's
-`errors/catalog.yaml`. Business codes start with the resource name (`ORDER_ALREADY_SHIPPED`).
+catalog (`api-standards/errors.yaml`). Business codes start with the resource name (`ORDER_ALREADY_SHIPPED`).
 
 <a id="err-003"></a>
 ### ERR-003 Error codes never change meaning and are never removed
@@ -382,7 +382,7 @@ response of its run.
 Scan: CI + AI
 
 A `422` MUST have one `details` entry per invalid field: `field` is the path in the body (`items[0].quantity`),
-`issue` a code from the [issue list](#error-catalog) (machine-readable: `issues` in `errors/catalog.yaml`).
+`issue` a code from the [issue list](#error-catalog) (machine-readable: `issues` in `errors/catalog.yaml` of api-standards).
 
 CI: `base.runtime` checks every `422` of its run: `details` is not empty, every entry has a `field` and an `issue` from
 the list, and when the probe broke known body fields (a required field left out, a value out of range, a value outside
@@ -478,7 +478,7 @@ Session cookie:
 
 - The server sets it with `Set-Cookie` at login: `HttpOnly; Secure; SameSite=Lax; Path=/`, no `Domain`.
 - Name: `__Host-<session_cookie_name>`; `<session_cookie_name>_dev` (without `Secure`) only for local HTTP development.
-  `session_cookie_name` is set per service in `api-standards.config.yaml`.
+  `session_cookie_name` is set per service in its config.
 - The value is an opaque session ID or a signed token; clients never read or parse it, and it is never in a response
   body.
 - Logout invalidates the session on the server and clears the cookie.
@@ -632,7 +632,7 @@ failing or timed-out dependency returns `503`.
 ## Error code catalog
 
 Shared codes, machine-readable in `errors/catalog.yaml` of api-standards (services do not copy it). A service lists
-only its business codes in its own `errors/catalog.yaml` (template: `docs/catalog.example.yaml`).
+only its business codes in its own catalog, `api-standards/errors.yaml` (template: `docs/catalog.example.yaml`).
 
 | Code | HTTP | Meaning |
 |---|---|---|

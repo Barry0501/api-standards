@@ -1,7 +1,7 @@
 # Route recipes
 
 The stage `base.coverage` compares the routes a service's code serves with its OpenAPI specs (GEN-001, both ways). It
-needs `service.routes_command` in `api-standards.config.yaml`: a command that prints every route as JSON.
+needs `service.routes_command` in the service's config: a command that prints every route as JSON.
 
 ```json
 [{"method": "GET", "path": "/v1/orders/{order_id}", "location": "handler.(*OrderHandler).Get"}]
@@ -11,26 +11,35 @@ needs `service.routes_command` in `api-standards.config.yaml`: a command that pr
 URL). `:id`, `{id}` and `<int:id>`-style placeholders are all accepted. `location` is free text that the report shows
 (a handler name or `file:line`). The command must exit 0 and print a non-empty list.
 
-Each recipe asks the framework itself for its route table, so nested routers, groups and prefixes come out as the
-framework sees them. `scripts/init.py` detects the framework and prints which recipe to copy.
+Each recipe but the Axum one asks the framework itself for its route table, so nested routers, groups and prefixes come
+out as the framework sees them. Axum has no route table to ask, so its recipe reads the source (see below). `scripts/init.py` detects the framework and prints which recipe to copy.
 
 | Framework | Recipe | Copy to | `routes_command` | What to change |
 |---|---|---|---|---|
-| Echo v4 | [go-echo/main.go](go-echo/main.go) | `cmd/print-routes/main.go` | `go run ./cmd/print-routes` | `buildRouter`: register your routes as `main` does, with zero-value deps |
-| Gin | [go-gin/main.go](go-gin/main.go) | `cmd/print-routes/main.go` | `go run ./cmd/print-routes` | `buildRouter`, same |
-| chi v5 | [go-chi/main.go](go-chi/main.go) | `cmd/print-routes/main.go` | `go run ./cmd/print-routes` | `buildRouter`, same |
-| Express 4 and 5 | [express.mjs](express.mjs) | `scripts/print-routes.mjs` | `node scripts/print-routes.mjs ./src/app.js` | the argument: the module that exports the app (`module:export`, `module:factory()`) |
-| FastAPI | [fastapi_routes.py](fastapi_routes.py) | `scripts/print_routes.py` | `python3 scripts/print_routes.py app.main:app` | the argument |
-| Flask | [flask_routes.py](flask_routes.py) | `scripts/print_routes.py` | `python3 scripts/print_routes.py app:create_app()` | the argument |
-| Django (and DRF) | [django_routes.py](django_routes.py) | `scripts/print_routes.py` | `DJANGO_SETTINGS_MODULE=project.settings python3 scripts/print_routes.py` | the settings module |
+| Echo v4 | [go-echo/main.go](go-echo/main.go) | `api-standards/print-routes/main.go` | `go run ./api-standards/print-routes` | `buildRouter`: register your routes as `main` does, with zero-value deps; then `sample = false` (until then it fails) |
+| Gin | [go-gin/main.go](go-gin/main.go) | `api-standards/print-routes/main.go` | `go run ./api-standards/print-routes` | `buildRouter`, same |
+| chi v5 | [go-chi/main.go](go-chi/main.go) | `api-standards/print-routes/main.go` | `go run ./api-standards/print-routes` | `buildRouter`, same |
+| Express 4 and 5 | [express.mjs](express.mjs) | `api-standards/print-routes/print-routes.mjs` | `node api-standards/print-routes/print-routes.mjs ./src/app.js` | the argument: the module that exports the app (`module:export`, `module:factory()`) |
+| FastAPI | [fastapi_routes.py](fastapi_routes.py) | `api-standards/print-routes/print_routes.py` | `python3 api-standards/print-routes/print_routes.py app.main:app` | the argument |
+| Flask | [flask_routes.py](flask_routes.py) | `api-standards/print-routes/print_routes.py` | `python3 api-standards/print-routes/print_routes.py app:create_app()` | the argument |
+| Django (and DRF) | [django_routes.py](django_routes.py) | `api-standards/print-routes/print_routes.py` | `DJANGO_SETTINGS_MODULE=project.settings python3 api-standards/print-routes/print_routes.py` | the settings module |
+| Axum 0.7 and 0.8 | [axum_routes.py](axum_routes.py) | `api-standards/print-routes/print_routes.py` | `python3 api-standards/print-routes/print_routes.py crates/api/src` | the source folders that register routes |
 
 Tested against small apps with: Echo 4.16 (and a real 199-route Echo service), Gin 1.12, chi 5.5 (mounted
 sub-routers), Express 4.22 and 5.3 (nested routers, mount paths with parameters, sub-apps), FastAPI 0.109 and 0.167
 (nested `include_router`, mounted sub-apps), Flask 3.1 (blueprints, factories), Django 6.1 with DRF 3.18 (view sets,
 `APIView`, `re_path`).
 
+Run every command from the service root. A service set up before the `api-standards/` folder keeps `cmd/print-routes/` and `scripts/`, which `init.py` then prints.
+
 ## Things to know
 
+- **The Axum recipe reads source, it does not run the app.** It reads `.route(path, methods)` where the path is a
+  string, a `const` of the same file or `format!` of such constants; `merge` is fine. It fails, naming file and line, on
+  `nest`, `nest_service`, `route_service`, `any`, `on`, `routes!`, `api_route`, `typed_*`, a path held in a variable or
+  imported, or a method router built by a function: a route list with a hole in it would look like full coverage. A
+  macro of another crate that adds routes in a way it does not recognise is not seen, so compare the count once. It
+  leaves out `#[cfg(test)]` code and a crate's `tests/`, `benches/`, `examples/` and `target/` folders.
 - **Build the router without starting the service.** The Go recipes call the same registration functions as `main`
   with zero-value deps: registering a route stores it and never calls the handler. The Node and Python recipes import
   the app; importing it must not open a database connection or call `listen()`. If it does, split the app factory

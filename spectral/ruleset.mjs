@@ -5,6 +5,6 @@
 import { makeRuleset } from "./rules.mjs";
 
 // Shared defaults, without a project config. A project's CI uses the generated ruleset.project.mjs instead
-// (scripts/project_config.py --emit-ruleset), which applies its api-standards.config.yaml.
+// (scripts/project_config.py --emit-ruleset), which applies its api-standards config.
 // Spectral needs this entry file to have a default export only; the rule table is in rules.mjs.
 export default makeRuleset();

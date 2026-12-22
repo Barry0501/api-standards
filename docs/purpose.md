@@ -4,7 +4,7 @@
 
 > Onboard your project's APIs into one standard ontology, then let agents build APIs on it.
 
-This is the target, not the current state: step 1 below is not built yet, the ontology and the generator are drafts, and the skills run on Claude Code only. Design and decisions: [design.md](design.md). Next steps: [roadmap.md](roadmap.md).
+This is the target, not the current state: of step 1 below only an inventory and the owner's questions exist (`scripts/onboard.py`), step 2 is not built, the ontology and the generator are drafts, and the skills run on Claude Code only. Design and decisions: [design.md](design.md). Next steps: [roadmap.md](roadmap.md).
 
 ## The problem
 

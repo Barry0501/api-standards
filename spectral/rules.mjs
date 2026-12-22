@@ -67,7 +67,7 @@ const RULES = [
 
 export const RULE_TABLE = RULES.map(([id, description, severity]) => ({ id, description, severity }));
 
-// Per-project options, from the project's api-standards.config.yaml (see scripts/project_config.py).
+// Per-project options, from the project's api-standards config (see scripts/project_config.py).
 // Only project facts go here, such as its vocabulary; nothing here can turn a rule off.
 function optionsFor(config = {}) {
   const allowlist = [...(config.plural_allowlist ?? [])];

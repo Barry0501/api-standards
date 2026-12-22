@@ -6,6 +6,8 @@ argument-hint: "<module, e.g. accounts>"
 
 # Draft a spec from code
 
+Paths here are those of a service with `api-standards/`. In a service set up before that folder (it has `api-standards.config.yaml` at its root, or its files at the old places), use `.api-standards/` for `api-standards/out/`, `standards/` for the waiver book, and `api/common.yaml`, `errors/catalog.yaml` and `api-standards.config.yaml` for the other files; do not create `api-standards/` there.
+
 An API without a spec is invisible to the check: the report lists its routes as **No spec** (`GEN-001`
 `route-not-in-spec`). This skill writes the first spec of one module from the code, so the module can be graded. It is
 for adopting an existing service. New APIs start from the spec (or the ontology), never from this skill.
@@ -19,7 +21,7 @@ then the review, show the violations; fixing them is a separate change, made spe
 
 ## Steps
 
-1. **Scope.** Take the module's routes from the report (`.api-standards/report.json`, `modules[].apis_by_state` with
+1. **Scope.** Take the module's routes from the report (`api-standards/out/report.json`, `modules[].apis_by_state` with
    state `nospec`), or from the service's `routes_command`. One module per run: a module is the first path segment
    after the version (`/api/v1/accounts/...` -> `accounts`).
 2. **Read the code of every route**: the router line, the handler, the request DTO or binding (field names from the
@@ -34,17 +36,17 @@ then the review, show the violations; fixing them is a separate change, made spe
    - Request bodies, parameters and responses with schemas under `components.schemas`, named after the code's types.
      Write the types and formats the code produces (a decimal sent as a string is `type: string`). `nullable` only
      where the code can send `null`; `required` from the validation tags.
-   - Use a shared schema from `api/common.yaml` (or this repo's `schemas/v1/common.yaml`) only where the code really
+   - Use a shared schema from `api-standards/common.yaml` (`paths.common_schema`; or this repo's `schemas/v1/common.yaml`) only where the code really
      produces that shape. Otherwise define the shape the code has.
    - Security as the code does it (a bearer scheme if it reads `Authorization: Bearer`).
    - At the top: `x-generated-from: code` and `x-draft: true`, and under `info.description` one line saying the spec
      was drafted from code at commit `<short hash>` and has not been reviewed.
    - Where you could not tell (a `map[string]any`, a status only reachable through a library), say so at that place
      with `x-unsure: "<what and why>"`. Never guess silently.
-4. **Register it**: add the file to `specs` in `api-standards.config.yaml` (a new entry, its `name` is the module).
+4. **Register it**: add the file to `specs` in `api-standards/config.yaml` (a new entry, its `name` is the module).
    A new spec file needs an owner in CODEOWNERS (`ENG-003`): from the service root run
    `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/sync_copies.py" --write --repo <standards_repo> --ref <standards_version>`
-   with the two values of `api-standards.config.yaml`, and show the user the changed lines.
+   with the two values of the config, and show the user the changed lines.
 5. **Run the check** (`python3 "${CLAUDE_PLUGIN_ROOT}/scripts/local_check.py"`). The spec must parse and the module's
    routes must leave **No spec**: if `route-not-in-spec` or `spec-not-served` remain for this module, the paths are
    wrong, fix the spec. Every other finding is a violation of the code, and stays.

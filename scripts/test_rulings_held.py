@@ -84,7 +84,7 @@ def test_agents_are_sent_to_the_ontology_before_a_hand_written_spec():
 def test_the_owner_file_of_a_service_covers_the_waivers_and_the_approvals():
     lines = [line.split() for line in read("docs/CODEOWNERS.example").splitlines() if line.startswith("/")]
     owners = {parts[0]: parts[1:] for parts in lines}
-    for path in ("/standards/waivers.yaml", "/standards/breaking-changes.yaml"):
+    for path in ("/api-standards/waivers.yaml", "/api-standards/breaking-changes.yaml"):
         assert owners.get(path), f"docs/CODEOWNERS.example: no owner of {path}"
 
 

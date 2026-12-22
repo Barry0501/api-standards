@@ -61,10 +61,11 @@ The repo is private: Claude Code uses the machine's git login (`gh auth login`, 
 
 | Skill | Use it to |
 |---|---|
+| `/api-standards:onboard` | Read an existing service before setting it up: checklist, inventory, the owner's questions |
 | `/api-standards:setup` | Set up a service repo once (runs `scripts/init.py`) |
 | `api-standards:api-workflow` | Starts by itself when Claude writes or changes an API: the process above |
 | `/api-standards:check` | Run `local_check.py` and report it without calling an incomplete run a pass |
-| `/api-standards:review` | The independent review; writes `.api-standards/review.md` and `review.json` |
+| `/api-standards:review` | The independent review; writes `api-standards/out/review.md` and `review.json` |
 | `/api-standards:runtime-report` | Probe a running local copy and add the result to the report |
 | `/api-standards:draft-spec` | Draft the spec of an existing module from its code, as the code behaves today |
 
@@ -74,7 +75,7 @@ The repo is private: Claude Code uses the machine's git login (`gh auth login`, 
 python3 <clone>/scripts/init.py --tenancy multi
 ```
 
-`--tenancy single` for a single-tenant service; `--ci` also writes the CI workflow. It creates `api-standards.config.yaml`, `errors/catalog.yaml`, the [managed copies](docs/reference.md#managed-copies) (`api/common.yaml`, the `AGENTS.md` block in `CLAUDE.md`, the PR template, CODEOWNERS) and the `.gitignore` entries, and never overwrites a file it did not create. Then replace the placeholder owners in `.github/CODEOWNERS` and commit on the base branch: `ERR-003` compares error codes with it.
+`--tenancy single` for a single-tenant service; `--ci` also writes the CI workflow. It puts the service's files of api-standards in one folder, `api-standards/` (`config.yaml`, `errors.yaml`, `common.yaml`; later `waivers.yaml`), adds the [managed copies](docs/reference.md#managed-copies) that tools read from fixed places (the `AGENTS.md` block in `CLAUDE.md`, the PR template, CODEOWNERS) and the `.gitignore` entry, and never overwrites a file it did not create. [Where a service keeps the files](docs/reference.md#where-a-service-keeps-the-files). Then replace the placeholder owners in `.github/CODEOWNERS` and commit on the base branch: `ERR-003` compares error codes with it.
 
 ### Check
 
@@ -86,7 +87,7 @@ python3 <clone>/scripts/local_check.py
 python3 <clone>/scripts/local_check.py --runtime-url http://localhost:8000
 ```
 
-The second form also probes a running instance; use only a local, disposable one with test data, since the requests are hostile on purpose. Each step prints `PASS`, `FAIL`, `ERROR` or `NOT RUN`, and the run writes `.api-standards/report.html` (for people) and `report.json` (for agents; its `fix_list` says how to fix each rule). A `NOT RUN` step leaves its rules to the review:
+The second form also probes a running instance; use only a local, disposable one with test data, since the requests are hostile on purpose. Each step prints `PASS`, `FAIL`, `ERROR` or `NOT RUN`, and the run writes `api-standards/out/report.html` (for people) and `report.json` (for agents; its `fix_list` says how to fix each rule). A `NOT RUN` step leaves its rules to the review:
 
 | Step | Runs when |
 |---|---|
@@ -105,9 +106,17 @@ Call the reusable workflow `.github/workflows/api-checks.yml` from the service (
 
 ### Adopting on an existing service
 
+Read the service first (not in `v1.9.0`):
+
+```bash
+python3 <clone>/scripts/onboard.py status --root <service>
+```
+
+`status` lists what is missing and the command that fixes it. `scan` records the routes, specs, tables and error codes it can read, `questions` and `answer` record what only the owner can decide, and `init.py` then writes the setup from those answers, refusing while a question is open. Details: [reference](docs/reference.md#onboarding).
+
 The first run on an old service fails, usually by a lot. That is the starting point, not a setup error, and no baseline hides the findings. To see whether the number goes down, run [`scripts/trend.py`](docs/reference.md#trend) after the check. Work them down in this order:
 
-1. **Coverage.** Set `service.routes_command` from a [route recipe](examples/routes/README.md) (Echo, Gin, chi, Express, FastAPI, Flask, Django; `init.py` names the one that fits). List health, metrics and docs routes in `service.infra_routes`.
+1. **Coverage.** Set `service.routes_command` from a [route recipe](examples/routes/README.md) (Echo, Gin, chi, Express, FastAPI, Flask, Django, Axum; `onboard.py status` and `init.py` name the one that fits). List health, metrics and docs routes in `service.infra_routes`.
 2. **Spec.** For a module with no spec, `/api-standards:draft-spec` writes one from the code as it behaves today. Move old specs to OpenAPI 3.1. A change on the wire breaks clients: version it (`/v2`) or agree it with them first.
 3. **Tables.** `check_migrations.py` groups the missing audit columns by column (`version in 60 table(s)`): one migration per column fixes many tables. `migrations/.audit-exempt` is only for technical tables (audit log, idempotency keys, outbox).
 4. **Code.** Review one module at a time.
@@ -141,13 +150,13 @@ No tool here checks the service's own tests, cookie attributes, the `Origin` che
 
 ### Report
 
-`.api-standards/report.html` is one page with no script. Its layers: **Check** (the only one that decides the exit code), **Modules** (every API in the spec), and **Probe** and **Independent review** when there are results. Violations are grouped by where the fix lands: fix once in a shared place, fix where it is, or changes the contract (decide first). Probe and review results are read from the report directory (`probe-result.json`, `review.json`) or given with `--probe` and `--review`; a review of another commit than the one checked is marked stale.
+`api-standards/out/report.html` is one page with no script. Its layers: **Check** (the only one that decides the exit code), **Modules** (every API in the spec), and **Probe** and **Independent review** when there are results. Violations are grouped by where the fix lands: fix once in a shared place, fix where it is, or changes the contract (decide first). Probe and review results are read from the report directory (`probe-result.json`, `review.json`) or given with `--probe` and `--review`; a review of another commit than the one checked is marked stale.
 
 ![Report overview: totals, a summary, and a table of modules](docs/images/runtime-report-overview.png)
 
 ### Waivers (Group 2)
 
-One book, `standards/waivers.yaml` (template: [docs/waivers.example.yaml](docs/waivers.example.yaml)), for both tiers. A waiver names the rule, the target, a reason, a compensating control and an approver, and lasts **at most 14 days**. Group 1 and `ENG-*` findings are never waived. **An AI never adds a waiver: it asks the user.**
+One book, `api-standards/waivers.yaml` (template: [docs/waivers.example.yaml](docs/waivers.example.yaml)), for both tiers. A waiver names the rule, the target, a reason, a compensating control and an approver, and lasts **at most 14 days**. Group 1 and `ENG-*` findings are never waived. **An AI never adds a waiver: it asks the user.**
 
 ### Breaking changes (API-11)
 
@@ -172,7 +181,7 @@ A service with its own standard adds it as a third rule book (`policy: project`,
 | `ontology/`, `generator/` | Tier 2: the meta-schema and its checks; the OpenAPI generator |
 | `scripts/` | The checks, the report, setup, and their tests |
 | `examples/` | `orders.openapi.yaml` (compliant), `auth.openapi.yaml` (compliant: login, refresh and logout on both channels), `bad.openapi.yaml` (the canary), `probe_example.py`, `routes/` |
-| `skills/`, `.claude-plugin/` | The six skills, and the plugin and marketplace manifests |
+| `skills/`, `.claude-plugin/` | The seven skills, and the plugin and marketplace manifests |
 | `eval/` | Measurements of the AI review |
 
 ### Status

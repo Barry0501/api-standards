@@ -1,7 +1,7 @@
-# The service's waiver book: copy to standards/waivers.yaml (paths.waivers in api-standards.config.yaml).
+# The service's waiver book: copy to api-standards/waivers.yaml (paths.waivers in api-standards/config.yaml).
 # One book for Group 2 of both tiers: conventions rules (docs/rules.md) and framework criteria (API-xx).
 # Every Group 2 finding that is let through must have a matching, unexpired waiver: rule + target, where target is
-#   <spec name>:<path in the spec>  (spec names are in api-standards.config.yaml), e.g. api:paths./v1/tenant-settings.put
+#   <spec name>:<path in the spec>  (spec names are in api-standards/config.yaml), e.g. api:paths./v1/tenant-settings.put
 #   src:<file or folder>            for findings on code (tier 2 tools)
 #   an action id                    e.g. QIZ-ACT-012
 # matched as a prefix on whole segments. Group 1 rules and ENG-* codes can never be waived.

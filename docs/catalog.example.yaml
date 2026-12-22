@@ -1,4 +1,4 @@
-# Place in the service repo: errors/catalog.yaml
+# Place in the service repo: api-standards/errors.yaml
 # Only this service's business error codes. The shared codes (INVALID_REQUEST, NOT_FOUND, VALIDATION_FAILED, ...)
 # come from api-standards at the version CI uses (docs/rules.md#error-catalog): do not copy them here.
 # Codes start with the resource name (ERR-002). Released codes are never removed and never change HTTP status

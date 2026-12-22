@@ -15,11 +15,11 @@ Stages, each writing findings/<stage>.jsonl:
     base.generate   only with `ontology` in the config, and then required: the ontology is valid (ONT-xxx), and the
                     specs generated from it are exactly what it gives and are listed under `specs` (GEN-001)
     base.spec       Spectral: OpenAPI structure + the conventions ruleset, per spec; plus the canary
-    base.copies     managed copies: api/common.yaml (GEN-002), AGENTS.md, PR template, CODEOWNERS (ENG-003)
+    base.copies     managed copies: common.yaml (GEN-002), AGENTS.md, PR template, CODEOWNERS (ENG-003)
     base.catalog    error codes: spec + service code vs the shared and the service catalog, and vs the catalog
                     at the merge base with base_branch (ERR-002, ERR-003)
     framework.breaking  API-11: each spec against the same spec at the merge base (oasdiff, pinned in tools.lock); a breaking
-                    change is a finding unless a new major version carries it or standards/breaking-changes.yaml
+                    change is a finding unless a new major version carries it or breaking-changes.yaml
                     approves it. Tier 2 code, run as a subprocess. Without a merge base or without oasdiff it is NOT RUN
                     (a note, and exit 2 when it is in required_stages), never a pass
     base.coverage   the routes the code serves (service.routes_command) vs the operations of the specs, both ways
@@ -45,7 +45,6 @@ if __name__ == "__main__":
 
 import argparse  # noqa: E402
 import datetime as dt  # noqa: E402
-import fnmatch  # noqa: E402
 import io  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
@@ -68,6 +67,8 @@ import resolve_spec  # noqa: E402
 import run_tool  # noqa: E402
 import runtime_canary  # noqa: E402
 import runtime_check  # noqa: E402
+from route_match import (HTTP_METHODS, PARAM_SEGMENT, is_infra, norm_route, server_prefix,  # noqa: E402,F401
+                         spec_operations)
 import sync_copies  # noqa: E402
 
 STANDARDS = toolchain.STANDARDS
@@ -167,7 +168,7 @@ def base_ref(ctx: Ctx) -> tuple[str | None, str | None]:
             ref = "FETCH_HEAD"
     if ref is None:
         ctx._base = (None, f"base_branch '{branch}' cannot be resolved in this git repo (tried {branch}, origin/{branch}, "
-                           f"and one git fetch); set base_branch in api-standards.config.yaml or fetch the branch")
+                           f"and one git fetch); set base_branch in the config or fetch the branch")
         return ctx._base
     mb = git(ctx, "merge-base", "HEAD", ref)
     sha = mb.stdout.strip() if mb.returncode == 0 and mb.stdout.strip() else git(ctx, "rev-parse", ref).stdout.strip()
@@ -324,15 +325,25 @@ def base_spec_paths(ctx: Ctx, base_root: Path) -> list[str]:
     """The specs the service listed at the merge base, so a spec that was removed is not missed. When the config of the
     base cannot be read, the specs of this run are all there is."""
     mine = [s["rel"] for s in ctx.specs_ok]
-    cfg_file = base_root / (ctx.config_path.name if ctx.config_path else project_config.DEFAULT_PATH)
-    if ctx.cli_specs or not cfg_file.is_file():
+    if ctx.cli_specs:
         return mine
     try:
-        base_cfg, _ = project_config.load_full(cfg_file)
+        base_cfg = base_config(ctx, base_root)
     except project_config.ConfigError:
         ctx.notes.append("framework.breaking: the config at the merge base could not be read, so a removed spec is not seen")
         return mine
-    return sorted(set(mine) | {s["path"] for s in base_cfg["specs"]})
+    return sorted(set(mine) | {s["path"] for s in base_cfg["specs"]}) if base_cfg else mine
+
+
+def base_config(ctx: Ctx, base_root: Path) -> dict | None:
+    """The config at the merge base, wherever the service kept it then: it may have moved its files since."""
+    here = []
+    if ctx.config_path and ctx.config_path.is_relative_to(ctx.root.resolve()):
+        here = [ctx.config_path.relative_to(ctx.root.resolve())]
+    for rel in here + [Path(project_config.FOLDER_CONFIG), Path(project_config.DEFAULT_PATH)]:
+        if (base_root / rel).is_file():
+            return project_config.load_full(base_root / rel)[0]
+    return None
 
 
 # ---------- stage 1: spec (Spectral) ----------
@@ -544,6 +555,7 @@ def stage_copies(ctx: Ctx) -> list[dict]:
                                                  "pull_request_template.md", "docs/pull_request_template.md"])
     codeowners = sync_copies.first_existing(root, [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"])
     common = root / ctx.cfg["paths"]["common_schema"]
+    places = sync_copies.places_of(ctx.config_path, ctx.cfg)
     checks = [
         ("GEN-002", "common-schema", common,
          sync_copies.exact("shared schemas", STANDARDS / "schemas/v1/common.yaml", common, ref, False)),
@@ -554,7 +566,7 @@ def stage_copies(ctx: Ctx) -> list[dict]:
         ("ENG-003", "codeowners", codeowners,
          sync_copies.protected_paths("review gate", STANDARDS / "docs/CODEOWNERS.example", codeowners, repo, ref, False,
                                      [s["rel"] for s in ctx.specs if not Path(s["rel"]).is_absolute()],
-                                     project_config.project_files(ctx.cfg), ctx.root)),
+                                     project_config.project_files(ctx.cfg), ctx.root, places)),
     ]
     fix = (f"to fix: python3 {STANDARDS}/scripts/sync_copies.py --write --repo {repo} --ref {ref}, "
            "then review and commit")
@@ -614,9 +626,13 @@ def stage_catalog(ctx: Ctx) -> list[dict]:
     sha, why = base_ref(ctx)
     if sha is not None:
         try:
-            base_file = base_tree(ctx, sha) / own_rel
+            base_root = base_tree(ctx, sha)
+            base_file = base_root / own_rel
+            if not base_file.exists():   # the catalog may have been somewhere else then
+                then = base_config(ctx, base_root)
+                base_file = base_root / then["paths"]["catalog"] if then else base_file
             base = check_error_codes.load_catalog(base_file) if base_file.exists() else {}
-        except (run_tool.ToolFailure, yaml.YAMLError) as e:
+        except (run_tool.ToolFailure, yaml.YAMLError, project_config.ConfigError) as e:
             out.append(engine.engine_failure("git", f"reading {own_rel} at {sha[:12]}: {e}"))
     elif why == "not-git":
         ctx.notes.append("base.catalog: not a git repo, so ERR-003 (released codes are kept) is not compared")
@@ -632,52 +648,6 @@ def stage_catalog(ctx: Ctx) -> list[dict]:
 
 
 # ---------- stage: coverage (the routes the code serves vs the specs) ----------
-
-HTTP_METHODS = ("get", "post", "put", "patch", "delete", "head", "options", "trace")
-PARAM_SEGMENT = re.compile(r"^(\{[^}]*\}|:[^/]+|\*.*)$")
-
-
-def norm_route(path: str) -> str:
-    """'/api/v1/orders/:id/' and '/api/v1/orders/{order_id}' both become '/api/v1/orders/{}'."""
-    segs = [("{}" if PARAM_SEGMENT.match(seg) else seg) for seg in path.strip().split("/") if seg]
-    return "/" + "/".join(segs)
-
-
-def server_prefix(doc: dict) -> str:
-    """The path of the first server URL ('/api/v1' for 'https://x.io/api/v1'), the prefix of every spec path."""
-    servers = doc.get("servers") if isinstance(doc, dict) else None
-    if not isinstance(servers, list) or not servers or not isinstance(servers[0], dict):
-        return ""
-    url = str(servers[0].get("url") or "")
-    path = re.sub(r"^[a-z][a-z0-9+.-]*://[^/]*", "", url, flags=re.I)
-    return path.rstrip("/")
-
-
-def spec_operations(specs: list[dict]) -> dict[tuple[str, str], tuple[str, str]]:
-    """(METHOD, normalized full path) -> (spec name, target) for every operation of every spec."""
-    ops = {}
-    for s in specs:
-        doc = yaml.safe_load(s["path"].read_text(encoding="utf-8")) or {}
-        prefix = server_prefix(doc)
-        for path, item in (doc.get("paths") or {}).items():
-            if not isinstance(item, dict):
-                continue
-            for method in item:
-                if method in HTTP_METHODS:
-                    key = (method.upper(), norm_route(prefix + str(path)))
-                    ops.setdefault(key, (s["name"], engine.spec_target(s["name"], ["paths", path, method])))
-    return ops
-
-
-def is_infra(method: str, path: str, patterns: list[str]) -> bool:
-    """service.infra_routes: 'METHOD /path' or '/path', '*' matches any characters (e.g. /internal/*)."""
-    for p in patterns:
-        parts = p.split()
-        m, pat = (parts[0].upper(), parts[1]) if len(parts) == 2 else ("", p.strip())
-        if (not m or m == method) and (fnmatch.fnmatchcase(path, pat) or fnmatch.fnmatchcase(norm_route(path), norm_route(pat))):
-            return True
-    return False
-
 
 def stage_coverage(ctx: Ctx) -> list[dict]:
     """GEN-001: every route the code serves is in a spec, and every spec operation is served. The routes come from
@@ -910,7 +880,7 @@ def run_stage(ctx: Ctx, name: str, func) -> list[dict]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--root", type=Path, default=Path("."), help="service repo root (default: current directory)")
-    ap.add_argument("--config", type=Path, help="default: <root>/api-standards.config.yaml")
+    ap.add_argument("--config", type=Path, help="default: <root>/api-standards/config.yaml, else api-standards.config.yaml")
     ap.add_argument("--spec", action="append", default=[], metavar="[NAME=]PATH",
                     help="spec to check, repeatable; replaces 'specs' of the config")
     ap.add_argument("--stage", action="append", choices=STAGES, default=[],
@@ -925,8 +895,8 @@ def main() -> int:
     args = ap.parse_args()
 
     root = args.root.resolve()
-    config_path = args.config or root / project_config.DEFAULT_PATH
     try:
+        config_path = args.config or project_config.config_path(root)
         cfg, source = project_config.load_full(config_path)
         if args.spec:
             cfg["specs"] = parse_cli_specs(args.spec)

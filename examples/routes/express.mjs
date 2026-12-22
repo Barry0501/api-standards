@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Prints the routes an Express app serves, for the api-standards route coverage check
-// (service.routes_command in api-standards.config.yaml). Express 4 and 5; nested routers, mount paths with
+// (service.routes_command in the api-standards config). Express 4 and 5; nested routers, mount paths with
 // parameters and mounted sub-apps included. No dependency besides the service's own express.
 //
-// Copy to scripts/print-routes.mjs:
-//   routes_command: node scripts/print-routes.mjs ./src/app.js            # the module exports the app
-//   routes_command: node scripts/print-routes.mjs ./src/app.js:app        # a named export
-//   routes_command: node scripts/print-routes.mjs ./src/app.js:createApp()   # a factory, called with no arguments
+// Copy to api-standards/print-routes/print-routes.mjs:
+//   routes_command: node api-standards/print-routes/print-routes.mjs ./src/app.js            # the module exports the app
+//   routes_command: node api-standards/print-routes/print-routes.mjs ./src/app.js:app        # a named export
+//   routes_command: node api-standards/print-routes/print-routes.mjs ./src/app.js:createApp()   # a factory, called with no arguments
 // The module must not call app.listen() when imported (export the app; listen in a separate server file).
 //
 // How: before the app is loaded, Router#route, Router#use and app.use of the service's own express are wrapped

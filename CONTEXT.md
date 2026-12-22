@@ -46,6 +46,14 @@ _Avoid_: user (a user is a person), consumer
 
 ## Sources and the spec
 
+**Onboarding**:
+Reading an existing service and asking its owner what a machine must not decide, before its setup is written.
+_Avoid_: setup (that is what `init.py` writes), migration (that changes the service)
+
+**Inventory**:
+What onboarding could read of a service: routes, specs, tables, error codes, its own standard. Not proof that it is everything.
+_Avoid_: snapshot, baseline (nothing is compared against it), audit
+
 **Ontology**:
 The `*.ontology.yaml` files written by people: what an API does, who may call it, which data.
 _Avoid_: graph (a graph is built by a machine from the sources), schema, model

@@ -17,10 +17,10 @@ def init(root, *args):
 def test_creates_everything_and_sync_check_passes(tmp_path):
     code, out = init(tmp_path, "--tenancy", "single", "--ci")
     assert code == 0, out
-    for rel in ("api-standards.config.yaml", "errors/catalog.yaml", "api/common.yaml", "AGENTS.md", "CLAUDE.md",
+    for rel in ("api-standards/config.yaml", "api-standards/errors.yaml", "api-standards/common.yaml", "AGENTS.md", "CLAUDE.md",
                 ".github/pull_request_template.md", ".github/CODEOWNERS", ".github/workflows/api-standards.yml"):
         assert (tmp_path / rel).exists(), rel
-    config = (tmp_path / "api-standards.config.yaml").read_text()
+    config = (tmp_path / "api-standards/config.yaml").read_text()
     assert f"standards_version: {VERSION}" in config and "standards_repo: acme/api-standards" in config
     assert "tenancy: single" in config
     ci = (tmp_path / ".github/workflows/api-standards.yml").read_text()
@@ -32,7 +32,7 @@ def test_creates_everything_and_sync_check_passes(tmp_path):
     sys.path.insert(0, str(SCRIPTS))
     import project_config
 
-    cfg, _ = project_config.load_full(tmp_path / "api-standards.config.yaml")
+    cfg, _ = project_config.load_full(tmp_path / "api-standards/config.yaml")
     assert cfg["tenancy"] == "single" and cfg["standards_version"] == VERSION
 
 
@@ -55,7 +55,7 @@ def test_never_overwrites_an_existing_config(tmp_path):
 def test_tenancy_is_required_for_a_new_config(tmp_path):
     code, out = init(tmp_path)
     assert code == 2 and "--tenancy" in out
-    assert not (tmp_path / "api-standards.config.yaml").exists()
+    assert not (tmp_path / "api-standards/config.yaml").exists()
 
 
 def test_existing_claude_md_is_kept_and_gets_the_block_once(tmp_path):
@@ -80,4 +80,4 @@ def test_gitignore_gets_the_output_folders_once_and_keeps_existing_lines(tmp_pat
     assert init(tmp_path, "--tenancy", "multi")[0] == 0
     assert init(tmp_path, "--tenancy", "multi")[0] == 0
     lines = (tmp_path / ".gitignore").read_text().splitlines()
-    assert "target/" in lines and lines.count("findings/") == 1 and lines.count(".api-standards/") == 1
+    assert "target/" in lines and lines.count("findings/") == 1 and lines.count("api-standards/out/") == 1

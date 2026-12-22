@@ -9,7 +9,7 @@ in `docs/rules.md` of the api-standards repo, at the version your CI uses. Mark 
 
 ### Independent review
 - [ ] The three-step review (`/api-standards:review`) ran on this change, by an agent or person who did not write the code; its verdict (`PASS`, `FAIL` or `UNCLEAR`) and every cell it could not determine are pasted below
-- [ ] If the service has its own rules (`project_rules` in `api-standards.config.yaml`), the review graded them too, and nothing in `project_rules.dir` (rule text, registry, Spectral ruleset, samples, check scripts) was changed to make this PR pass
+- [ ] If the service has its own rules (`project_rules` in the api-standards config), the review graded them too, and nothing in `project_rules.dir` (rule text, registry, Spectral ruleset, samples, check scripts) was changed to make this PR pass
 
 ### Group 1 — do not approve if any item fails
 - [ ] [URL-003](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#url-003): new resources are plural nouns (Spectral only checks that the segment ends in "s")
@@ -34,5 +34,5 @@ in `docs/rules.md` of the api-standards repo, at the version your CI uses. Mark 
 - [ ] [REL-003](https://github.com/my-org/api-standards/blob/v1.0.0/docs/rules.md#rel-003): DELETE is a soft delete (`deleted_at`); any hard delete has a stated reason and is audited
 
 ### Group 2 waivers
-- [ ] Every remaining Group 2 warning or review finding has a waiver in `standards/waivers.yaml` (rule code, target, reason, compensating control, at most 14 days)
+- [ ] Every remaining Group 2 warning or review finding has a waiver in the waiver book (`paths.waivers`, `api-standards/waivers.yaml`) (rule code, target, reason, compensating control, at most 14 days)
 - [ ] A backend lead has approved those waivers

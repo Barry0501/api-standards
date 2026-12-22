@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Prints the routes a Django project serves, for the api-standards route coverage check
-(service.routes_command in api-standards.config.yaml). Includes are followed. Django REST Framework view sets and
+(service.routes_command in the api-standards config). Includes are followed. Django REST Framework view sets and
 APIViews report the methods they implement; a plain function view reports every method, since Django cannot tell.
 
-Copy to scripts/print_routes.py:
-    routes_command: DJANGO_SETTINGS_MODULE=myproject.settings python3 scripts/print_routes.py
+Copy to api-standards/print-routes/print_routes.py:
+    routes_command: DJANGO_SETTINGS_MODULE=myproject.settings python3 api-standards/print-routes/print_routes.py
 Placeholders <int:pk> and regex groups (?P<pk>...) are printed as {pk}.
 """
 import json
