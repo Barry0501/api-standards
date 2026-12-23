@@ -274,6 +274,98 @@ def test_a_project_rule_with_an_unknown_target_is_refused(project, capsys):
     assert code == 2 and "money" in out, out
 
 
+def scoped(project, capsys, scope, *args):
+    d = service_with_rules(project)
+    (d / "registry.yaml").write_text((d / "registry.yaml").read_text().replace(
+        'applies_to: ["field:money"] }', f'applies_to: ["field:money"], entities: {scope} }}').replace(
+        '"A list states its sort" }', f'"A list states its sort", entities: {scope} }}'))
+    code, out = in_service(project, capsys, "build")
+    assert code == 0, out
+    code, out = in_service(project, capsys, "query", *args, "--format", "json")
+    assert code == 0, out
+    return json.loads(out)
+
+
+MONEY = ["add-field", "Order", "--type", "money"]
+
+
+@pytest.mark.parametrize("args", [MONEY, ["add-action", "Order", "--kind", "get"]])
+def test_a_rule_about_another_entity_is_left_out_and_named(project, capsys, args):
+    a = scoped(project, capsys, "[Report]", *args)
+    assert a["left_out"] == ["ACM-001", "ACM-002"]
+    assert not {"ACM-001", "ACM-002"} & (codes(a) | codes(a, "rules_not_linked"))
+
+
+def test_a_new_entity_gets_no_rule_about_the_others(project, capsys):
+    a = scoped(project, capsys, "[Order]", "add-entity", "Coupon", "--module", "orders")
+    assert a["left_out"] == ["ACM-001", "ACM-002"]
+
+
+@pytest.mark.parametrize("scope", ["[Order]", "[Report, Order]", "[Oder]", "[Report, Coupon]"])
+def test_a_rule_that_names_the_entity_or_an_unknown_one_stays(project, capsys, scope):
+    a = scoped(project, capsys, scope, *MONEY)
+    assert a["left_out"] == [] and "ACM-001" in codes(a) and "ACM-002" in codes(a, "rules_not_linked")
+
+
+def test_a_rule_about_the_parent_reaches_a_question_about_its_embedded_entity(project, capsys):
+    module = yaml.safe_load((project / "ontology" / "orders.ontology.yaml").read_text())
+    child = next(n for n, e in module["entities"].items() if e.get("embedded"))
+    parent = next(n for n, e in module["entities"].items()
+                  if any(f.get("of") == child for f in e["fields"].values()))
+    a = scoped(project, capsys, f"[{parent}]", "add-field", child)
+    assert "ACM-001" in codes(a)
+
+
+@pytest.fixture
+def with_value_objects(project):
+    """OrderLine is sent through the `of` of an input entry only; SalesSummary is returned by a summary of Order."""
+    path = project / "ontology" / "orders.ontology.yaml"
+    m = yaml.safe_load(path.read_text())
+    m["entities"]["OrderLine"] = {"description": "A line sent.", "embedded": True, "role": "input",
+                                  "fields": {"label": {"type": "string", "class": "INTERNAL", "max_length": 100}}}
+    m["entities"]["SalesSummary"] = {"description": "A total.", "embedded": True, "role": "output",
+                                     "fields": {"order_count": {"type": "integer", "class": "INTERNAL", "read_only": True}}}
+    order = m["entities"]["Order"]["fields"]
+    line = next(n for n, f in order.items() if f.get("of"))
+    create = next(a for a in m["actions"].values() if a["name"] == "create_order")
+    create["input"] = [{"name": line, "of": "OrderLine"} if (e if isinstance(e, str) else e["name"]) == line else e
+                       for e in create["input"]]
+    other = next(a for a in m["actions"].values() if a["name"] == "get_order")
+    m["actions"]["ORD-ACT-099"] = {"name": "sales_figures", "kind": "summary", "verb": "figures", "entity": "Order",
+                                   "access": other["access"], "returns": "SalesSummary", "exposure": ["rest"],
+                                   "auth": other["auth"], "nfr": {"critical": False}, "description": "Totals."}
+    path.write_text(yaml.safe_dump(m, sort_keys=False))
+    return project
+
+
+@pytest.mark.parametrize("scope, args", [
+    ("[OrderLine]", ["add-field", "Report", "--type", "list", "--of", "OrderLine"]),
+    ("[OrderItem]", ["add-field", "Report", "--type", "object"]),
+    ("[OrderItem]", ["add-field", "Report"]),
+    ("[OrderLine]", ["add-action", "Order", "--kind", "create"]),
+    ("[OrderLine]", ["add-action", "Order", "--kind", "get"]),
+    ("[SalesSummary]", ["add-action", "Order", "--kind", "summary"]),
+])
+def test_a_rule_about_a_value_object_the_change_may_hold_stays(with_value_objects, capsys, scope, args):
+    a = scoped(with_value_objects, capsys, scope, *args)
+    assert a["left_out"] == []
+
+
+def test_lint_says_a_name_no_module_declares(project, capsys):
+    scoped(project, capsys, "[Oder]", *MONEY)
+    code, out = in_service(project, capsys, "lint")
+    assert code == 0 and "rule:ACM-001: entities names Oder" in out, out
+
+
+@pytest.mark.parametrize("bad", ["Order", "[]", "[order]", "[1]"])
+def test_a_malformed_scope_is_refused(project, capsys, bad):
+    d = service_with_rules(project)
+    (d / "registry.yaml").write_text((d / "registry.yaml").read_text().replace(
+        'applies_to: ["field:money"] }', f'entities: {bad} }}'))
+    code, out = in_service(project, capsys, "build")
+    assert code == 2 and "entities" in out, out
+
+
 def test_add_action_counts_the_fields_of_embedded_entities(project, capsys):
     module = project / "ontology" / "orders.ontology.yaml"
     m = yaml.safe_load(module.read_text())

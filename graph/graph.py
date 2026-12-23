@@ -109,7 +109,8 @@ def build(ontology_path: Path, service: Path | None = None) -> dict:
         for t in r.get("applies_to", []):
             edge(f"rule:{code_}", "applies_to", f"target:{t}")
     for code_, r in own_rules.items():
-        node(f"rule:{code_}", title=r["title"].strip(), group=r["group"], policy="project")
+        scope = {"entities": sorted(set(r["entities"]))} if r.get("entities") else {}
+        node(f"rule:{code_}", title=r["title"].strip(), group=r["group"], policy="project", **scope)
         for t in r.get("applies_to", []):
             edge(f"rule:{code_}", "applies_to", f"target:{t}")
     for name, data in glossary().items():
@@ -203,6 +204,8 @@ def lint(g: dict) -> tuple[list[str], list[str]]:
     applied = {a for a, rel, _ in edges if rel == "applies_to"}
     unlinked = [f"{n}: has no applies_to, so no query selects it by target"
                 for n, d in nodes.items() if n.startswith("rule:") and n not in applied and d["policy"] not in ("ontology", "engine")]
+    unlinked += [f"{n}: entities names {e}, which no module declares, so no query leaves the rule out"
+                 for n, d in nodes.items() for e in d.get("entities", []) if f"entity:{e}" not in nodes]
     reached = {b for _, rel, b in edges if rel not in ("has",)}
     unlinked += [f"{n}: nothing uses it" for n in nodes
                  if n.split(":")[0] in ("entity", "purpose", "permission", "error") and n not in reached]
@@ -272,7 +275,12 @@ def add_field(g: dict, entity: str, ftype: str | None, fclass: str | None, of: s
                      "may read PII (ONT-005).")
     if not fclass or pii:
         notes.append(f"A PII or SENSITIVE field needs purposes (ONT-005). The module's purposes: {purposes(g, target['module'])}.")
-    answer = select(g, targets, kinds)
+    scope = {h.split(":", 1)[1] for h in holders} | {nodes[i]["entity"] for i in touched}
+    if of and f"entity:{of}" in nodes:
+        scope |= with_embedded(g, {of})
+    elif not of and ftype in (None, "list", "object"):   # the field may hold any value object
+        scope |= with_embedded(g, embedded_entities(g))
+    answer = select(g, targets, scope, kinds)
     return {"change": {"question": "add-field", "entity": entity, "module": target["module"], "type": ftype,
                        "class": fclass}, "actions": actions, **answer, "notes": notes}
 
@@ -282,10 +290,34 @@ def purposes(g: dict, module: str) -> str:
     return ", ".join(found) or "none"
 
 
-def select(g: dict, targets: set[str], kinds: set[str] = frozenset()) -> dict:
+def other_entities(g: dict, scope: set[str]) -> set[str]:
+    """The rules that are about other entities only. A rule that names an entity no module declares is kept: the name
+    may be a typo, or an entity that is still to be added."""
+    return {n for n, d in g["nodes"].items() if d.get("entities") and not scope & set(d["entities"])
+            and all(f"entity:{e}" in g["nodes"] for e in d["entities"])}
+
+
+def with_embedded(g: dict, names: set[str]) -> set[str]:
+    """These entities and everything they embed."""
+    holders = {f"entity:{n}" for n in names}
+    while True:
+        more = {b for a, rel, b in g["edges"] if rel == "embeds" and a in holders} - holders
+        if not more:
+            return {h.split(":", 1)[1] for h in holders}
+        holders |= more
+
+
+def embedded_entities(g: dict) -> set[str]:
+    """Every value object: what a change may hold when it does not say which."""
+    return {n.split(":", 1)[1] for n, d in g["nodes"].items() if n.startswith("entity:") and d["embedded"]}
+
+
+def select(g: dict, targets: set[str], scope: set[str], kinds: set[str] = frozenset()) -> dict:
     """The rules, terms and rulings of a change that has these targets. kinds: the action kinds of operations the
-    change only touches, listed apart."""
-    nodes, edges = g["nodes"], g["edges"]
+    change only touches, listed apart. scope: the entities of the change; a rule about others only is left out."""
+    out = other_entities(g, scope)
+    nodes = {n: d for n, d in g["nodes"].items() if n not in out}
+    edges = [e for e in g["edges"] if e[0] not in out]
     selected: dict[str, set[str]] = {}
     for a, rel, b in edges:
         if rel == "applies_to" and b.removeprefix("target:") in targets:
@@ -301,6 +333,7 @@ def select(g: dict, targets: set[str], kinds: set[str] = frozenset()) -> dict:
 
     applied = {a for a, rel, _ in edges if rel == "applies_to"}
     return {
+        "left_out": sorted(n.split(":", 1)[1] for n in out),
         "rules": [rule(n, targets=sorted(selected[n])) for n in sorted(selected)],
         "operation_rules": [rule(n) for n in of_operations if n not in selected],
         "rules_not_linked": [rule(n) for n in sorted(nodes) if n.startswith("rule:") and n not in applied
@@ -319,6 +352,16 @@ def base_layer() -> dict:
 
 def field_targets(g: dict, types) -> set[str]:
     return {f"field:{t}" for t in types if f"target:field:{t}" in g["nodes"]}
+
+
+def action_scope(g: dict, entity: str, kind: dict) -> set[str]:
+    """The entities a new action of this kind may be about: the entity, what the actions it has send and return, and
+    any value object when the request (its `of`) or the result (a summary) is still to be chosen."""
+    mine = [g["nodes"][a] for a, rel, b in g["edges"] if rel == "on" and b == f"entity:{entity}"]
+    names = {entity} | {n for a in mine for n in [*a["sends"], *a["returns_of"]]}
+    if kind["input"] in BODY_KINDS or kind["input"] == "own" or kind["output"] not in ("one", "list", "none"):
+        names |= embedded_entities(g)
+    return with_embedded(g, names)
 
 
 def add_action(g: dict, entity: str, kind_name: str, critical: bool, public: bool) -> dict:
@@ -369,7 +412,7 @@ def add_action(g: dict, entity: str, kind_name: str, critical: bool, public: boo
              "Change the ontology and regenerate the spec; do not edit the spec by hand (GEN-001)."]
     return {"change": {"question": "add-action", "entity": entity, "module": module, "kind": kind_name,
                        "critical": critical, "public": public},
-            "existing_actions": sorted(existing, key=lambda x: x["id"]), **select(g, targets), "notes": notes}
+            "existing_actions": sorted(existing, key=lambda x: x["id"]), **select(g, targets, action_scope(g, entity, kind)), "notes": notes}
 
 
 def add_entity(g: dict, name: str, module: str) -> dict:
@@ -384,7 +427,7 @@ def add_entity(g: dict, name: str, module: str) -> dict:
              f"Purposes of the module: {purposes(g, module)}.",
              "An entity is reached only through actions: ask add-action once it is declared."]
     return {"change": {"question": "add-entity", "entity": name, "module": module}, "existing_entities": taken,
-            **select(g, targets), "notes": notes}
+            **select(g, targets, {name}), "notes": notes}
 
 
 def show(g: dict, ident: str) -> dict:
@@ -415,6 +458,9 @@ def render(answer: dict) -> str:
             "  " + (", ".join(r["code"] for r in answer["rules_not_linked"]) or "none")]
     out += ["", "Rules about the code or a deprecation, which no ontology change selects:",
             "  " + (", ".join(r["code"] for r in answer["code_rules"]) or "none")]
+    if answer["left_out"]:
+        out += ["", f"Left out, project rules about other entities only ({len(answer['left_out'])}):",
+                "  " + ", ".join(answer["left_out"])]
     out += ["", "Terms:"] + [f"  {t['name']}: {t['meaning']} Avoid: {t['avoid']}" for t in answer["terms"]]
     out += ["", "Rulings on these rules: " + (", ".join(answer["rulings"]) or "none")]
     out += ["", "Notes:"] + [f"  {n}" for n in answer["notes"]]

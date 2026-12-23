@@ -161,7 +161,7 @@ def load_project_rules(root: Path, pr: dict, base: Registry) -> Registry:
             raise ProjectRulesError(f"{where}: a project code is {prefix}-NNN (three digits)")
         if not isinstance(r, dict):
             raise ProjectRulesError(f"{where}: must be {{group, scan, title}}")
-        extra = sorted(set(r) - {"group", "scan", "title", "applies_to"})
+        extra = sorted(set(r) - {"group", "scan", "title", "applies_to", "entities"})
         if extra:
             why = " (the policy of a project rule is always project)" if "policy" in extra else ""
             raise ProjectRulesError(f"{where}: unknown key(s) {', '.join(extra)}{why}")
@@ -176,6 +176,11 @@ def load_project_rules(root: Path, pr: dict, base: Registry) -> Registry:
         if not isinstance(applies, list) or not all(isinstance(t, str) and t in targets for t in applies):
             raise ProjectRulesError(f"{where}: applies_to lists targets of api-standards' rules/registry.yaml, "
                                     f"got {applies!r}")
+        scoped = r.get("entities")
+        if "entities" in r and not (isinstance(scoped, list) and scoped and all(
+                isinstance(n, str) and re.fullmatch(r"[A-Z][A-Za-z0-9]*", n) for n in scoped)):
+            raise ProjectRulesError(f"{where}: entities lists the PascalCase names of the entities the rule is about "
+                                    f"(leave the key out for a rule about every entity), got {scoped!r}")
         rules[code] = Rule(code, r["group"], "project", r["title"].strip(), r["scan"])
 
     ids = raw.get("tool_ids") or {}

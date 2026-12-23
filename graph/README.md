@@ -24,6 +24,10 @@ The graph is written to `.api-standards/graph.json`, with `--service` to the ser
 
 With `--service <root>` the ontology directory comes from the service's config and its project rules are in the answers. A project rule is selected when its registry entry has `applies_to` with targets of `rules/registry.yaml`; otherwise it is listed as not linked.
 
+## Rules about some entities
+
+A project rule with `entities: [Order, ...]` in its registry is left out of a question about other entities, and the answer lists its code under "Left out". The entities of a question are the one asked about, those that hold it (`add-field`) or that it holds (`add-action`), and those of the actions the change touches, sends or returns. Where the change may hold a value object that is not named yet (a `list` or `object` field without `--of`, a new write or summary action), the rules of every embedded entity stay. A name no module declares keeps the rule in every answer, and `lint` says it. Rules of api-standards are about every entity.
+
 ## Not done yet
 
 - The `ENG` rules have no `applies_to`: they are about the check, not about an API.
