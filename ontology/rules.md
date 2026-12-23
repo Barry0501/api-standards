@@ -75,3 +75,7 @@ The base `action_kinds` say what each kind takes and returns:
 An action that is not public declares `auth`: the base auth schemes it accepts (`cookie`, `bearer`), each listed once (HDR-003). A public action declares none. Each base channel names the schemes its callers can send: `rest` both, `mcp` only `bearer`, since an MCP server is not a browser. For every channel in `exposure` the action accepts at least one scheme of that channel, so an action on `mcp` accepts `bearer`; and every scheme in `auth` can be sent on at least one exposed channel. `cookie` alone means the action takes no bearer token; add `bearer` only when a mobile app, an MCP server or another service calls it.
 
 Which scheme a request may carry, and how it is checked on the wire, is tier 1's HDR-003. There is no key that turns bearer on: an action accepts it by listing `bearer`.
+
+## Names that tier 1 would refuse
+
+Not an ONT rule: the checker also reports, under tier 1's own codes and pointing at the ontology, the names that the generated spec would be refused for: `URL-003`, `URL-004`, `MTH-003`, `HDR-003`, `RES-004`, `GEN-002`, `COL-003`, `COL-005`, `DAT-003`, `DAT-005`, `DAT-006`. `plural_allowlist` and `session_cookie_name` come from the service's config (`--config`, else the one in the current directory). Not every tier 1 finding can be foreseen this way: the check of the generated spec still runs.

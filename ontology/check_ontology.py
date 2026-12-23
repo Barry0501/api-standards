@@ -30,6 +30,7 @@ HERE = Path(__file__).resolve().parent
 STANDARDS = HERE.parent
 sys.path.insert(0, str(STANDARDS / "scripts"))
 import engine  # noqa: E402  (tier 2 may use tier 1)
+import project_config  # noqa: E402
 
 META_SCHEMA = HERE / "meta-schema.yaml"
 BASE = HERE / "base" / "base.ontology.yaml"
@@ -661,7 +662,152 @@ def check_action(doc, aid, a, base, tenancy, entities, purposes, perms, errors, 
         fx.add("ONT-007", doc, p + ("nfr", "async"), "async: true exactly for a job action (REL-006)")
 
 
-def run(paths: list[Path]) -> tuple[list[dict], int]:
+# ---------- names the generated spec would be refused for ----------
+# Tier 1 judges these on the spec (spectral/functions/index.mjs); said here they point at the ontology, which is the
+# file a person changes. ontology/test_names.py gives the same words to tier 1's functions.
+
+CRUD_VERBS = ("get", "list", "create", "add", "update", "edit", "delete", "remove")
+TOKEN_FIELDS = ("accesstoken", "refreshtoken", "sessiontoken", "bearertoken", "authtoken", "idtoken", "token", "jwt")
+TOKEN_QUERIES = ("access_token", "refresh_token", "session_token", "token", "jwt", "api_key", "apikey")
+ID_NAME = re.compile(r"(^id|_id)$")
+DATE_NAME = re.compile(r"_date$")
+MONEY_NAME = re.compile(r"(amount|price|fee|cost|balance|salary)$|(^|_)total$")
+STRING_TYPES = ("id", "string", "enum", "time", "date", "timestamp")
+SORT_QUERIES = ("sort_by", "order_by", "order", "sort_order", "direction", "sort_direction")
+RANGE_QUERIES = ("filter", "filters", "from", "to", "start", "end", "start_date", "end_date")
+RANGE_SUFFIX = re.compile(r"_(start|end|min|max|gte|lte|gt|lt)$")
+SHARED_SCHEMAS = ("Id", "Timestamp", "Date", "Money", "Pagination", "CursorPagination", "ErrorDetail", "ErrorBody",
+                  "Error", "Job", "JobResponse")
+
+
+def money_shape(entity: dict) -> bool:
+    fields = entity.get("fields") or {}
+    return (fields.get("amount") or {}).get("type") == "integer" and (fields.get("currency") or {}).get("type") in (
+        "string", "enum")
+
+
+def looks_plural(seg: str, allow=()) -> bool:
+    last = seg.split("-")[-1]
+    return last.endswith("s") or seg in allow or last in allow
+
+
+def crud(seg: str) -> bool:
+    return seg.split("-")[0] in CRUD_VERBS
+
+
+def token_field(name: str) -> bool:
+    return name.replace("_", "").lower() in TOKEN_FIELDS
+
+
+def token_query(name: str, cookie: str) -> bool:
+    return token_field(name) or name in (*TOKEN_QUERIES, cookie, f"__Host-{cookie}")
+
+
+def check_names(docs: list[Doc], base: dict, names: dict, fx: Findings) -> None:
+    allow = names.get("plural_allowlist") or []
+    cookie = names.get("session_cookie_name") or "session"
+    entities = {n: (d, e) for d in docs for n, e in (d.data.get("entities") or {}).items()}
+    fields = {n: entity_fields(e, base, d.data["module"]["tenancy"]) for n, (d, e) in entities.items()}
+    said = set()
+
+    def add(rule, doc, path, message):
+        if (rule, str(doc.path), path) not in said:
+            said.add((rule, str(doc.path), path))
+            fx.add(rule, doc, path, message)
+
+    def field(name, owner, key, returned, seen=()):
+        """A field that is in a request or a response under `key`, and what its own entity holds."""
+        doc, _ = entities[owner]
+        fd = fields[owner].get(name)
+        if not fd:
+            return
+        path, t = ("entities", owner, "fields", name), fd.get("type")
+        if returned and token_field(key) and fd.get("class") != "SECRET":   # ONT-005 says it for a secret
+            add("HDR-003", doc, path, f"{key!r} in a response reads as a session or token; rename it")
+        inner = fd.get("of")
+        if ID_NAME.search(key) and (t not in STRING_TYPES or (t == "timestamp" and fd.get("nullable"))):
+            add("DAT-006", doc, path, f"{key!r} is named as an ID, so it is a string: type id")
+        if DATE_NAME.search(key) and t != "date":
+            add("DAT-003", doc, path, f"{key!r} is named as a date, so its type is date")
+        beside = fields[owner]
+        if key == "amount" and "currency" in beside:
+            if t != "integer" or beside["currency"].get("type") not in ("string", "enum"):
+                add("DAT-005", doc, path, "an amount beside a currency is money: use one field of type money")
+        elif MONEY_NAME.search(key) and t != "money" and not (t == "object" and inner in entities
+                                                             and money_shape(entities[inner][1])):
+            add("DAT-005", doc, path, f"{key!r} is named as money, so its type is money; otherwise rename it")
+        if inner in entities:
+            if inner in SHARED_SCHEMAS:
+                add("GEN-002", entities[inner][0], ("entities", inner), f"{inner} is the name of a shared schema; rename it")
+        if inner in entities and inner not in seen:
+            for n, f in fields[inner].items():
+                if not f.get("internal") and (returned or not f.get("read_only")):
+                    field(n, inner, n, returned, (*seen, inner))
+
+    for doc in docs:
+        for aid, a in (doc.data.get("actions") or {}).items():
+            owner = a.get("entity")
+            if "rest" not in (a.get("exposure") or []) or owner not in entities or a.get("kind") not in base["action_kinds"]:
+                continue
+            if owner in SHARED_SCHEMAS:
+                add("GEN-002", entities[owner][0], ("entities", owner), f"{owner} is the name of a shared schema; rename it")
+            resource = entities[owner][1].get("resource")
+            if resource:
+                where = ("entities", owner, "resource")
+                if crud(resource):
+                    add("URL-004", entities[owner][0], where, f"resource {resource!r} is a CRUD verb")
+                elif not looks_plural(resource, allow):
+                    add("URL-003", entities[owner][0], where, f"resource {resource!r} must be a plural noun, or be in "
+                        "plural_allowlist of the service's config")
+            verb, kind = a.get("verb"), a["kind"]
+            if verb and crud(verb):
+                add("URL-004", doc, ("actions", aid, "verb"), f"verb {verb!r} starts with a CRUD verb; use the kind")
+            elif verb and kind == "command" and looks_plural(verb, allow):
+                add("MTH-003", doc, ("actions", aid, "verb"), f"verb {verb!r} looks like a plural resource, so tier 1 "
+                    "expects 201 of its POST; choose a verb that does not end in \"s\"")
+            elif verb and kind == "summary" and not looks_plural(verb, allow):
+                add("URL-003", doc, ("actions", aid, "verb"), f"summary {verb!r} is read with GET, so it is a plural "
+                    "noun or is in plural_allowlist")
+            for e in a.get("input") or []:
+                e = entry(e)
+                if e["name"] == "data":
+                    add("RES-004", doc, ("actions", aid, "input"), "a request body field named 'data' reads as a wrapped body")
+                if e["of"] in entities:
+                    for n, f in fields[e["of"]].items():
+                        if not f.get("internal") and not f.get("read_only"):
+                            field(n, e["of"], n, False, (e["of"],))
+                else:
+                    field(e["field"], owner, e["name"], False)
+            returns = a.get("returns")
+            if returns in entities:
+                for n, f in fields[returns].items():
+                    if not f.get("internal"):
+                        field(n, returns, n, True, (returns,))
+            else:
+                for n in a.get("output") or []:
+                    field(n, owner, n, True)
+            for flt in a.get("filters") or []:
+                name = flt if isinstance(flt, str) else flt.get("name") or flt.get("field")
+                declared = isinstance(flt, dict) and ("as" in flt or "name" in flt)
+                if not name or (not declared and (fields[owner].get(name) or {}).get("type") in ("date", "timestamp")) \
+                        or (isinstance(flt, dict) and "as" in flt):
+                    continue   # sent as <name>_from and <name>_to
+                where = ("actions", aid, "filters")
+                if token_query(name, cookie):
+                    add("HDR-003", doc, where, f"filter {name!r} would pass a token in the query")
+                if name in SORT_QUERIES:
+                    add("COL-003", doc, where, f"filter {name!r} reads as sorting, which is the sort parameter's")
+                if name in RANGE_QUERIES or RANGE_SUFFIX.search(name):
+                    add("COL-005", doc, where, f"filter {name!r}: a filter is named as its field, and ranges are _from and _to")
+
+
+def service_names(config: Path | None) -> dict:
+    """What the service's config says about names; without a path, the config of the current directory if any."""
+    cfg, _ = project_config.load_full(config or project_config.config_path(Path.cwd()))
+    return {k: cfg.get(k) for k in ("plural_allowlist", "session_cookie_name")}
+
+
+def run(paths: list[Path], names: dict | bool | None = None) -> tuple[list[dict], int]:
     """(findings, exit code)."""
     fx = Findings()
     try:
@@ -706,6 +852,11 @@ def run(paths: list[Path]) -> tuple[list[dict], int]:
         if not errs:
             docs.append(doc)
     check_project(docs, base_data, catalog, fx)
+    try:
+        if names is not False:
+            check_names(docs, base_data, names if names is not None else service_names(None), fx)
+    except project_config.ConfigError as e:
+        return [engine.engine_failure(TOOL, f"api-standards config error: {e}")], 2
     if skipped:
         return skipped + fx.items, 2
     return fx.items, 1 if fx.items else 0
@@ -716,8 +867,17 @@ def main(argv=None) -> int:
     ap.add_argument("paths", nargs="*", type=Path, default=[Path("ontology")])
     ap.add_argument("--format", choices=("text", "json"), default="text")
     ap.add_argument("--emit", type=Path, help="also write the findings as JSON lines (e.g. findings/framework.ontology.jsonl)")
+    ap.add_argument("--config", type=Path, help="the service's api-standards config, for plural_allowlist and the "
+                    "cookie name (default: the one in the current directory)")
     args = ap.parse_args(argv)
-    findings, code = run(args.paths)
+    try:
+        if args.config and not args.config.is_file():
+            raise project_config.ConfigError(f"no such file: {args.config}")
+        names = service_names(args.config)
+    except project_config.ConfigError as e:
+        findings, code = [engine.engine_failure(TOOL, f"api-standards config error: {e}")], 2
+    else:
+        findings, code = run(args.paths, names)
     if args.emit:
         args.emit.parent.mkdir(parents=True, exist_ok=True)
         engine.write_findings(args.emit, findings)

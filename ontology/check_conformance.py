@@ -742,7 +742,7 @@ class Comparison:
 
 def run(module_path: Path, spec_path: Path) -> tuple[list[str], int]:
     """(problems, exit code)."""
-    findings, code = co.run([module_path])
+    findings, code = co.run([module_path], names=False)   # it compares; names are check_ontology.py's
     if code != 0:
         return [f"the ontology does not pass check_ontology.py: {f['rule']} {f['target']} {f['message']}"
                 for f in findings], 2
