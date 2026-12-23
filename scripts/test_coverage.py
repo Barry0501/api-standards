@@ -3,6 +3,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 import check
 import project_config
 import sync_copies
@@ -65,6 +67,46 @@ def test_coverage_both_ways(tmp_path):
     assert by_id["route-not-in-spec"]["target"] == "route:DELETE /api/v1/orders/:id"
     assert by_id["spec-not-served"]["target"] == "api:paths./orders.post"
     assert all(f["rule"] == "GEN-001" for f in out)
+
+
+@pytest.mark.parametrize("listed", [["GET", "HEAD", "OPTIONS"], ["GET"]], ids=["listed", "not-listed"])
+def test_coverage_does_not_compare_head_and_options(tmp_path, listed):
+    """Listed by routes_command or not (frameworks add them, the FastAPI and Flask recipes leave them out), they are
+    not reported as unserved. A spec that declares them already fails MTH-001."""
+    spec = "openapi: 3.1.0\npaths:\n  /v1/files:\n    get: {}\n    head: {}\n    options: {}\n"
+    ctx = ctx_for(tmp_path, spec, routes=[{"method": m, "path": "/v1/files"} for m in listed])
+    check.stage_preflight(ctx)
+    assert check.stage_coverage(ctx) == []
+
+
+BY_REF = "openapi: 3.1.0\npaths:\n  /v1/files:\n    $ref: "
+ITEM = "get: {}\npost: {}\n"
+
+
+@pytest.mark.parametrize("ref, files", [
+    ("'#/components/pathItems/Files'\ncomponents:\n  pathItems:\n    Files:\n      get: {}\n      post: {}\n", {}),
+    ("./paths/files.yaml\n", {"paths/files.yaml": ITEM}),
+    # a chain: the second $ref is relative to the file it is written in
+    ("'./paths/index.yaml#/files'\n",
+     {"paths/index.yaml": "files:\n  $ref: ./files.yaml\n", "paths/files.yaml": ITEM}),
+], ids=["components", "other-file", "chain"])
+def test_coverage_follows_a_path_item_given_by_ref(tmp_path, ref, files):
+    for name, text in files.items():
+        (tmp_path / "api" / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "api" / name).write_text(text)
+    ctx = ctx_for(tmp_path, BY_REF + ref, routes=[{"method": "GET", "path": "/v1/files"}])
+    assert check.stage_preflight(ctx) == []
+    out = check.stage_coverage(ctx)
+    assert [(f["tool_id"], f["target"]) for f in out] == [("spec-not-served", "api:paths./v1/files.post")]
+
+
+@pytest.mark.parametrize("ref", ["./absent.yaml", "'#/components/pathItems/Absent'", "'#/paths/~1v1~1files'"],
+                         ids=["no-file", "no-target", "itself"])
+def test_a_path_item_ref_that_cannot_be_followed_has_no_operation(tmp_path, ref):
+    """No crash and no hang: base.spec reports the broken $ref."""
+    ctx = ctx_for(tmp_path, BY_REF + ref + "\n")
+    assert [f["tool_id"] for f in check.stage_preflight(ctx)] == ["spec-no-operations"]
+    assert check.spec_operations(ctx.specs_ok) == {}
 
 
 def test_coverage_bad_command_output_is_an_engine_failure(tmp_path):

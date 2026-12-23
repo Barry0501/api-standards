@@ -329,6 +329,13 @@ def test_the_overview_leads_with_the_gist_and_the_modules_and_never_hides_everyt
     assert ".page{display:none}" not in outside and ".page{display:none}" in css
 
 
+def test_the_endpoint_list_has_the_operations_of_a_path_item_given_by_ref(tmp_path):
+    spec = tmp_path / "openapi.yaml"
+    spec.write_text("openapi: 3.1.0\npaths:\n  /v1/files:\n    $ref: './files.yaml'\n")
+    (tmp_path / "files.yaml").write_text("get: {}\n")
+    assert list(report.module_model([spec], [], None, None).status) == ["GET /v1/files"]
+
+
 def test_routes_without_a_spec_join_their_module_as_no_spec(tmp_path):
     m = layered(tmp_path)
     route = {"group": 1, "status": "fail", "rule": "GEN-001", "rule_title": "Spec first", "message": "route-not-in-spec",

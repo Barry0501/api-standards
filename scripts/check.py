@@ -228,8 +228,8 @@ def stage_preflight(ctx: Ctx) -> list[dict]:
                                       loc, f"spec '{s['name']}' ({loc}) is OpenAPI {doc['openapi']}: the conventions "
                                       "need OpenAPI 3.1 (set `openapi: 3.1.0`; 3.0 `nullable: true` becomes a "
                                       "`null` in `type`, `example` becomes `examples`)"))
-        ops = sum(1 for item in (doc.get("paths") or {}).values() if isinstance(item, dict)
-                  for m in item if m in HTTP_METHODS) if isinstance(doc.get("paths") or {}, dict) else 0
+        ops = sum(1 for item in resolve_spec.path_items(doc, s["path"]).values() if isinstance(item, dict)
+                  for m in item if m in HTTP_METHODS)
         if not ops:
             # Every other stage would pass on it: Spectral has nothing to lint and the runtime nothing to probe.
             out.append(engine.finding("GEN-001", "api-standards", "spec-no-operations", s["name"], f"{s['name']}:paths",
@@ -681,7 +681,8 @@ def stage_coverage(ctx: Ctx) -> list[dict]:
                                       + (f" ({loc})" if loc else "") + " but is in no spec: write it in the spec "
                                       "(or list it in service.infra_routes if it is not a client API)"))
     for (method, path), (spec, target) in sorted(ops.items()):
-        if (method, path) not in served and not is_infra(method, path, infra):
+        # HEAD/OPTIONS are compared on neither side: frameworks add them, and a spec that declares one fails MTH-001
+        if method not in ("HEAD", "OPTIONS") and (method, path) not in served and not is_infra(method, path, infra):
             out.append(engine.finding("GEN-001", "api-standards", "spec-not-served", spec, target, "",
                                       f"{method} {path} is in the spec but routes_command does not list it: the code "
                                       "does not serve it, or serves it at another path or method"))

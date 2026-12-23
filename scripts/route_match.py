@@ -6,6 +6,7 @@ import re
 import yaml
 
 import engine
+import resolve_spec
 
 HTTP_METHODS = ("get", "post", "put", "patch", "delete", "head", "options", "trace")
 PARAM_SEGMENT = re.compile(r"^(\{[^}]*\}|:[^/]+|\*.*)$")
@@ -33,7 +34,7 @@ def spec_operations(specs: list[dict]) -> dict[tuple[str, str], tuple[str, str]]
     for s in specs:
         doc = yaml.safe_load(s["path"].read_text(encoding="utf-8")) or {}
         prefix = server_prefix(doc)
-        for path, item in (doc.get("paths") or {}).items():
+        for path, item in resolve_spec.path_items(doc, s["path"]).items():
             if not isinstance(item, dict):
                 continue
             for method in item:
