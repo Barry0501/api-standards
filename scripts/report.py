@@ -36,6 +36,7 @@ import yaml  # noqa: E402
 
 import engine  # noqa: E402
 import gate  # noqa: E402
+import resolve_spec  # noqa: E402
 import runtime_report  # noqa: E402
 
 STANDARDS = toolchain.STANDARDS
@@ -262,7 +263,7 @@ def spec_doc(specs: list) -> dict | None:
             continue
         if not isinstance(d, dict):
             continue
-        doc["paths"].update({k: v for k, v in (d.get("paths") or {}).items() if isinstance(v, dict)})
+        doc["paths"].update({k: v for k, v in resolve_spec.path_items(d, Path(s)).items() if isinstance(v, dict)})
         doc["tags"] += [x for x in d.get("tags") or [] if isinstance(x, dict)]
         for part in ("schemas", "responses"):
             doc["components"][part].update(((d.get("components") or {}).get(part)) or {})

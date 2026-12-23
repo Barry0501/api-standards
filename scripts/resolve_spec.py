@@ -53,6 +53,34 @@ def resolve(node, base: Path, stack=()):
     return node
 
 
+def follow(node, base: Path):
+    """What a chain of $ref leads to, with the keys written beside each $ref; nothing inside it is resolved.
+    A chain that cannot be followed to its end gives the node back as written."""
+    start, at, seen = node, base.resolve(), set()
+    try:
+        while isinstance(node, dict) and isinstance(node.get("$ref"), str):
+            file_part, _, frag = node["$ref"].partition("#")
+            if file_part:
+                at = (at.parent / file_part).resolve()
+            if (at, frag) in seen:
+                return start
+            seen.add((at, frag))
+            node = {**pointer(load(at), frag), **{k: v for k, v in node.items() if k != "$ref"}}
+    except (OSError, ValueError, TypeError, KeyError, IndexError, yaml.YAMLError):
+        return start
+    return node
+
+
+def path_items(doc, base: Path) -> dict:
+    """The paths of a spec with each path item given by $ref followed, so that its operations can be listed.
+    A broken reference leaves the item without operations; base.spec reports the reference itself."""
+    paths = doc.get("paths") if isinstance(doc, dict) else None
+    if not isinstance(paths, dict):
+        return {}
+    _cache.clear()   # a referred file may have been generated again since it was last read
+    return {key: follow(item, base) for key, item in paths.items()}
+
+
 def main(argv):
     raw = "--raw" in argv
     files = [a for a in argv if not a.startswith("--")]
