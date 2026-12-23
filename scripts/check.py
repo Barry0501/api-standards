@@ -262,7 +262,8 @@ def stage_generate(ctx: Ctx) -> list[dict]:
     if not src.is_dir():
         return [engine.engine_failure(stage, f"ontology.dir is {ctx.cfg['ontology']['dir']}, and there is no such directory")]
     try:
-        code, checked = tier2("ontology/check_ontology.py", src)
+        config = ["--config", ctx.config_path] if ctx.config_path and Path(ctx.config_path).is_file() else []
+        code, checked = tier2("ontology/check_ontology.py", src, *config)
         if code == 2:
             said = "; ".join(f["message"] for f in checked.get("findings") or []) or "no detail"
             return [engine.engine_failure(stage, f"the ontology could not be checked: {said}")]

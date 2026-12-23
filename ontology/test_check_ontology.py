@@ -145,7 +145,7 @@ ITEM_IN = {"description": "A line as sent", "embedded": True, "role": "input",
            "fields": {"product_id": {"type": "id", "class": "INTERNAL"},
                       "quantity": {"type": "integer", "class": "INTERNAL", "minimum": 1},
                       "discount_percent": {"type": "decimal", "class": "INTERNAL", "scale": 1, "minimum": 0.1, "maximum": 100}}}
-SUMMARY = {"name": "order_summary", "kind": "summary", "verb": "summary", "entity": "Order", "returns": "OrderTotals",
+SUMMARY = {"name": "order_summary", "kind": "summary", "verb": "totals", "entity": "Order", "returns": "OrderTotals",
            "access": [{"permission": "orders.read", "scope": "all"}], "exposure": ["rest"], "auth": ["cookie"],
            "nfr": {"critical": False},
            "filters": ["status", {"field": "created_at", "as": "date"},
