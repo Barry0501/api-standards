@@ -12,7 +12,8 @@
 # - docs/rules.md carries no groups: this file is the only place a group is set.
 # - applies_to (tier 1 rules): what a rule is about, only values of `targets` below; action: and field: values are the
 #   names of ontology/base (docs/roadmap.md, B3). Proposed by AI, approved by @Barry0501 on 2026-12-19.
-#   The gate does not read it.
+#   The gate does not read it. Those of the framework criteria (API-xx) were proposed and approved by @Barry0501 on
+#   2026-12-22. The engine rules (ENG-xx) have none: they are about the check, not about an API.
 version: 1
 targets:
   "spec": "The spec document itself, and that the code matches it"
@@ -116,28 +117,28 @@ rules:
   # tier 1 rule owns them: API-10 (ERR-004), API-13 (HDR-004), API-19 (HDR-005), API-24 (STS-003), API-25 (STS-002,
   # HDR-007), API-27 (ERR-001), API-28 (URL-001, HDR-007), API-29 (REL-006), API-30 (COL-001, COL-004), API-31 (HDR-006).
   # A tier 2 tool that finds one of those writes the tier 1 code (e.g. Schemathesis: a 500 is STS-003).
-  API-01: { group: 1, policy: framework, title: "Every operation has x-ontology-id; no route outside the ontology's exposure" }
-  API-02: { group: 1, policy: framework, title: "Every operation has security and x-permission" }
-  API-03: { group: 1, policy: framework, title: "Tenant and subject come only from the session; RequestContext is built once and immutable" }
-  API-04: { group: 1, policy: framework, title: "Authorization through the policy engine in the use case; MCP calls the same use case" }
-  API-05: { group: 1, policy: framework, title: "Object-level authorization (BOLA) and tenant isolation" }
-  API-06: { group: 1, policy: framework, title: "DTOs in and out follow a field allowlist; responses are validated before sending (entities: GEN-003)" }
-  API-07: { group: 1, policy: framework, title: "A response holds only the personal data its purpose allows" }
-  API-08: { group: 1, policy: framework, title: "No personal data in the URL or query (except a declared search over PII, ONT-005); no personal data or secrets in logs" }
-  API-09: { group: 1, policy: framework, title: "Reading or writing sensitive data emits an audit event" }
-  API-11: { group: 1, policy: framework, title: "No unapproved breaking change in the spec (oasdiff; error codes: ERR-003)" }
-  API-12: { group: 1, policy: framework, title: "Authorization, tenant and G3 tests exist and pass" }
-  API-14: { group: 1, policy: framework, title: "maxLength and maxItems (request body size limit: RES-007; pagination: COL-001)" }
-  API-15: { group: 1, policy: framework, title: "Rate limit per tenant and subject (timeouts: REL-007)" }
-  API-16: { group: 2, policy: framework, title: "Third-party responses are validated; outbound hosts are allowlisted" }
-  API-17: { group: 2, policy: framework, title: "Controllers hold no business logic" }
-  API-18: { group: 2, policy: framework, title: "Idempotency-Key for ordinary creates (critical writes: HDR-004)" }
-  API-20: { group: 2, policy: framework, title: "Events are published through an outbox" }
-  API-21: { group: 2, policy: framework, title: "Export and erasure endpoints for the data subject" }
-  API-22: { group: 2, policy: framework, title: "No N+1 queries; main-path queries use an index" }
-  API-23: { group: 2, policy: framework, title: "k6 thresholds from each action's NFR are met" }
-  API-26: { group: 3, policy: framework, title: "SDKs for web and mobile are generated" }
-  API-32: { group: 3, policy: framework, title: "OTel spans carry ontology.action_id" }
+  API-01: { group: 1, policy: framework, applies_to: ["spec", "operation"], title: "Every operation has x-ontology-id; no route outside the ontology's exposure" }
+  API-02: { group: 1, policy: framework, applies_to: ["operation", "session"], title: "Every operation has security and x-permission" }
+  API-03: { group: 1, policy: framework, applies_to: ["session", "operation"], title: "Tenant and subject come only from the session; RequestContext is built once and immutable" }
+  API-04: { group: 1, policy: framework, applies_to: ["operation"], title: "Authorization through the policy engine in the use case; MCP calls the same use case" }
+  API-05: { group: 1, policy: framework, applies_to: ["operation"], title: "Object-level authorization (BOLA) and tenant isolation" }
+  API-06: { group: 1, policy: framework, applies_to: ["request_body", "response", "field"], title: "DTOs in and out follow a field allowlist; responses are validated before sending (entities: GEN-003)" }
+  API-07: { group: 1, policy: framework, applies_to: ["response", "field"], title: "A response holds only the personal data its purpose allows" }
+  API-08: { group: 1, policy: framework, applies_to: ["url", "filter", "field"], title: "No personal data in the URL or query (except a declared search over PII, ONT-005); no personal data or secrets in logs" }
+  API-09: { group: 1, policy: framework, applies_to: ["field", "operation"], title: "Reading or writing sensitive data emits an audit event" }
+  API-11: { group: 1, policy: framework, applies_to: ["spec", "operation", "field"], title: "No unapproved breaking change in the spec (oasdiff; error codes: ERR-003)" }
+  API-12: { group: 1, policy: framework, applies_to: ["operation"], title: "Authorization, tenant and G3 tests exist and pass" }
+  API-14: { group: 1, policy: framework, applies_to: ["request_body", "field"], title: "maxLength and maxItems (request body size limit: RES-007; pagination: COL-001)" }
+  API-15: { group: 1, policy: framework, applies_to: ["operation"], title: "Rate limit per tenant and subject (timeouts: REL-007)" }
+  API-16: { group: 2, policy: framework, applies_to: ["outbound_call"], title: "Third-party responses are validated; outbound hosts are allowlisted" }
+  API-17: { group: 2, policy: framework, applies_to: ["operation"], title: "Controllers hold no business logic" }
+  API-18: { group: 2, policy: framework, applies_to: ["action:create"], title: "Idempotency-Key for ordinary creates (critical writes: HDR-004)" }
+  API-20: { group: 2, policy: framework, applies_to: ["write", "outbound_call"], title: "Events are published through an outbox" }
+  API-21: { group: 2, policy: framework, applies_to: ["field", "business_table"], title: "Export and erasure endpoints for the data subject" }
+  API-22: { group: 2, policy: framework, applies_to: ["action:list", "action:get", "action:summary", "filter", "sort"], title: "No N+1 queries; main-path queries use an index" }
+  API-23: { group: 2, policy: framework, applies_to: ["operation"], title: "k6 thresholds from each action's NFR are met" }
+  API-26: { group: 3, policy: framework, applies_to: ["spec"], title: "SDKs for web and mobile are generated" }
+  API-32: { group: 3, policy: framework, applies_to: ["operation"], title: "OTel spans carry ontology.action_id" }
   # Tier 2: rules on the ontology itself, checked by ontology/check_ontology.py (draft, phase 1). A module that breaks
   # one cannot feed the generator, so every code is Group 1 and never waived (gate.py EXEMPT_POLICIES).
   ONT-001: { group: 1, policy: ontology, title: "The ontology file matches the meta-schema" }

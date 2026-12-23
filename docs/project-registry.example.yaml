@@ -4,6 +4,8 @@
 # - group: 1 always fails, 2 fails unless the waiver book (api-standards/waivers.yaml) has a waiver, 3 is printed.
 # - scan: CI, AI or CI + AI. A Group 1 rule needs CI and a machine check shown to fire: a Spectral id below whose
 #   code is in project_rules.bad_expected, or a check in project_rules.checks with a canary that lists it in its rules.
+# - applies_to (optional): what the rule is about, from `targets` of api-standards' rules/registry.yaml; graph/graph.py
+#   selects the rule by it. Without it the rule is only listed as not linked.
 # - There is no policy key: a project rule can only add to the conventions, never replace or relax one.
 # CODEOWNERS protects project_rules.dir, this file included (sync_copies.py --write adds it).
 version: 1

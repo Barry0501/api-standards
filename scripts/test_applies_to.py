@@ -18,6 +18,11 @@ def test_every_tier_1_rule_says_what_it_applies_to(registry):
     assert not missing, f"no applies_to: {missing}"
 
 
+def test_every_framework_criterion_says_what_it_applies_to(registry):
+    missing = [c for c, r in registry["rules"].items() if r["policy"] == "framework" and not r.get("applies_to")]
+    assert not missing, f"no applies_to: {missing}"
+
+
 def test_a_rule_applies_only_to_declared_targets(registry):
     for code, rule in registry["rules"].items():
         values = rule.get("applies_to") or []

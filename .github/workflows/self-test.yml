@@ -32,6 +32,9 @@ jobs:
       - name: Generator tests (the orders module generates the committed spec, matches its ontology and passes tier 1; a hand edit fails check.py)
         run: python3 -m pytest generator/ -q
 
+      - name: Graph tests (adding a field to Order returns its rules, terms and actions; a stale graph is refused)
+        run: python3 -m pytest graph/ -q
+
       - name: Real Spectral — the compliant sample specs must pass
         run: npx --yes @stoplight/spectral-cli@6 lint examples/orders.openapi.yaml examples/auth.openapi.yaml --ruleset spectral/ruleset.mjs --fail-severity warn
 

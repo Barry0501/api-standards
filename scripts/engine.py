@@ -161,7 +161,7 @@ def load_project_rules(root: Path, pr: dict, base: Registry) -> Registry:
             raise ProjectRulesError(f"{where}: a project code is {prefix}-NNN (three digits)")
         if not isinstance(r, dict):
             raise ProjectRulesError(f"{where}: must be {{group, scan, title}}")
-        extra = sorted(set(r) - {"group", "scan", "title"})
+        extra = sorted(set(r) - {"group", "scan", "title", "applies_to"})
         if extra:
             why = " (the policy of a project rule is always project)" if "policy" in extra else ""
             raise ProjectRulesError(f"{where}: unknown key(s) {', '.join(extra)}{why}")
@@ -171,6 +171,11 @@ def load_project_rules(root: Path, pr: dict, base: Registry) -> Registry:
             raise ProjectRulesError(f"{where}: scan must be one of {', '.join(SCANS)}")
         if not isinstance(r.get("title"), str) or not r["title"].strip():
             raise ProjectRulesError(f"{where}: title is required")
+        applies = r.get("applies_to", [])
+        targets = (yaml.safe_load(REGISTRY.read_text(encoding="utf-8")).get("targets") or {})
+        if not isinstance(applies, list) or not all(isinstance(t, str) and t in targets for t in applies):
+            raise ProjectRulesError(f"{where}: applies_to lists targets of api-standards' rules/registry.yaml, "
+                                    f"got {applies!r}")
         rules[code] = Rule(code, r["group"], "project", r["title"].strip(), r["scan"])
 
     ids = raw.get("tool_ids") or {}

@@ -25,6 +25,7 @@ All scripts need python3. The checks also need node, npm and git. Tools are pinn
 | `scripts/resolve_spec.py` | Resolves `$ref` in a spec and prints JSON |
 | `scripts/toolchain.py` | `install` or `paths` for the pinned tools |
 | `generator/generate.py` | Writes the OpenAPI specs of a service's ontology modules, and their error codes into the service catalog: `--service .`. See [ontology/README.md](../ontology/README.md#using-it-in-a-service) |
+| `graph/graph.py` | `build`, `lint`, `query` (roadmap phase 3). See [graph/README.md](../graph/README.md) |
 | `ontology/check_ontology.py`, `ontology/check_conformance.py` | Check ontology files against the meta-schema and `ONT-001` to `ONT-008`; compare an OpenAPI spec with the module it is generated from |
 
 Exit code, for `check.py`, `gate.py` and `local_check.py`: **0** pass, **1** violations, **2** the check could not run (bad config, version mismatch, tool failure, base branch not found). Exit 2 is never a pass.
