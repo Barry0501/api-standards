@@ -38,6 +38,17 @@ The service of `make_service.py`: a module of 24 entities and 72 actions (2,199 
 
 Why the tasks stay easy: the rule book is short enough to read whole, the existing module shows most patterns to copy, and each change is small. A rule book and a module too large to read, or real tasks from a real service, would be the next thing to try.
 
+## The `query-first` skill, 2026-12-23
+
+The skill was written although B4 is not met, on the maintainer's request. One trial run of T5 and T6 with Haiku, the query available:
+
+| Task | Without | With the skill |
+| --- | --- | --- |
+| T5 | 0 | 0 |
+| T6 | 1 (`discount`) | 0 (`discount_amount`) |
+
+**This does not show that the skill helps**: one run per cell, and a difference of one finding. Both agents ran the query commands. The T6 agent skipped step 3 (it did not read the rule texts the answer listed), so the skill is not followed in full by this model.
+
 ## Next
 
 Ask a service that has agreed to try (B5) for changes its agents got wrong, and use those as tasks. Invented tasks have not produced a baseline in two rounds.
