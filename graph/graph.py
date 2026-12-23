@@ -78,13 +78,17 @@ def service_rules(service: Path) -> tuple[dict, dict]:
 
 def build(ontology_path: Path, service: Path | None = None) -> dict:
     """The graph of these sources. Raises Invalid when the ontology does not pass its own check."""
-    findings, code = ontology.run([ontology_path])
+    own_rules, own_sources = service_rules(service) if service else ({}, {})
+    try:   # a service's own naming settings, as the gate reads them; without --service, those of the current directory
+        names = ontology.service_names(Path(project_config.config_path(service))) if service else None
+    except project_config.ConfigError as e:
+        raise NoAnswer(str(e))
+    findings, code = ontology.run([ontology_path], names)
     if code:
         raise Invalid(findings, code)
     files = ontology.find_files([ontology_path])
     root = ontology_path if ontology_path.is_dir() else ontology_path.parent
     sources = {f"standards:{s}": digest(STANDARDS / s) for s in SOURCES}
-    own_rules, own_sources = service_rules(service) if service else ({}, {})
     sources.update(own_sources)
     nodes: dict[str, dict] = {}
     edges: set[tuple[str, str, str]] = set()
