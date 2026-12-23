@@ -1,0 +1,183 @@
+# Sample module ontology: orders. The ontology counterpart of examples/orders.openapi.yaml, used as the reference
+# for writing a module and as the passing fixture of ontology/check_ontology.py. Draft, phase 1.
+ontology: 1
+layer: module
+extends: base
+module:
+  code: ORD
+  name: orders
+  tenancy: multi
+  description: Customers place orders; staff fulfil, cancel and export them.
+
+purposes:
+  ORDER_FULFILMENT: { description: "Prepare and deliver the order to the customer" }
+  CUSTOMER_SUPPORT: { description: "Answer the customer's questions about an order" }
+
+permissions:
+  orders.read_own: { description: "A customer sees their own orders" }
+  orders.read: { description: "Staff see every order of the tenant" }
+  orders.create: { description: "Place an order" }
+  orders.update: { description: "Change an order's note, items, address or contact phone" }
+  orders.delete: { description: "Delete an order" }
+  orders.cancel: { description: "Cancel an order that has not shipped" }
+  orders.export: { description: "Staff export the sales figures of a period" }
+
+errors:
+  ORDER_ALREADY_SHIPPED: { http: 409, meaning: "The order has shipped and can no longer be cancelled" }
+
+entities:
+  Order:
+    description: An order placed by a customer.
+    resource: orders
+    deletion: soft
+    owner: customer_id
+    versioned: true
+    fields:
+      order_number: { type: string, class: INTERNAL, read_only: true, max_length: 32 }
+      customer_id: { type: id, class: INTERNAL, read_only: true, description: "The customer who placed it, from the session" }
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values: [PENDING, PAID, SHIPPING, DELIVERED, CANCELLED]
+      items: { type: list, of: OrderItem, class: INTERNAL, required: true, min_items: 1, max_items: 100 }
+      shipping_address_id: { type: id, class: INTERNAL, required: true }
+      total_amount: { type: money, class: INTERNAL, read_only: true }
+      contact_phone:
+        type: string
+        class: PII
+        purposes: [ORDER_FULFILMENT, CUSTOMER_SUPPORT]
+        nullable: true
+        max_length: 32
+        description: Phone number to reach the customer about the delivery; null when none was given.
+      note:
+        type: string
+        class: PII
+        purposes: [ORDER_FULFILMENT, CUSTOMER_SUPPORT]
+        nullable: true
+        max_length: 500
+        description: Free text from the customer; may hold personal data, so it is PII.
+
+  OrderItem:
+    description: One line of an order.
+    embedded: true
+    fields:
+      product_id: { type: id, class: INTERNAL, required: true }
+      quantity: { type: integer, class: INTERNAL, required: true, minimum: 1, maximum: 1000 }
+      unit_price: { type: money, class: INTERNAL, read_only: true }
+
+  Report:
+    description: A sales report of the tenant for a period.
+    resource: reports
+    deletion: never
+    fields:
+      period_start_date: { type: date, class: INTERNAL, required: true }
+      period_end_date: { type: date, class: INTERNAL, required: true }
+
+actions:
+  ORD-ACT-001:
+    name: list_orders
+    kind: list
+    entity: Order
+    access:
+      - { permission: orders.read_own, scope: own }
+      - { permission: orders.read, scope: all }
+    purposes: [ORDER_FULFILMENT]
+    output: [id, order_number, customer_id, status, items, shipping_address_id, contact_phone, total_amount, note, created_at, updated_at, version]
+    filters: [status, created_at]
+    sort: [created_at, order_number]
+    exposure: [rest, mcp]
+    auth: [cookie, bearer]
+    nfr: { critical: false, p95_ms: 300, rate_per_minute: 120 }
+    description: List the tenant's orders.
+
+  ORD-ACT-002:
+    name: get_order
+    kind: get
+    entity: Order
+    access:
+      - { permission: orders.read_own, scope: own }
+      - { permission: orders.read, scope: all }
+    purposes: [ORDER_FULFILMENT]
+    output: [id, order_number, customer_id, status, items, shipping_address_id, contact_phone, total_amount, note, created_at, updated_at, version]
+    exposure: [rest, mcp]
+    auth: [cookie, bearer]
+    nfr: { critical: false, p95_ms: 200 }
+    description: Get one order.
+
+  ORD-ACT-003:
+    name: create_order
+    kind: create
+    entity: Order
+    access: [{ permission: orders.create, scope: own }]
+    purposes: [ORDER_FULFILMENT]
+    input: [items, shipping_address_id, contact_phone, note]
+    output: [id, order_number, customer_id, status, items, shipping_address_id, contact_phone, total_amount, note, created_at, updated_at, version]
+    exposure: [rest]
+    auth: [cookie, bearer]
+    nfr: { critical: true, p95_ms: 500, rate_per_minute: 30 }
+    description: Place an order. Critical, so it takes an Idempotency-Key (HDR-004).
+
+  ORD-ACT-004:
+    name: update_order
+    kind: update
+    entity: Order
+    access: [{ permission: orders.update, scope: all }]
+    purposes: [CUSTOMER_SUPPORT]
+    input: [contact_phone, note]
+    output: [id, order_number, customer_id, status, items, shipping_address_id, contact_phone, total_amount, note, created_at, updated_at, version]
+    exposure: [rest]
+    auth: [cookie, bearer]
+    nfr: { critical: false }
+    description: Change the order note or contact phone.
+
+  ORD-ACT-005:
+    name: replace_order
+    kind: replace
+    entity: Order
+    access: [{ permission: orders.update, scope: all }]
+    purposes: [CUSTOMER_SUPPORT]
+    input: [items, shipping_address_id, contact_phone, note]
+    output: [id, order_number, customer_id, status, items, shipping_address_id, contact_phone, total_amount, note, created_at, updated_at, version]
+    exposure: [rest]
+    auth: [cookie, bearer]
+    nfr: { critical: false }
+    description: Replace every writable field of the order.
+
+  ORD-ACT-006:
+    name: delete_order
+    kind: delete
+    entity: Order
+    access: [{ permission: orders.delete, scope: all }]
+    exposure: [rest]
+    auth: [cookie, bearer]
+    nfr: { critical: false }
+    description: Soft-delete an order.
+
+  ORD-ACT-007:
+    name: cancel_order
+    kind: command
+    verb: cancel
+    entity: Order
+    access: [{ permission: orders.cancel, scope: all }]
+    purposes: [CUSTOMER_SUPPORT]
+    input: []
+    output: [id, order_number, customer_id, status, items, shipping_address_id, contact_phone, total_amount, note, created_at, updated_at, version]
+    errors: [ORDER_ALREADY_SHIPPED]
+    exposure: [rest, mcp]
+    auth: [cookie, bearer]
+    mcp_confirmation: true
+    nfr: { critical: true }
+    description: Cancel an order that has not shipped.
+
+  ORD-ACT-010:
+    name: export_sales_report
+    kind: job
+    verb: sales-export
+    entity: Report
+    access: [{ permission: orders.export, scope: all }]
+    input: [period_start_date, period_end_date]
+    exposure: [rest]
+    auth: [cookie, bearer]
+    nfr: { critical: false, async: true }
+    description: Export the sales of a period. Runs as a job, followed at GET /jobs/{job_id}.

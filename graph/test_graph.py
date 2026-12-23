@@ -176,7 +176,7 @@ def test_a_summary_takes_filters_and_returns_its_own_entity(project, capsys):
     module = project / "ontology" / "orders.ontology.yaml"
     m = yaml.safe_load(module.read_text())
     m["entities"]["OrderStats"] = {"description": "Counts.", "embedded": True, "role": "output",
-                                   "fields": {"total": {"type": "integer", "class": "INTERNAL"}}}
+                                   "fields": {"order_count": {"type": "integer", "class": "INTERNAL"}}}
     m["actions"]["ORD-ACT-011"] = {
         "name": "order_stats", "kind": "summary", "verb": "stats", "entity": "Order", "returns": "OrderStats",
         "access": [{"permission": "orders.read", "scope": "all"}], "filters": ["status"], "exposure": ["rest"],
@@ -307,3 +307,17 @@ def test_a_service_keeps_the_graph_with_its_other_output(project, capsys):
     service_with_rules(project)
     code = graph.main(["build", "--service", str(project)])
     assert code == 0 and (project / "api-standards" / "out" / "graph.json").is_file()
+
+
+def test_a_service_s_naming_settings_apply_to_its_ontology(project, capsys):
+    (project / "ontology" / "things.ontology.yaml").write_text(
+        second_module("things").replace("resource: things", "resource: equipment"))
+    config = project / "api-standards" / "config.yaml"
+    config.parent.mkdir()
+    base = "version: 2\nstandards_version: v1.9.0\nontology: { dir: ontology }\n"
+    config.write_text(base)
+    code, out = run(project, "build", "--service", str(project), capsys=capsys)
+    assert code == 1 and "URL-003" in out, out
+    config.write_text(base + "plural_allowlist: [equipment]\n")
+    code, out = run(project, "build", "--service", str(project), capsys=capsys)
+    assert code == 0, out
