@@ -49,6 +49,38 @@ The skill was written although B4 is not met, on the maintainer's request. One t
 
 **This does not show that the skill helps**: one run per cell, and a difference of one finding. Both agents ran the query commands. The T6 agent skipped step 3 (it did not read the rule texts the answer listed), so the skill is not followed in full by this model.
 
+## A longer rule book, 2026-12-23
+
+The service of `make_big_service.py`: the same module, about 200 rules of its own, with 5 amendments placed far from the rules they change. Tasks T9 to T12 are compound changes. The rubric was fixed before the runs.
+
+```bash
+python3 eval/writing/make_big_service.py /tmp/svc
+python3 eval/writing/grade.py T9 eval/writing/runs/haiku-T9.ontology.yaml
+```
+
+First round, one run per task and model, no query, no checker (checker findings + rubric items failed):
+
+| Task | Sonnet 5.6 | Haiku |
+| --- | --- | --- |
+| T9 `void_invoice` with the amount written off | 0 | 3: ACM-005, ACM-011, ACM-088 |
+| T10 discount and delivery note on `Order` | 0 | 2: ACM-047, ACM-121 |
+| T11 new entity `Coupon` | 0 | 0 |
+| T12 two personal data fields on `Customer` | 0 | 0 |
+
+Then T9 and T10 again with Haiku, two more runs without the query and three with the `query-first` skill (violations per run):
+
+| Task | Without the query (3 runs) | With the query |
+| --- | --- | --- |
+| T9 | 3, 2, 0 | 1, 2 (2 runs) |
+| T10 | 2, 2, 0 | 0, 0, 0 |
+| Total | 9 in 6 runs | 3 in 5 runs |
+
+One "with the query" run of T9 is left out: it never built the graph (4 violations). The graph refused ACM-121's `applies_to` in the first version of the rule book; the registry entry was fixed after the first round, the rule text is unchanged.
+
+**What this shows.** B4 has a baseline for Haiku: an agent without the query makes real violations, most of them against the amendments. Sonnet 5.6 still makes none, so these tasks cannot measure the query for it. For Haiku the difference points the expected way, clearly only on T10; ACM-088 was still missed with the query on T9.
+
+Limits: few runs and a wide spread (0 to 3 on the same task); invented rules and amendments, written by the AI that ran the measurement; only the tasks that failed were repeated, which favours a drop on repetition; agents were told to stay in their folder, which was not enforced.
+
 ## Next
 
 Ask a service that has agreed to try (B5) for changes its agents got wrong, and use those as tasks. Invented tasks have not produced a baseline in two rounds.

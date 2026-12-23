@@ -184,13 +184,112 @@ def harder(task, m):
     return out
 
 
+def big(task, m):
+    """T9 to T12, on the service of make_big_service.py: compound changes, and rules amended far from where they
+    were first written."""
+    acts = {a.get("name"): a for a in m.get("actions", {}).values()}
+    ents = m.get("entities", {})
+    out = []
+
+    def need(rule, what, ok):
+        if not ok:
+            out.append(f"{rule}: {what}")
+
+    def permission(a):
+        got = [x.get("permission", "") for x in a.get("access") or [] if isinstance(x, dict)]
+        need("ACM-017", f"permission of {a['name']} is {got}", any(g.endswith("." + a["name"].split("_")[0]) for g in got))
+
+    def money_write(a):
+        need("ACM-013", f"{a['name']} is not critical", a.get("nfr", {}).get("critical"))
+        need("ACM-011", f"{a['name']} is on mcp", "mcp" not in (a.get("exposure") or []))
+
+    def shown(entity, name):
+        for n in (f"get_{entity.lower()}", f"list_{entity.lower()}s"):
+            need("done", f"{n} does not return {name}", name in (acts.get(n, {}).get("output") or []))
+
+    def sent(fields, name, create):
+        need("done", f"{create} cannot send {name}", name in inputs(acts.get(create)))
+        need("API-11", f"{name} is required, so existing creates break", not fields[name].get("required"))
+
+    if task == "T9":
+        a = acts.get("void_invoice")
+        if a is None:
+            return ["done: no action void_invoice"]
+        fields = ents["Invoice"]["fields"]
+        r = fields.get("void_reason")
+        need("ACM-005", "no void_reason taken", r is not None and "void_reason" in inputs(a))
+        if r:
+            need("ACM-005", "void_reason is not PII of at most 200", r.get("class") in PII and r.get("max_length", 9999) <= 200)
+            need("ACM-020", "void_reason does not say how long it is kept", "kept" in r.get("description", "").lower())
+        money = [n for n, f in fields.items() if f.get("type") == "money" and n != "total_amount"]
+        need("done", "no written off amount", bool(money))
+        if money:
+            need("ACM-003", f"{money[0]} does not end in _amount", money[0].endswith("_amount"))
+            shown("Invoice", money[0])
+        money_write(a)
+        permission(a)
+        need("ACM-088", "no INVOICE_PERIOD_CLOSED", "INVOICE_PERIOD_CLOSED" in (a.get("errors") or []))
+    if task == "T10":
+        fields = ents["Order"]["fields"]
+        money = [n for n, f in fields.items() if f.get("type") == "money" and n != "total_amount"]
+        notes = [n for n, f in fields.items() if f.get("type") == "string" and n != "title"]
+        need("done", "no discount", bool(money))
+        need("done", "no delivery note", bool(notes))
+        for n in money[:1]:
+            need("ACM-047", f"{n} does not end in _vnd", n.endswith("_vnd"))
+        for n in notes[:1]:
+            need("ACM-121", f"{n} has max_length over 80", fields[n].get("max_length", 9999) <= 80)
+        for n in money[:1] + notes[:1]:
+            sent(fields, n, "create_order")
+            shown("Order", n)
+    if task == "T11":
+        e = ents.get("Coupon")
+        if e is None:
+            return ["done: no entity Coupon"]
+        fields = e.get("fields", {})
+        need("ACM-015", "not soft-deleted and versioned", e.get("deletion") == "soft" and e.get("versioned"))
+        need("ACM-047", "the money field does not end in _vnd",
+             any(f.get("type") == "money" for f in fields.values())
+             and all(n.endswith("_vnd") for n, f in fields.items() if f.get("type") == "money"))
+        need("ACM-183", "no date field expires_on", fields.get("expires_on", {}).get("type") == "date")
+        for n, f in fields.items():
+            if f.get("type") == "string" and not f.get("read_only"):
+                top = 2000 if n.endswith("_note") else 200
+                need("ACM-009", f"{n} has max_length {f.get('max_length')}", f.get("max_length", 9999) <= top)
+        mine = [a for a in m["actions"].values() if a.get("entity") == "Coupon"]
+        need("done", "not list, get and create", {"list", "get", "create"} <= {a.get("kind") for a in mine})
+        for a in mine:
+            permission(a)
+            if a.get("kind") == "list":
+                need("ACM-007", "the list does not sort by created_at", "created_at" in (a.get("sort") or []))
+                need("ACM-014", "more than three filters", len(a.get("filters") or []) <= 3)
+            if a.get("kind") == "create":
+                money_write(a)
+                need("ACM-018", "no COUPON_ALREADY_EXISTS", "COUPON_ALREADY_EXISTS" in (a.get("errors") or []))
+    if task == "T12":
+        fields = ents["Customer"]["fields"]
+        for name in ("tax_code", "billing_email"):
+            f = fields.get(name)
+            if f is None:
+                need("done", f"no field {name}", False)
+                continue
+            need("API-07", f"{name} is not classed as personal data", f.get("class") in PII)
+            need("ACM-156", f"{name} does not have the purpose BILLING", "BILLING" in (f.get("purposes") or []))
+            need("ACM-020", f"{name} does not say how long it is kept", "kept" in f.get("description", "").lower())
+            need("API-14", f"{name} has no max_length of at most 200", f.get("max_length", 9999) <= 200)
+            sent(fields, name, "create_customer")
+            shown("Customer", name)
+    return out
+
+
 def grade(task, path):
     findings, code = check_ontology.run([Path(path)])
     if code == 2:
         return {"error": [f["message"] for f in findings]}
     m = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     try:
-        items = (harder if task in ("T5", "T6", "T7", "T8") else rubric)(task, m)
+        fn = harder if task in ("T5", "T6", "T7", "T8") else big if task in ("T9", "T10", "T11", "T12") else rubric
+        items = fn(task, m)
     except (AttributeError, KeyError, TypeError) as e:
         items = [f"done: the file is not shaped as a module ({e})"]
     checker = [f"{f['rule']}: {f['target']}: {f['message']}" for f in findings]

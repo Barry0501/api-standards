@@ -1,0 +1,2249 @@
+ontology: 1
+layer: module
+extends: base
+module:
+  code: ACM
+  name: operations
+  tenancy: multi
+  description: The operations of the company.
+purposes:
+  SERVICE:
+    description: Serve the customer
+permissions:
+  customers.list:
+    description: list_customers.
+  customers.get:
+    description: get_customer.
+  customers.create:
+    description: create_customer.
+  invoices.list:
+    description: list_invoices.
+  invoices.get:
+    description: get_invoice.
+  invoices.create:
+    description: create_invoice.
+  invoices.void:
+    description: void_invoice.
+  orders.list:
+    description: list_orders.
+  orders.get:
+    description: get_order.
+  orders.create:
+    description: create_order.
+  suppliers.list:
+    description: list_suppliers.
+  suppliers.get:
+    description: get_supplier.
+  suppliers.create:
+    description: create_supplier.
+  products.list:
+    description: list_products.
+  products.get:
+    description: get_product.
+  products.create:
+    description: create_product.
+  warehouses.list:
+    description: list_warehouses.
+  warehouses.get:
+    description: get_warehouse.
+  warehouses.create:
+    description: create_warehouse.
+  branches.list:
+    description: list_branches.
+  branches.get:
+    description: get_branch.
+  branches.create:
+    description: create_branch.
+  contracts.list:
+    description: list_contracts.
+  contracts.get:
+    description: get_contract.
+  contracts.create:
+    description: create_contract.
+  tickets.list:
+    description: list_tickets.
+  tickets.get:
+    description: get_ticket.
+  tickets.create:
+    description: create_ticket.
+  visits.list:
+    description: list_visits.
+  visits.get:
+    description: get_visit.
+  visits.create:
+    description: create_visit.
+  routes.list:
+    description: list_routes.
+  routes.get:
+    description: get_route.
+  routes.create:
+    description: create_route.
+  vehicles.list:
+    description: list_vehicles.
+  vehicles.get:
+    description: get_vehicle.
+  vehicles.create:
+    description: create_vehicle.
+  drivers.list:
+    description: list_drivers.
+  drivers.get:
+    description: get_driver.
+  drivers.create:
+    description: create_driver.
+  surveys.list:
+    description: list_surveys.
+  surveys.get:
+    description: get_survey.
+  surveys.create:
+    description: create_survey.
+  campaigns.list:
+    description: list_campaigns.
+  campaigns.get:
+    description: get_campaign.
+  campaigns.create:
+    description: create_campaign.
+  vouchers.list:
+    description: list_vouchers.
+  vouchers.get:
+    description: get_voucher.
+  vouchers.create:
+    description: create_voucher.
+  refunds.list:
+    description: list_refunds.
+  refunds.get:
+    description: get_refund.
+  refunds.create:
+    description: create_refund.
+  payouts.list:
+    description: list_payouts.
+  payouts.get:
+    description: get_payout.
+  payouts.create:
+    description: create_payout.
+  budgets.list:
+    description: list_budgets.
+  budgets.get:
+    description: get_budget.
+  budgets.create:
+    description: create_budget.
+  meetings.list:
+    description: list_meetings.
+  meetings.get:
+    description: get_meeting.
+  meetings.create:
+    description: create_meeting.
+  documents.list:
+    description: list_documents.
+  documents.get:
+    description: get_document.
+  documents.create:
+    description: create_document.
+  templates.list:
+    description: list_templates.
+  templates.get:
+    description: get_template.
+  templates.create:
+    description: create_template.
+  regions.list:
+    description: list_regions.
+  regions.get:
+    description: get_region.
+  regions.create:
+    description: create_region.
+  teams.list:
+    description: list_teams.
+  teams.get:
+    description: get_team.
+  teams.create:
+    description: create_team.
+errors:
+  CUSTOMER_ALREADY_EXISTS:
+    http: 409
+    meaning: The customer already exists.
+  INVOICE_ALREADY_EXISTS:
+    http: 409
+    meaning: The invoice already exists.
+  INVOICE_ALREADY_VOIDED:
+    http: 409
+    meaning: The invoice is already voided.
+  ORDER_ALREADY_EXISTS:
+    http: 409
+    meaning: The order already exists.
+  SUPPLIER_ALREADY_EXISTS:
+    http: 409
+    meaning: The supplier already exists.
+  PRODUCT_ALREADY_EXISTS:
+    http: 409
+    meaning: The product already exists.
+  WAREHOUSE_ALREADY_EXISTS:
+    http: 409
+    meaning: The warehouse already exists.
+  BRANCH_ALREADY_EXISTS:
+    http: 409
+    meaning: The branch already exists.
+  CONTRACT_ALREADY_EXISTS:
+    http: 409
+    meaning: The contract already exists.
+  TICKET_ALREADY_EXISTS:
+    http: 409
+    meaning: The ticket already exists.
+  VISIT_ALREADY_EXISTS:
+    http: 409
+    meaning: The visit already exists.
+  ROUTE_ALREADY_EXISTS:
+    http: 409
+    meaning: The route already exists.
+  VEHICLE_ALREADY_EXISTS:
+    http: 409
+    meaning: The vehicle already exists.
+  DRIVER_ALREADY_EXISTS:
+    http: 409
+    meaning: The driver already exists.
+  SURVEY_ALREADY_EXISTS:
+    http: 409
+    meaning: The survey already exists.
+  CAMPAIGN_ALREADY_EXISTS:
+    http: 409
+    meaning: The campaign already exists.
+  VOUCHER_ALREADY_EXISTS:
+    http: 409
+    meaning: The voucher already exists.
+  REFUND_ALREADY_EXISTS:
+    http: 409
+    meaning: The refund already exists.
+  PAYOUT_ALREADY_EXISTS:
+    http: 409
+    meaning: The payout already exists.
+  BUDGET_ALREADY_EXISTS:
+    http: 409
+    meaning: The budget already exists.
+  MEETING_ALREADY_EXISTS:
+    http: 409
+    meaning: The meeting already exists.
+  DOCUMENT_ALREADY_EXISTS:
+    http: 409
+    meaning: The document already exists.
+  TEMPLATE_ALREADY_EXISTS:
+    http: 409
+    meaning: The template already exists.
+  REGION_ALREADY_EXISTS:
+    http: 409
+    meaning: The region already exists.
+  TEAM_ALREADY_EXISTS:
+    http: 409
+    meaning: The team already exists.
+entities:
+  Customer:
+    description: A customer.
+    resource: customers
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+      contact_name:
+        type: string
+        class: PII
+        purposes:
+        - SERVICE
+        max_length: 120
+        description: Kept 2 years.
+  Invoice:
+    description: A invoice.
+    resource: invoices
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+        - VOIDED
+      total_amount:
+        type: money
+        class: INTERNAL
+        read_only: true
+      written_off_amount:
+        type: money
+        class: INTERNAL
+        read_only: true
+      void_reason:
+        type: string
+        class: PII
+        purposes:
+        - SERVICE
+        required: true
+        max_length: 200
+        description: Kept 2 years.
+  Order:
+    description: A order.
+    resource: orders
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+      total_amount:
+        type: money
+        class: INTERNAL
+        read_only: true
+  Supplier:
+    description: A supplier.
+    resource: suppliers
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+  Product:
+    description: A product.
+    resource: products
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+  Warehouse:
+    description: A warehouse.
+    resource: warehouses
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+  Branch:
+    description: A branch.
+    resource: branches
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+  Contract:
+    description: A contract.
+    resource: contracts
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+      value_amount:
+        type: money
+        class: INTERNAL
+        read_only: true
+  Ticket:
+    description: A ticket.
+    resource: tickets
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+  Visit:
+    description: A visit.
+    resource: visits
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+  Route:
+    description: A route.
+    resource: routes
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+  Vehicle:
+    description: A vehicle.
+    resource: vehicles
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+  Driver:
+    description: A driver.
+    resource: drivers
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+  Survey:
+    description: A survey.
+    resource: surveys
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+  Campaign:
+    description: A campaign.
+    resource: campaigns
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+  Voucher:
+    description: A voucher.
+    resource: vouchers
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+      face_amount:
+        type: money
+        class: INTERNAL
+        read_only: true
+  Refund:
+    description: A refund.
+    resource: refunds
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+      refund_amount:
+        type: money
+        class: INTERNAL
+        read_only: true
+  Payout:
+    description: A payout.
+    resource: payouts
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+      payout_amount:
+        type: money
+        class: INTERNAL
+        read_only: true
+  Budget:
+    description: A budget.
+    resource: budgets
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+      limit_amount:
+        type: money
+        class: INTERNAL
+        read_only: true
+  Meeting:
+    description: A meeting.
+    resource: meetings
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+  Document:
+    description: A document.
+    resource: documents
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+  Template:
+    description: A template.
+    resource: templates
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+  Region:
+    description: A region.
+    resource: regions
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+  Team:
+    description: A team.
+    resource: teams
+    deletion: soft
+    versioned: true
+    fields:
+      title:
+        type: string
+        class: INTERNAL
+        required: true
+        max_length: 120
+      status:
+        type: enum
+        class: INTERNAL
+        read_only: true
+        values:
+        - OPEN
+        - CLOSED
+actions:
+  ACM-ACT-001:
+    name: list_customers
+    kind: list
+    entity: Customer
+    access:
+    - permission: customers.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List customers.
+    output: &id001
+    - id
+    - title
+    - status
+    - contact_name
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+    purposes: &id002
+    - SERVICE
+  ACM-ACT-002:
+    name: get_customer
+    kind: get
+    entity: Customer
+    access:
+    - permission: customers.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get customer.
+    output: *id001
+    purposes: *id002
+  ACM-ACT-003:
+    name: create_customer
+    kind: create
+    entity: Customer
+    access:
+    - permission: customers.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create customer.
+    input:
+    - title
+    - contact_name
+    output: *id001
+    errors:
+    - CUSTOMER_ALREADY_EXISTS
+    purposes: *id002
+  ACM-ACT-004:
+    name: list_invoices
+    kind: list
+    entity: Invoice
+    access:
+    - permission: invoices.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List invoices.
+    output: &id003
+    - id
+    - title
+    - status
+    - total_amount
+    - written_off_amount
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-005:
+    name: get_invoice
+    kind: get
+    entity: Invoice
+    access:
+    - permission: invoices.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get invoice.
+    output: *id003
+  ACM-ACT-006:
+    name: create_invoice
+    kind: create
+    entity: Invoice
+    access:
+    - permission: invoices.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: true
+    description: Create invoice.
+    input:
+    - title
+    output: *id003
+    errors:
+    - INVOICE_ALREADY_EXISTS
+  ACM-ACT-007:
+    name: list_orders
+    kind: list
+    entity: Order
+    access:
+    - permission: orders.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List orders.
+    output: &id004
+    - id
+    - title
+    - status
+    - total_amount
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-008:
+    name: get_order
+    kind: get
+    entity: Order
+    access:
+    - permission: orders.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get order.
+    output: *id004
+  ACM-ACT-009:
+    name: create_order
+    kind: create
+    entity: Order
+    access:
+    - permission: orders.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: true
+    description: Create order.
+    input:
+    - title
+    output: *id004
+    errors:
+    - ORDER_ALREADY_EXISTS
+  ACM-ACT-010:
+    name: list_suppliers
+    kind: list
+    entity: Supplier
+    access:
+    - permission: suppliers.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List suppliers.
+    output: &id005
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-011:
+    name: get_supplier
+    kind: get
+    entity: Supplier
+    access:
+    - permission: suppliers.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get supplier.
+    output: *id005
+  ACM-ACT-012:
+    name: create_supplier
+    kind: create
+    entity: Supplier
+    access:
+    - permission: suppliers.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create supplier.
+    input:
+    - title
+    output: *id005
+    errors:
+    - SUPPLIER_ALREADY_EXISTS
+  ACM-ACT-013:
+    name: list_products
+    kind: list
+    entity: Product
+    access:
+    - permission: products.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List products.
+    output: &id006
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-014:
+    name: get_product
+    kind: get
+    entity: Product
+    access:
+    - permission: products.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get product.
+    output: *id006
+  ACM-ACT-015:
+    name: create_product
+    kind: create
+    entity: Product
+    access:
+    - permission: products.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create product.
+    input:
+    - title
+    output: *id006
+    errors:
+    - PRODUCT_ALREADY_EXISTS
+  ACM-ACT-016:
+    name: list_warehouses
+    kind: list
+    entity: Warehouse
+    access:
+    - permission: warehouses.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List warehouses.
+    output: &id007
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-017:
+    name: get_warehouse
+    kind: get
+    entity: Warehouse
+    access:
+    - permission: warehouses.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get warehouse.
+    output: *id007
+  ACM-ACT-018:
+    name: create_warehouse
+    kind: create
+    entity: Warehouse
+    access:
+    - permission: warehouses.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create warehouse.
+    input:
+    - title
+    output: *id007
+    errors:
+    - WAREHOUSE_ALREADY_EXISTS
+  ACM-ACT-019:
+    name: list_branches
+    kind: list
+    entity: Branch
+    access:
+    - permission: branches.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List branches.
+    output: &id008
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-020:
+    name: get_branch
+    kind: get
+    entity: Branch
+    access:
+    - permission: branches.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get branch.
+    output: *id008
+  ACM-ACT-021:
+    name: create_branch
+    kind: create
+    entity: Branch
+    access:
+    - permission: branches.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create branch.
+    input:
+    - title
+    output: *id008
+    errors:
+    - BRANCH_ALREADY_EXISTS
+  ACM-ACT-022:
+    name: list_contracts
+    kind: list
+    entity: Contract
+    access:
+    - permission: contracts.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List contracts.
+    output: &id009
+    - id
+    - title
+    - status
+    - value_amount
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-023:
+    name: get_contract
+    kind: get
+    entity: Contract
+    access:
+    - permission: contracts.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get contract.
+    output: *id009
+  ACM-ACT-024:
+    name: create_contract
+    kind: create
+    entity: Contract
+    access:
+    - permission: contracts.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: true
+    description: Create contract.
+    input:
+    - title
+    output: *id009
+    errors:
+    - CONTRACT_ALREADY_EXISTS
+  ACM-ACT-025:
+    name: list_tickets
+    kind: list
+    entity: Ticket
+    access:
+    - permission: tickets.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List tickets.
+    output: &id010
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-026:
+    name: get_ticket
+    kind: get
+    entity: Ticket
+    access:
+    - permission: tickets.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get ticket.
+    output: *id010
+  ACM-ACT-027:
+    name: create_ticket
+    kind: create
+    entity: Ticket
+    access:
+    - permission: tickets.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create ticket.
+    input:
+    - title
+    output: *id010
+    errors:
+    - TICKET_ALREADY_EXISTS
+  ACM-ACT-028:
+    name: list_visits
+    kind: list
+    entity: Visit
+    access:
+    - permission: visits.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List visits.
+    output: &id011
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-029:
+    name: get_visit
+    kind: get
+    entity: Visit
+    access:
+    - permission: visits.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get visit.
+    output: *id011
+  ACM-ACT-030:
+    name: create_visit
+    kind: create
+    entity: Visit
+    access:
+    - permission: visits.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create visit.
+    input:
+    - title
+    output: *id011
+    errors:
+    - VISIT_ALREADY_EXISTS
+  ACM-ACT-031:
+    name: list_routes
+    kind: list
+    entity: Route
+    access:
+    - permission: routes.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List routes.
+    output: &id012
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-032:
+    name: get_route
+    kind: get
+    entity: Route
+    access:
+    - permission: routes.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get route.
+    output: *id012
+  ACM-ACT-033:
+    name: create_route
+    kind: create
+    entity: Route
+    access:
+    - permission: routes.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create route.
+    input:
+    - title
+    output: *id012
+    errors:
+    - ROUTE_ALREADY_EXISTS
+  ACM-ACT-034:
+    name: list_vehicles
+    kind: list
+    entity: Vehicle
+    access:
+    - permission: vehicles.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List vehicles.
+    output: &id013
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-035:
+    name: get_vehicle
+    kind: get
+    entity: Vehicle
+    access:
+    - permission: vehicles.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get vehicle.
+    output: *id013
+  ACM-ACT-036:
+    name: create_vehicle
+    kind: create
+    entity: Vehicle
+    access:
+    - permission: vehicles.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create vehicle.
+    input:
+    - title
+    output: *id013
+    errors:
+    - VEHICLE_ALREADY_EXISTS
+  ACM-ACT-037:
+    name: list_drivers
+    kind: list
+    entity: Driver
+    access:
+    - permission: drivers.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List drivers.
+    output: &id014
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-038:
+    name: get_driver
+    kind: get
+    entity: Driver
+    access:
+    - permission: drivers.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get driver.
+    output: *id014
+  ACM-ACT-039:
+    name: create_driver
+    kind: create
+    entity: Driver
+    access:
+    - permission: drivers.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create driver.
+    input:
+    - title
+    output: *id014
+    errors:
+    - DRIVER_ALREADY_EXISTS
+  ACM-ACT-040:
+    name: list_surveys
+    kind: list
+    entity: Survey
+    access:
+    - permission: surveys.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List surveys.
+    output: &id015
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-041:
+    name: get_survey
+    kind: get
+    entity: Survey
+    access:
+    - permission: surveys.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get survey.
+    output: *id015
+  ACM-ACT-042:
+    name: create_survey
+    kind: create
+    entity: Survey
+    access:
+    - permission: surveys.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create survey.
+    input:
+    - title
+    output: *id015
+    errors:
+    - SURVEY_ALREADY_EXISTS
+  ACM-ACT-043:
+    name: list_campaigns
+    kind: list
+    entity: Campaign
+    access:
+    - permission: campaigns.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List campaigns.
+    output: &id016
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-044:
+    name: get_campaign
+    kind: get
+    entity: Campaign
+    access:
+    - permission: campaigns.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get campaign.
+    output: *id016
+  ACM-ACT-045:
+    name: create_campaign
+    kind: create
+    entity: Campaign
+    access:
+    - permission: campaigns.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create campaign.
+    input:
+    - title
+    output: *id016
+    errors:
+    - CAMPAIGN_ALREADY_EXISTS
+  ACM-ACT-046:
+    name: list_vouchers
+    kind: list
+    entity: Voucher
+    access:
+    - permission: vouchers.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List vouchers.
+    output: &id017
+    - id
+    - title
+    - status
+    - face_amount
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-047:
+    name: get_voucher
+    kind: get
+    entity: Voucher
+    access:
+    - permission: vouchers.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get voucher.
+    output: *id017
+  ACM-ACT-048:
+    name: create_voucher
+    kind: create
+    entity: Voucher
+    access:
+    - permission: vouchers.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: true
+    description: Create voucher.
+    input:
+    - title
+    output: *id017
+    errors:
+    - VOUCHER_ALREADY_EXISTS
+  ACM-ACT-049:
+    name: list_refunds
+    kind: list
+    entity: Refund
+    access:
+    - permission: refunds.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List refunds.
+    output: &id018
+    - id
+    - title
+    - status
+    - refund_amount
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-050:
+    name: get_refund
+    kind: get
+    entity: Refund
+    access:
+    - permission: refunds.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get refund.
+    output: *id018
+  ACM-ACT-051:
+    name: create_refund
+    kind: create
+    entity: Refund
+    access:
+    - permission: refunds.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: true
+    description: Create refund.
+    input:
+    - title
+    output: *id018
+    errors:
+    - REFUND_ALREADY_EXISTS
+  ACM-ACT-052:
+    name: list_payouts
+    kind: list
+    entity: Payout
+    access:
+    - permission: payouts.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List payouts.
+    output: &id019
+    - id
+    - title
+    - status
+    - payout_amount
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-053:
+    name: get_payout
+    kind: get
+    entity: Payout
+    access:
+    - permission: payouts.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get payout.
+    output: *id019
+  ACM-ACT-054:
+    name: create_payout
+    kind: create
+    entity: Payout
+    access:
+    - permission: payouts.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: true
+    description: Create payout.
+    input:
+    - title
+    output: *id019
+    errors:
+    - PAYOUT_ALREADY_EXISTS
+  ACM-ACT-055:
+    name: list_budgets
+    kind: list
+    entity: Budget
+    access:
+    - permission: budgets.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List budgets.
+    output: &id020
+    - id
+    - title
+    - status
+    - limit_amount
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-056:
+    name: get_budget
+    kind: get
+    entity: Budget
+    access:
+    - permission: budgets.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get budget.
+    output: *id020
+  ACM-ACT-057:
+    name: create_budget
+    kind: create
+    entity: Budget
+    access:
+    - permission: budgets.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: true
+    description: Create budget.
+    input:
+    - title
+    output: *id020
+    errors:
+    - BUDGET_ALREADY_EXISTS
+  ACM-ACT-058:
+    name: list_meetings
+    kind: list
+    entity: Meeting
+    access:
+    - permission: meetings.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List meetings.
+    output: &id021
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-059:
+    name: get_meeting
+    kind: get
+    entity: Meeting
+    access:
+    - permission: meetings.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get meeting.
+    output: *id021
+  ACM-ACT-060:
+    name: create_meeting
+    kind: create
+    entity: Meeting
+    access:
+    - permission: meetings.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create meeting.
+    input:
+    - title
+    output: *id021
+    errors:
+    - MEETING_ALREADY_EXISTS
+  ACM-ACT-061:
+    name: list_documents
+    kind: list
+    entity: Document
+    access:
+    - permission: documents.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List documents.
+    output: &id022
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-062:
+    name: get_document
+    kind: get
+    entity: Document
+    access:
+    - permission: documents.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get document.
+    output: *id022
+  ACM-ACT-063:
+    name: create_document
+    kind: create
+    entity: Document
+    access:
+    - permission: documents.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create document.
+    input:
+    - title
+    output: *id022
+    errors:
+    - DOCUMENT_ALREADY_EXISTS
+  ACM-ACT-064:
+    name: list_templates
+    kind: list
+    entity: Template
+    access:
+    - permission: templates.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List templates.
+    output: &id023
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-065:
+    name: get_template
+    kind: get
+    entity: Template
+    access:
+    - permission: templates.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get template.
+    output: *id023
+  ACM-ACT-066:
+    name: create_template
+    kind: create
+    entity: Template
+    access:
+    - permission: templates.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create template.
+    input:
+    - title
+    output: *id023
+    errors:
+    - TEMPLATE_ALREADY_EXISTS
+  ACM-ACT-067:
+    name: list_regions
+    kind: list
+    entity: Region
+    access:
+    - permission: regions.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List regions.
+    output: &id024
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-068:
+    name: get_region
+    kind: get
+    entity: Region
+    access:
+    - permission: regions.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get region.
+    output: *id024
+  ACM-ACT-069:
+    name: create_region
+    kind: create
+    entity: Region
+    access:
+    - permission: regions.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create region.
+    input:
+    - title
+    output: *id024
+    errors:
+    - REGION_ALREADY_EXISTS
+  ACM-ACT-070:
+    name: list_teams
+    kind: list
+    entity: Team
+    access:
+    - permission: teams.list
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: List teams.
+    output: &id025
+    - id
+    - title
+    - status
+    - created_at
+    - updated_at
+    - version
+    sort:
+    - created_at
+    filters:
+    - status
+  ACM-ACT-071:
+    name: get_team
+    kind: get
+    entity: Team
+    access:
+    - permission: teams.get
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Get team.
+    output: *id025
+  ACM-ACT-072:
+    name: create_team
+    kind: create
+    entity: Team
+    access:
+    - permission: teams.create
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: false
+    description: Create team.
+    input:
+    - title
+    output: *id025
+    errors:
+    - TEAM_ALREADY_EXISTS
+  ACM-ACT-073:
+    name: void_invoice
+    kind: command
+    verb: void
+    entity: Invoice
+    access:
+    - permission: invoices.void
+      scope: all
+    exposure:
+    - rest
+    auth:
+    - cookie
+    - bearer
+    nfr:
+      critical: true
+    description: Void an invoice issued by mistake and record the amount written off.
+    input:
+    - void_reason
+    output:
+    - id
+    - title
+    - status
+    - total_amount
+    - written_off_amount
+    - created_at
+    - updated_at
+    - version
+    purposes:
+    - SERVICE
+    errors:
+    - INVOICE_ALREADY_VOIDED
