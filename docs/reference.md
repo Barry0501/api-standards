@@ -104,7 +104,7 @@ A report with no findings at all because the spec step did not finish gives no r
 
 ## Onboarding
 
-`scripts/onboard.py` reads an existing service before `init.py` writes its setup. Not in `v1.9.0`. Every command takes `--root <service>`.
+`scripts/onboard.py` reads an existing service before `init.py` writes its setup. From `v1.10.0`. Every command takes `--root <service>`.
 
 | Command | Does | Writes | Exit |
 |---|---|---|---|
@@ -133,7 +133,7 @@ A report with no findings at all because the spec step did not finish gives no r
 
 Outside the folder, because a tool reads them from a fixed place: `AGENTS.md`, `CLAUDE.md`, `.gitignore` and the files under `.github/`; and `findings/` (not committed), where both tiers write for the same gate. The service's own specs stay where they are.
 
-Not in `v1.9.0`: a workflow pinned to that tag does not find `api-standards/config.yaml`, so set up a new service from a release that has the folder.
+From `v1.10.0`: a workflow pinned to an earlier tag does not find `api-standards/config.yaml`, so set up a new service from a release that has the folder.
 
 A service set up before the folder has `api-standards.config.yaml` at its root, or a file of ours at an old place when it ran on the defaults, and keeps its places: `api/common.yaml`, `errors/catalog.yaml`, `standards/`, `.api-standards/` and `findings/`. Nothing has to move. To move, move the files, change the `$ref`s to `common.yaml` in the specs and `paths` in the config, and run `sync_copies.py --write`. A service with both configs is refused, unless `--config` names one.
 
@@ -152,10 +152,10 @@ A service set up before the folder has `api-standards.config.yaml` at its root, 
 | `tenancy` | `multi` (default: `tenant_id` required on every business table) or `single` |
 | `session_cookie_name` | HDR-003: the session cookie is `__Host-<name>`; default `session`. The bearer scheme needs no setting |
 | `plural_allowlist` | Resource nouns that do not end in "s", `me` and `settings` included: there is no shared list. Add a word only when it really is the resource name |
-| `path_prefixes` | First path segments that group resources and name none themselves, e.g. `admin` in `/admin/orders`: URL-003 does not ask them to be plural, URL-008 does not count them as a level. Not in `v1.9.0` |
+| `path_prefixes` | First path segments that group resources and name none themselves, e.g. `admin` in `/admin/orders`: URL-003 does not ask them to be plural, URL-008 does not count them as a level. From `v1.10.0` |
 | `service` | Optional `error_codes_command` (prints `[{"code", "location"}]`), `routes_command` (prints `[{"method", "path", "location"}]`, full paths as a client calls them; turns on `base.coverage`), `infra_routes` (`/healthz`, `GET /metrics`, `/docs/*`: routes that are not a client API) |
 | `runtime` | Optional, for the [runtime stage](#runtime-stage): `base_url`, `start_command`, `start_timeout_seconds`, `cookie_env`, `auth` (`cookie` or `bearer`), `bearer_env`, `login_command`, `path_params`, `origin`, `allow_non_local`, `timeout_seconds`; `probe_command` and `probe_timeout_seconds` for the [probe](#the-probe) |
-| `ontology` | Optional, for specs generated from an ontology: `dir` (the `*.ontology.yaml` files) and `out` (where the specs go, default `api`). Turns on `base.generate`. Not in `v1.9.0` |
+| `ontology` | Optional, for specs generated from an ontology: `dir` (the `*.ontology.yaml` files) and `out` (where the specs go, default `api`). Turns on `base.generate`. From `v1.10.0` |
 | `project_rules` | Optional, the service's own rules: `prefix`, `dir`, `doc`, `registry`, `spectral_ruleset`, `sample`, `bad_sample`, `bad_expected`, `checks`. See [Project rules](#project-rules) |
 
 ## Runtime stage
