@@ -387,9 +387,12 @@ def render(doc: dict, source: str) -> bytes:
     return (HEADER.format(source=source) + text).encode("utf-8")
 
 
-def build(source: Path, out: Path, common: Path, cookie_name: str) -> dict[Path, bytes]:
+def build(source: Path, out: Path, common: Path, cookie_name: str, plural_allowlist=None) -> dict[Path, bytes]:
     """The files the ontology gives: path -> bytes. Refused when it cannot give all of them."""
-    findings, code = check_ontology.run([source])
+    names = None   # outside a service: what the config of the current directory says, as check_ontology.py does
+    if plural_allowlist is not None:
+        names = {"plural_allowlist": list(plural_allowlist), "session_cookie_name": cookie_name}
+    findings, code = check_ontology.run([source], names)
     if code != 0:
         raise Refused("\n".join(["the ontology does not pass check_ontology.py:"] +
                                 [f"  {f['rule']}  {f['target']}  {f['message']}" for f in findings]))
@@ -524,6 +527,7 @@ def main(argv=None) -> int:
     ap.add_argument("--check", action="store_true", help="write nothing; exit 1 if a file is missing, differs or is left over")
     ap.add_argument("--format", choices=("text", "json"), default="text")
     args = ap.parse_args(argv)
+    allowlist = None
     if args.service is None and (args.ontology is None or args.out is None):
         ap.error("give --service ROOT, or an ontology and --out")
     catalog_bytes, missing = None, {}
@@ -539,7 +543,8 @@ def main(argv=None) -> int:
             args.common = args.service / cfg["paths"]["common_schema"]
             args.catalog = args.service / cfg["paths"]["catalog"]
             args.cookie_name = cfg["session_cookie_name"]
-        files = build(args.ontology, args.out, args.common or args.out / "common.yaml", args.cookie_name)
+            allowlist = cfg["plural_allowlist"]
+        files = build(args.ontology, args.out, args.common or args.out / "common.yaml", args.cookie_name, allowlist)
         if args.catalog is not None:
             missing = missing_codes(args.ontology, args.catalog)
             if missing and not args.check:
