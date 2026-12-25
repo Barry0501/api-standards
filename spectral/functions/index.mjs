@@ -25,7 +25,7 @@ const ISSUED_TOKEN_FIELDS = ["access_token", "refresh_token"];
 const CRUD_VERBS = ["get", "list", "create", "add", "update", "edit", "delete", "remove"];
 const SNAKE_CASE = /^[a-z][a-z0-9_]*$/;
 const UPPER_SNAKE = /^[A-Z][A-Z0-9_]*$/;
-const MONEY_NAME = /(amount|price|fee|cost|balance|salary)$|(^|_)total$/;
+const MONEY_NAME = /(^|_)(amount|price|fee|cost|balance|salary|total)$/;
 const JOB_STATUSES = ["PENDING", "RUNNING", "SUCCEEDED", "FAILED"];
 const RESERVED_SCHEMAS = ["Id", "Timestamp", "Date", "Money", "Pagination", "CursorPagination", "ErrorDetail", "ErrorBody", "Error", "Job", "JobResponse"];
 
@@ -275,8 +275,7 @@ export function url004NoCrudVerbs(doc) {
   const out = [];
   for (const key of Object.keys(doc?.paths ?? {})) {
     for (const s of segmentsOf(key)) {
-      const words = s.split("-");
-      if (CRUD_VERBS.includes(words[0])) out.push(res(`Segment "${s}" in "${key}" is a CRUD verb; use the HTTP method instead`, ["paths", key]));
+      if (CRUD_VERBS.includes(s)) out.push(res(`Segment "${s}" in "${key}" is a CRUD verb; use the HTTP method instead`, ["paths", key]));
     }
   }
   return out;
@@ -572,6 +571,7 @@ export function dat003DateFields(doc) {
   const out = [];
   forEachProperty(doc, allSchemaRoots(doc), (name, e, path) => {
     if (!/_date$/.test(name)) return;
+    if (typesOf(e).includes("boolean") && typesOf(e).every((t) => t === "boolean" || t === "null")) return; // is_up_to_date
     if (!(typesOf(e).includes("string") && e.format === "date")) {
       out.push(res(`Field "${name}" is a date, so it must be a string with format date (YYYY-MM-DD)`, path));
     }

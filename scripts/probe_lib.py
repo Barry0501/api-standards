@@ -39,7 +39,7 @@ SNAKE = re.compile(r"^[a-z][a-z0-9_]*$")
 TECH = re.compile(r"(stack backtrace|panicked at|sqlx|SELECT |INSERT |postgres|\.rs:\d+|/Users/|thread '|SQLSTATE|Traceback)", re.I)
 ISO_Z = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$")
 DATE_ONLY = re.compile(r"^\d{4}-\d\d-\d\d$")
-MONEY = re.compile(r"(amount|price|fee|cost|balance|salary)$|(^|_)total$")
+MONEY = re.compile(r"(^|_)(amount|price|fee|cost|balance|salary|total)$")
 ALLOWED_STATUS = {200, 201, 202, 204, 400, 401, 403, 404, 409, 412, 413, 422, 429, 500, 503}
 ERROR_STATUS = {400, 401, 403, 404, 409, 412, 413, 422, 429, 500, 503}
 

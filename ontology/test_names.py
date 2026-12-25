@@ -50,14 +50,22 @@ def test_a_name_that_never_reaches_the_spec_is_left_alone(tmp_path):
     assert check(tmp_path, change)[0] == []
 
 
-@pytest.mark.parametrize("verb, rule", [("dismiss", "MTH-003"), ("delete-all", "URL-004")])
+@pytest.mark.parametrize("verb, rule", [("dismiss", "MTH-003"), ("delete", "URL-004")])
 def test_a_command_verb(tmp_path, verb, rule):
     assert check(tmp_path, lambda m: m["actions"]["ORD-ACT-007"].update(verb=verb))[0] == [rule]
 
 
-@pytest.mark.parametrize("resource, rule", [("equipment", "URL-003"), ("create-orders", "URL-004")])
+@pytest.mark.parametrize("resource, rule", [("equipment", "URL-003"), ("create", "URL-004")])
 def test_a_resource(tmp_path, resource, rule):
     assert check(tmp_path, lambda m: m["entities"]["Order"].update(resource=resource))[0] == [rule]
+
+
+def test_a_compound_with_a_verb_in_it_is_no_crud_segment(tmp_path):
+    assert check(tmp_path, lambda m: m["entities"]["Order"].update(resource="add-ons"))[0] == []
+
+
+def test_a_boolean_named_as_a_date_is_no_date(tmp_path):
+    assert check(tmp_path, lambda m: add_field(m, "is_up_to_date", "boolean"))[0] == []
 
 
 def test_the_services_allowlist_counts(tmp_path):
@@ -75,7 +83,7 @@ def test_a_filter_is_a_query_parameter(tmp_path):
 
 WORDS = ["orders", "equipment", "me", "create", "delete-all", "dismiss", "cancel", "status", "addresses", "get-x",
          "token", "access_token", "accessToken", "jwt", "api_key", "owner_id", "id", "paid", "ship_date", "update_date",
-         "created_at", "seat", "total", "subtotal", "grand_total", "amount", "unit_price", "prices", "fee", "session", "session_token"]
+         "created_at", "seat", "add-ons", "update-logs", "coffee", "total", "subtotal", "grand_total", "amount", "unit_price", "prices", "fee", "session", "session_token"]
 
 
 def test_the_words_are_judged_as_tier_1_judges_them(tmp_path):

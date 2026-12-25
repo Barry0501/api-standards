@@ -453,3 +453,22 @@ test("MTH-003, URL-008: a name in plural_allowlist is a resource, not an action"
   assert.equal(run("url-008", "/v1/orders/{order_id}/items/{item_id}/feedback", config), 1, "a third level");
   assert.equal(run("url-008", "/v1/orders/{order_id}/items/{item_id}/approve", config), 0, "an action is no level");
 });
+
+test("URL-004: a CRUD verb is a whole segment", () => {
+  const rule = RULE_FUNCTIONS.find((r) => r.id === "url-004");
+  const run = (path) => rule.fn({ openapi: "3.1.0", paths: { [path]: {} } }).length;
+  for (const p of ["/v1/add", "/v1/orders/update", "/v1/orders/{order_id}/delete", "/v1/list"]) assert.equal(run(p), 1, p);
+  for (const p of ["/v1/add-ons", "/v1/update-logs", "/v1/addresses", "/v1/editors"]) assert.equal(run(p), 0, p);
+});
+
+test("DAT-003, DAT-005: a boolean is no date, and a money word is a whole word", () => {
+  assert.equal(onSchema("dat-003", { ship_date: { type: "string" } }).length, 1);
+  assert.equal(onSchema("dat-003", { ship_date: { type: "integer" } }).length, 1);
+  for (const type of ["boolean", ["boolean", "null"]]) assert.deepEqual(onSchema("dat-003", { is_up_to_date: { type } }), [], String(type));
+  for (const name of ["fee", "total_fee", "unit_price", "total", "grand_total", "base_salary", "cost"]) {
+    assert.equal(onSchema("dat-005", { [name]: { type: "integer" } }).length, 1, name);
+  }
+  for (const name of ["coffee", "toffee", "subtotal", "committee_balances"]) {
+    assert.deepEqual(onSchema("dat-005", { [name]: { type: "string" } }), [], name);
+  }
+});
