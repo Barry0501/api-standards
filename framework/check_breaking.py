@@ -162,7 +162,7 @@ def _date(value, where: str) -> dt.date:
         raise Problem(f"{where}: {value!r} is not a date (YYYY-MM-DD)") from e
 
 
-def load_approvals(path: Path | None, rel: str) -> list[dict]:
+def load_approvals(path: Path | None, rel: str, today: dt.date) -> list[dict]:
     """The approvals of standards/breaking-changes.yaml. A missing file is no approval; a malformed one is exit 2, never
     a silent 'approve nothing' or 'approve everything'."""
     if path is None or not path.exists():
@@ -199,6 +199,9 @@ def load_approvals(path: Path | None, rel: str) -> list[dict]:
         if not m or (m.group(1) != "*" and m.group(1).lower() not in HTTP_METHODS):
             raise Problem(f"{where}: operation must be `METHOD /path` (`*` and a path glob are allowed), got {e['operation']!r}")
         created, expires = _date(e["created"], f"{where} created"), _date(e["expires"], f"{where} expires")
+        if created > today:
+            raise Problem(f"{where}: created ({created}) is in the future (today is {today}): an approval is dated the day "
+                          "the owner gives it")
         if expires < created or (expires - created).days > APPROVAL_MAX_DAYS:
             raise Problem(f"{where}: expires must be within {APPROVAL_MAX_DAYS} days after created")
         out.append({"id": e["id"], "method": m.group(1).upper(), "pattern": m.group(2), "change": e["change"],
@@ -227,7 +230,7 @@ def classify(breaking: list, changelog: list, new_versions: set, is_new: bool) -
 
 def run(root: Path, base_root: Path, oasdiff: Path, specs: list[tuple[str, str]], base_specs: list[str],
         approvals_rel: str | None, today: dt.date) -> dict:
-    approvals = load_approvals(root / approvals_rel if approvals_rel else None, approvals_rel or "")
+    approvals = load_approvals(root / approvals_rel if approvals_rel else None, approvals_rel or "", today)
     notes: list[str] = []
     findings: list[dict] = []
     approved: list[dict] = []

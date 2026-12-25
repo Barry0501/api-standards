@@ -590,3 +590,13 @@ def test_framework_codes_are_only_the_criteria_tier_1_does_not_own():
     owned_by_tier_1 = {"API-10", "API-13", "API-19", "API-24", "API-25", "API-27", "API-28", "API-29", "API-30", "API-31"}
     assert framework.isdisjoint(owned_by_tier_1)
     assert len(framework | owned_by_tier_1) == 32
+
+
+def test_a_waiver_dated_in_the_future_is_a_config_error(tmp_path):
+    """Its 14 days count from `created`, so a later date would be in force now and for as long as it is away."""
+    day = dt.timedelta(days=1)
+    future = {**WVR, "created": (TODAY + day).isoformat(), "expires": (TODAY + 2 * day).isoformat()}
+    entries, problems = book(tmp_path, [future])
+    assert entries == [] and "in the future" in problems[0]
+    entries, problems = book(tmp_path, [{**WVR, "created": TODAY.isoformat(), "expires": (TODAY + day).isoformat()}])
+    assert problems == [] and len(entries) == 1

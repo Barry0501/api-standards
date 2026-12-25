@@ -346,3 +346,13 @@ def test_oasdiff_runs_with_its_own_home_so_a_config_of_the_machine_cannot_change
 def test_no_spec_is_a_check_that_could_not_run(oasdiff, tmp_path):
     code, res, _ = run_check(oasdiff, tmp_path, {"api/openapi.yaml": BASE}, {"api/openapi.yaml": BASE}, specs=())
     assert code == 2 and "no --spec" in res["error"]
+
+
+@pytest.mark.parametrize("today, code", [("2026-12-16", 2), ("2026-12-17", 0)])
+def test_an_approval_dated_in_the_future_is_exit_2(oasdiff, tmp_path, today, code):
+    head = spec({"/v1/orders": get_orders(note=False)})
+    rel = approvals_file(tmp_path, [approval()])   # created 2026-12-17
+    got, res, _ = run_check(oasdiff, tmp_path, {"api/openapi.yaml": BASE}, {"api/openapi.yaml": head},
+                            "--approvals", rel, "--today", today)
+    assert got == code, res
+    assert code == 0 or "in the future" in res["error"]
