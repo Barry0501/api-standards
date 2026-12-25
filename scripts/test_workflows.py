@@ -1,5 +1,8 @@
 """The GitHub workflows: the reusable one runs a service's own code, so it gets no token and no unpinned tool."""
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -43,3 +46,34 @@ def test_the_tools_of_ci_are_the_ones_pinned(name):
     for line in [line for line in lines if "pip install" in line]:
         args = line.split("pip install", 1)[1].split()
         assert "--require-hashes" in args or all(re.fullmatch(r"[\w-]+==\d+\.\d+\.\d+", a) for a in args), line
+
+
+def run_rel_002(service, migrations_dir):
+    """The REL-002 step as Actions runs it: every ${{ inputs.x }} is pasted into the text before the shell reads it."""
+    step = next(s for s in load("api-checks.yml")["jobs"]["migrations"]["steps"] if s.get("name", "").startswith("REL-002"))
+
+    def expand(text):
+        return text.replace("${{ inputs.migrations_dir }}", migrations_dir).replace("${{ inputs.config_path }}", "")
+
+    (service / ".standards").symlink_to(ROOT)
+    env = {**os.environ, **{k: expand(v) for k, v in step["env"].items()}}
+    env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
+    return subprocess.run(["bash", "-eo", "pipefail", "-c", expand(step["run"])], cwd=service, env=env,
+                          capture_output=True, text=True)
+
+
+def test_migrations_dir_is_a_path_never_shell_code(tmp_path):
+    run_rel_002(tmp_path, "$(touch PWNED)`touch PWNED2`migrations")
+    assert not list(tmp_path.glob("PWNED*"))
+
+
+@pytest.mark.parametrize("sql, code", [
+    ("CREATE TABLE a (id TEXT, tenant_id TEXT, created_at TEXT, created_by TEXT, updated_at TEXT, updated_by TEXT,"
+     " deleted_at TEXT, version INT);", 0),
+    ("CREATE TABLE a (id TEXT);", 1),
+])
+def test_migrations_dir_with_a_space_is_still_checked(tmp_path, sql, code):
+    (tmp_path / "db migrations").mkdir()
+    (tmp_path / "db migrations" / "001.sql").write_text(sql)
+    r = run_rel_002(tmp_path, "db migrations")
+    assert r.returncode == code, r.stdout + r.stderr
