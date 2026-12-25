@@ -172,8 +172,8 @@ def validate_v2(raw: dict, paths: dict = V2_PATHS) -> dict:
     for k, v in cfg["paths"].items():
         if not isinstance(v, str) or not v:
             raise ConfigError(f"paths.{k} must be a file path")
-    if not isinstance(cfg["base_branch"], str) or not cfg["base_branch"]:
-        raise ConfigError("base_branch must be a branch name")
+    if not isinstance(cfg["base_branch"], str) or not cfg["base_branch"] or cfg["base_branch"].startswith("-"):
+        raise ConfigError(f"base_branch must be a branch name (it cannot start with -), got {cfg['base_branch']!r}")
     stages = _str_list(cfg["required_stages"], "required_stages")
     bad = [s for s in stages if not STAGE_ID.match(s)]
     if bad:

@@ -162,7 +162,7 @@ def base_ref(ctx: Ctx) -> tuple[str | None, str | None]:
 
     ref = resolve()
     if ref is None and git(ctx, "remote").stdout.split():
-        git(ctx, "fetch", "--quiet", "origin", branch)
+        git(ctx, "fetch", "--quiet", "--", "origin", branch)
         ref = resolve()
         if ref is None and git(ctx, "rev-parse", "--verify", "--quiet", "FETCH_HEAD^{commit}").returncode == 0:
             ref = "FETCH_HEAD"
