@@ -427,3 +427,29 @@ test("DAT-007: the enum of a query parameter is checked, sort aside", () => {
   assert.deepEqual(run([q("sort", { type: "string", enum: ["created_at", "-created_at"] })]), [], "sort names fields");
   assert.deepEqual(run([q("Accept-Language", { type: "string", enum: ["vi"] }, "header")]), [], "not a filter");
 });
+
+test("URL-003, MTH-003: an the segment right after the version is no action", () => {
+  const run = (id, paths, config) => {
+    const rule = makeRuleFunctions(config).find((r) => r.id === id);
+    const doc = { openapi: "3.1.0", paths: Object.fromEntries(paths.map((p) => [p, { post: { responses: { "200": {} } } }])) };
+    return rule.fn(doc, rule.options).map((r) => r.path[1]);
+  };
+  for (const id of ["url-003", "mth-003"]) {
+    assert.deepEqual(run(id, ["/v1/order"]), ["/v1/order"], `${id}: the version is no resource, so this creates one`);
+    const actions = ["/v1/orders/{order_id}/cancel", "/v1/orders/search", "/v1/orders/export"];
+    assert.deepEqual(run(id, actions), [], `${id}: actions on an item and on a collection`);
+  }
+  assert.deepEqual(run("url-003", ["/v1/me/logout"], { plural_allowlist: ["me"] }), [], "an action on a declared name");
+});
+
+test("MTH-003, URL-008: a name in plural_allowlist is a resource, not an action", () => {
+  const run = (id, path, config) => {
+    const rule = makeRuleFunctions(config).find((r) => r.id === id);
+    return rule.fn({ openapi: "3.1.0", paths: { [path]: { post: { responses: { "200": {} } } } } }, rule.options).length;
+  };
+  const config = { plural_allowlist: ["feedback"] };
+  assert.equal(run("mth-003", "/v1/orders/{order_id}/feedback", config), 1, "POST creates feedback: 201");
+  assert.equal(run("mth-003", "/v1/orders/{order_id}/feedback", {}), 0, "not declared: an action");
+  assert.equal(run("url-008", "/v1/orders/{order_id}/items/{item_id}/feedback", config), 1, "a third level");
+  assert.equal(run("url-008", "/v1/orders/{order_id}/items/{item_id}/approve", config), 0, "an action is no level");
+});

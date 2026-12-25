@@ -138,8 +138,9 @@ function paramsOf(o) {
 
 function is2xx(code) { return /^2\d\d$/.test(code); }
 
-// Classify the last segment: it is an action (not a resource) when it follows a parameter,
-// is not plural, and the path has only POST.
+// Classify the last segment: it is an action (not a resource) when the path has only POST and the segment is
+// `search`, or is not plural and follows something it acts on. Right after the version (/v1/order) it acts on nothing:
+// it names what is created.
 function isActionPath(key, item, allowlist) {
   const segs = segmentsOf(key);
   if (segs.length < 2) return false;
@@ -149,6 +150,7 @@ function isActionPath(key, item, allowlist) {
   const onlyPost = methods.length > 0 && methods.every((m) => m === "post");
   if (!onlyPost) return false;
   if (last === "search") return true;
+  if (isVersionSeg(segs[segs.length - 2])) return false;
   return !looksPlural(last, allowlist);
 }
 
