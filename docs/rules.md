@@ -296,6 +296,10 @@ Scan: CI
 
 A point in time MUST be an RFC 3339 string in UTC ending in `Z` (`"2026-12-04T03:00:00Z"`): the shared `Timestamp`.
 
+CI: in request and response bodies and in `components.schemas`, the spec stage checks that every `date-time` schema has
+`pattern: Z$`, and that a field named `*_at` is such a `date-time` string, one or `null`, or an array of them (a boolean
+`*_at` holds no time and passes). This rule does not check parameters.
+
 <a id="dat-003"></a>
 ### DAT-003 Dates without a time use `YYYY-MM-DD`
 Scan: CI
@@ -327,6 +331,9 @@ Every `id` / `*_id` field MUST be a string. Clients never parse, compare or gene
 Scan: CI
 
 Enum values MUST be `UPPER_SNAKE_CASE` strings, never numbers.
+
+CI: the spec stage checks the enums in request and response bodies, in `components.schemas` and in query parameters
+except `sort`, whose values are field names. Path and header parameters are not checked.
 
 <a id="dat-008"></a>
 ### DAT-008 `null` for empty values, `[]` for empty lists
