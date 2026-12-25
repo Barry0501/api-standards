@@ -366,7 +366,7 @@ def read_specs(root: Path, choice: Choice) -> dict:
 
 
 def table_name(raw: str) -> str:
-    return raw.replace('"', "").lower()
+    return raw.replace('"', "").replace("`", "").lower()
 
 
 def read_migrations(root: Path, directory: str) -> dict:

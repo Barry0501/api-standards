@@ -27,11 +27,14 @@ import project_config  # noqa: E402
 
 AUDIT_COLUMNS = ["created_at", "created_by", "updated_at", "updated_by", "deleted_at", "version"]
 
-IDENT = r'(?:"?[\w.]+"?)'
+# A name, plain or quoted ("name", or `name` as MySQL writes it), with or without a schema in front.
+NAME_PART = r'(?:`[^`\n]+`|"[^"\n]+"|\w+)'
+IDENT = rf'(?:{NAME_PART}(?:\.{NAME_PART})*)'
 CREATE = re.compile(rf"CREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?({IDENT})\s*\((.*?)\)\s*;", re.I | re.S)
 # Every persistent CREATE TABLE (TEMP tables are not business tables). One that CREATE does not read, such as
 # CREATE TABLE x AS SELECT or PARTITION OF, is reported: its columns were not checked.
-ANY_CREATE = re.compile(rf"\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?({IDENT})", re.I)
+# Its name is taken as it stands, so that a form IDENT does not know ([name]) is reported too, never skipped.
+ANY_CREATE = re.compile(r"\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([^\s(;]+)", re.I)
 ALTER = re.compile(rf"ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?({IDENT})\s+(.*?);", re.I | re.S)
 ADD_COL = re.compile(rf"ADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?({IDENT})", re.I)
 DROP_COL = re.compile(rf"DROP\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?({IDENT})", re.I)
@@ -41,7 +44,7 @@ CONSTRAINT_WORDS = {"constraint", "primary", "unique", "foreign", "check", "excl
 
 
 def norm(name: str) -> str:
-    return name.strip('"').split(".")[-1].lower()
+    return name.replace('"', "").replace("`", "").split(".")[-1].lower()
 
 
 def strip_comments(sql: str) -> str:

@@ -332,3 +332,31 @@ def test_config_path_prefixes(tmp_path):
     cfg.write_text("version: 1\npath_prefixes: [admin]\n")
     code, out = run("project_config.py", "--config", cfg)
     assert code == 1 and "path_prefixes" in out
+
+
+BACKTICK = ("CREATE TABLE `orders` (`id` TEXT PRIMARY KEY, `tenant_id` TEXT, `created_at` TEXT, `created_by` TEXT,"
+            " `updated_at` TEXT, `updated_by` TEXT, `deleted_at` TEXT, `version` INT);")
+
+
+@pytest.mark.parametrize("name", ["`invoices`", "`shop`.`invoices`", '"shop"."invoices"'])
+def test_migrations_quoted_table_names_are_read(tmp_path, name):
+    (tmp_path / "001.sql").write_text(BACKTICK)
+    code, out = run("check_migrations.py", "--dir", tmp_path)
+    assert code == 0 and "1 tables" in out, out
+    (tmp_path / "002.sql").write_text(f"CREATE TABLE {name} (id TEXT);")
+    code, out = run("check_migrations.py", "--dir", tmp_path)
+    assert code == 1 and "'invoices'" in out, out
+
+
+def test_migrations_a_table_name_it_cannot_read_is_exit_2(tmp_path):
+    (tmp_path / "001.sql").write_text(BACKTICK)
+    (tmp_path / "002.sql").write_text("CREATE TABLE [invoices] (id TEXT);")
+    code, out = run("check_migrations.py", "--dir", tmp_path)
+    assert code == 2 and "not checked" in out, out
+
+
+def test_onboard_reads_backtick_names_like_quoted_ones(tmp_path):
+    import onboard
+    (tmp_path / "db").mkdir()
+    (tmp_path / "db" / "001.sql").write_text("CREATE TABLE `a`.`t` (id TEXT);\nCREATE TABLE b.t (id TEXT);")
+    assert onboard.read_migrations(tmp_path, "db")["same_name_in_two_schemas"] == ["t"]
