@@ -472,3 +472,114 @@ test("DAT-003, DAT-005: a boolean is no date, and a money word is a whole word",
     assert.deepEqual(onSchema("dat-005", { [name]: { type: "string" } }), [], name);
   }
 });
+
+// ---------- every finding a rule can give beyond its first ----------
+// The tests above and the canary only ask that each rule code fires at least once, so a lost branch of a code went
+// unnoticed: one violating and one valid case for each, with the exact path and message.
+const findingsOf = (id, doc) => {
+  const rule = makeRuleFunctions().find((r) => r.id === id);
+  return rule.fn({ openapi: "3.1.0", ...doc }, rule.options).map((r) => [r.path.join("/"), r.message]);
+};
+
+const json = (schema) => ({ content: { "application/json": { schema } } });
+const obj = (properties, required = Object.keys(properties)) => ({ type: "object", required, properties });
+const str = { type: "string" };
+const q = (name, schema = str) => ({ name, in: "query", schema });
+const paths = (path, item) => ({ paths: { [path]: item } });
+const get = (op, path = "/v1/orders") => paths(path, { get: { responses: {}, ...op } });
+const response = (code, r, extra = {}) => get({ responses: { [code]: r }, ...extra });
+const component = (properties) => ({ components: { schemas: { A: obj(properties) } } });
+
+const PAGE_SIZE = { type: "integer", maximum: 50, default: 10 };
+const list = (params, pagination = obj({ page_size: str, next_cursor: { type: ["string", "null"] }, has_more: str })) =>
+  get({ parameters: params, responses: { "200": json(obj({ data: { type: "array", items: { type: "object" } }, pagination })) } });
+const paged = (size) => list([q("page"), q("page_size", size)], obj({ page: str }));
+
+const LIST_200 = "paths//v1/orders/get/responses/200";
+const SCHEMA_200 = `${LIST_200}/content/application/json/schema`;
+const PARAM = "paths//v1/orders/get/parameters";
+
+const money = (amount) => component({ paid: obj({ amount: { type: amount }, currency: str }) });
+const bearer = { components: { securitySchemes: { B: { type: "http", scheme: "bearer" } } } };
+const secured = (security, extra = {}) => ({ ...bearer, security: [{ B: [] }], ...get({ security }), ...extra });
+const versioned = (headers) => paths("/v1/orders/{order_id}", { get: { responses: { "200": { headers, ...json(obj({ data: obj({ version: str }) })) } } } });
+const body = (media) => paths("/v1/orders", { post: { requestBody: { content: { [media]: {} } }, responses: {} } });
+
+// [label, rule, violating document, its path, its message, valid document]
+const CASES = [
+  ["a top level array", "res-001",
+    response("400", json({ type: "array" })), "paths//v1/orders/get/responses/400/content/application/json/schema",
+    "Response 400 must not return an array at the top level", response("400", json(obj({ error: str })))],
+  ["a key next to data", "res-001",
+    response("200", json(obj({ data: str, extra: str }))), `${SCHEMA_200}/properties/extra`,
+    "Key \"extra\" is not allowed at the top level of a response", response("200", json(obj({ data: str, meta: str })))],
+  ["a date without _date", "dat-004",
+    component({ birthday: { type: "string", format: "date" } }), "components/schemas/A/properties/birthday",
+    "Date \"birthday\" should have the suffix _date", component({ birth_date: { type: "string", format: "date" } })],
+  ["money of the wrong types", "dat-005",
+    money("number"), "components/schemas/A/properties/paid",
+    "Money must have an integer amount and a string currency", money("integer")],
+  ["a numeric ID parameter", "dat-006",
+    get({ parameters: [q("owner_id", { type: "integer" })] }), `${PARAM}/0/schema`,
+    "ID parameter \"owner_id\" must be a string", get({ parameters: [q("owner_id")] })],
+  ["a nullable list", "dat-008",
+    response("200", json(obj({ data: { type: ["array", "null"] } }))), `${SCHEMA_200}/properties/data`,
+    "List \"data\" must not be null; use []", response("200", json(obj({ data: { type: "array" } })))],
+  ["page_size without maximum", "col-001",
+    paged({ type: "integer", default: 10 }), `${PARAM}/1/schema`,
+    "page_size must declare a maximum of no more than 50", paged(PAGE_SIZE)],
+  ["page_size above 50", "col-001",
+    paged({ ...PAGE_SIZE, maximum: 100 }), `${PARAM}/1/schema`,
+    "page_size must declare a maximum of no more than 50", paged({ ...PAGE_SIZE, maximum: 20 })],
+  ["page_size without default", "col-001",
+    paged({ type: "integer", maximum: 50 }), `${PARAM}/1/schema`, "page_size must have default: 10", paged(PAGE_SIZE)],
+  ["page on a cursor list", "col-004",
+    list([q("cursor"), q("page_size", PAGE_SIZE), q("page")]), `${PARAM}/2/name`,
+    "A cursor-paginated list must not also take page", list([q("cursor"), q("page_size", PAGE_SIZE)])],
+  ["cursor pagination without has_more", "col-004",
+    list([q("cursor"), q("page_size", PAGE_SIZE)], obj({ page_size: str, next_cursor: { type: ["string", "null"] } })), LIST_200,
+    "Cursor pagination must include page_size, next_cursor, has_more (missing: has_more); use $ref CursorPagination",
+    list([q("cursor"), q("page_size", PAGE_SIZE)])],
+  ["sort without a whitelist", "col-003",
+    get({ parameters: [q("sort")] }), `${PARAM}/0/schema`, "The sort parameter must declare a whitelist via pattern or enum",
+    get({ parameters: [q("sort", { type: "string", pattern: "^-?name$" })] })],
+  ["a sort pattern that allows +", "col-003",
+    get({ parameters: [q("sort", { type: "string", pattern: "^[+-]?name$" })] }), `${PARAM}/0/schema/pattern`,
+    "The sort parameter must not allow \"+\"", get({ parameters: [q("sort", { type: "string", pattern: "^-?name$" })] })],
+  ["a sort enum with +", "col-003",
+    get({ parameters: [q("sort", { type: "string", enum: ["+name"] })] }), `${PARAM}/0/schema`,
+    "The sort parameter must not allow \"+\"", get({ parameters: [q("sort", { type: "string", enum: ["-name"] })] })],
+  ["a form request body", "hdr-002",
+    body("application/x-www-form-urlencoded"), "paths//v1/orders/post/requestBody/content/application/x-www-form-urlencoded",
+    "Request bodies must use application/json (or multipart/form-data for file uploads), not \"application/x-www-form-urlencoded\"",
+    body("multipart/form-data")],
+  ["no default security", "hdr-003",
+    { ...bearer, paths: {} }, "security", "A default security requirement must be declared for the whole API",
+    { ...bearer, security: [{ B: [] }], paths: {} }],
+  ["an operation that asks for an unknown scheme", "hdr-003",
+    secured([{ Other: [] }]), "paths//v1/orders/get/security",
+    "Each security requirement must name exactly one scheme, the session cookie or the bearer token; list both to accept either",
+    secured([{ B: [] }])],
+  ["a versioned GET without ETag", "hdr-005",
+    versioned({}), "paths//v1/orders/{order_id}/get/responses/200", "Resources with a version must return the ETag header on GET",
+    versioned({ ETag: {} })],
+  ["201 without Location", "hdr-007",
+    response("201", {}), "paths//v1/orders/get/responses/201", "Response 201 should have the Location header",
+    response("201", { headers: { Location: {} } })],
+  ["429 without Retry-After", "hdr-007",
+    response("429", {}), "paths//v1/orders/get/responses/429", "Response 429 should have the Retry-After header",
+    response("429", { headers: { "Retry-After": {} } })],
+  ["503 without Retry-After", "hdr-007",
+    response("503", {}), "paths//v1/orders/get/responses/503", "Response 503 should have the Retry-After header",
+    response("503", { headers: { "Retry-After": {} } })],
+  ["a custom request header", "hdr-008",
+    get({ parameters: [{ name: "X-Tenant", in: "header", schema: str }] }), `${PARAM}/0/name`,
+    "Header \"X-Tenant\" is not part of the conventions", get({ parameters: [{ name: "If-Match", in: "header", schema: str }] })],
+];
+
+for (const [label, id, bad, path, message, good] of CASES) {
+  test(`${id.toUpperCase()}: ${label}`, () => {
+    assert.deepEqual(findingsOf(id, bad), [[path, message]]);
+    assert.deepEqual(findingsOf(id, good), []);
+  });
+}
