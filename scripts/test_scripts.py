@@ -355,6 +355,25 @@ def test_migrations_a_table_name_it_cannot_read_is_exit_2(tmp_path):
     assert code == 2 and "not checked" in out, out
 
 
+@pytest.mark.parametrize("parent", ["downstream-svc", "down"])
+def test_migrations_the_folders_above_dir_do_not_make_a_down_migration(tmp_path, parent):
+    migrations = tmp_path / parent / "migrations"
+    (migrations / "downloads").mkdir(parents=True)
+    (migrations / "001.sql").write_text("CREATE TABLE a (id TEXT);")
+    (migrations / "downloads" / "download_jobs.sql").write_text("CREATE TABLE b (id TEXT);")
+    code, out = run("check_migrations.py", "--dir", migrations)
+    assert code == 1 and "'a'" in out and "'b'" in out, out
+
+
+@pytest.mark.parametrize("down", ["down/001.sql", "001_x/down.sql", "001_x.down.sql"])
+def test_migrations_down_migrations_are_left_out(tmp_path, down):
+    (tmp_path / down).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / "001.sql").write_text(BACKTICK.replace("`", ""))
+    (tmp_path / down).write_text("DROP TABLE orders;")
+    code, out = run("check_migrations.py", "--dir", tmp_path)
+    assert code == 0 and "1 tables" in out, out
+
+
 def test_onboard_reads_backtick_names_like_quoted_ones(tmp_path):
     import onboard
     (tmp_path / "db").mkdir()

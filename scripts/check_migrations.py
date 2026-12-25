@@ -69,7 +69,8 @@ def split_top_level(body: str) -> list[str]:
 
 
 def is_down_migration(path: Path) -> bool:
-    return path.name.endswith(".down.sql") or "/down" in path.as_posix()
+    """path is relative to the migrations directory: down.sql, *.down.sql, or a file in a folder named down."""
+    return path.name == "down.sql" or path.name.endswith(".down.sql") or "down" in path.parts[:-1]
 
 
 def read_tables(directory: Path, key=norm) -> tuple[dict[str, set[str]], dict[str, str], list[str]]:
@@ -78,7 +79,7 @@ def read_tables(directory: Path, key=norm) -> tuple[dict[str, set[str]], dict[st
     tables: dict[str, set[str]] = {}
     origin: dict[str, str] = {}
     unread: list[str] = []
-    for file in sorted(p for p in directory.rglob("*.sql") if not is_down_migration(p)):
+    for file in sorted(p for p in directory.rglob("*.sql") if not is_down_migration(p.relative_to(directory))):
         sql = strip_comments(file.read_text(encoding="utf-8"))
         read_at = {m.start() for m in CREATE.finditer(sql)}
         for m in ANY_CREATE.finditer(sql):
