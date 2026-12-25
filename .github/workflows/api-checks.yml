@@ -30,6 +30,9 @@ on:
       runtime_session_cookie:
         description: '"name=value" of a test session for the base.runtime stage (runtime in the config); exported as API_STANDARDS_SESSION_COOKIE'
         required: false
+      runtime_bearer_token:
+        description: Bearer token of a test account, for a service whose runtime.auth is bearer; exported as API_STANDARDS_BEARER_TOKEN
+        required: false
 
 # The contract job runs the service's own commands (routes, start, probe): no job gets more than read access, and
 # persist-credentials keeps the token of a checkout out of .git/config, where that code could read it.
@@ -62,6 +65,7 @@ jobs:
         # With runtime.base_url (and runtime.start_command) in the config, this also starts the service and probes it.
         env:
           API_STANDARDS_SESSION_COOKIE: ${{ secrets.runtime_session_cookie }}
+          API_STANDARDS_BEARER_TOKEN: ${{ secrets.runtime_bearer_token }}
           API_STANDARDS_CONFIG: ${{ inputs.config_path }}
         run: python3 .standards/scripts/check.py ${API_STANDARDS_CONFIG:+--config "$API_STANDARDS_CONFIG"}
 

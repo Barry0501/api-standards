@@ -77,3 +77,11 @@ def test_migrations_dir_with_a_space_is_still_checked(tmp_path, sql, code):
     (tmp_path / "db migrations" / "001.sql").write_text(sql)
     r = run_rel_002(tmp_path, "db migrations")
     assert r.returncode == code, r.stdout + r.stderr
+
+
+def test_a_bearer_only_service_can_hand_its_token_to_the_runtime_stage():
+    secrets = load("api-checks.yml")[True]["workflow_call"]["secrets"]   # YAML 1.1 reads the key `on` as true
+    assert secrets["runtime_bearer_token"]["required"] is False and secrets["runtime_session_cookie"]["required"] is False
+    env = next(s for s in steps("api-checks.yml") if s.get("name") == "check.py")["env"]
+    assert env["API_STANDARDS_BEARER_TOKEN"] == "${{ secrets.runtime_bearer_token }}"
+    assert env["API_STANDARDS_SESSION_COOKIE"] == "${{ secrets.runtime_session_cookie }}"
