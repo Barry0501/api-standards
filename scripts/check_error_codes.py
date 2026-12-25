@@ -21,7 +21,13 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-import yaml
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import toolchain  # noqa: E402
+
+if __name__ == "__main__":
+    toolchain.reexec_in_venv(__file__)   # PyYAML comes from tools.lock, not from the machine
+
+import yaml  # noqa: E402
 
 UPPER_SNAKE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 

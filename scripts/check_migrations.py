@@ -18,6 +18,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import toolchain  # noqa: E402
+
+if __name__ == "__main__":
+    toolchain.reexec_in_venv(__file__)   # PyYAML comes from tools.lock, not from the machine
+
 import project_config  # noqa: E402
 
 AUDIT_COLUMNS = ["created_at", "created_by", "updated_at", "updated_by", "deleted_at", "version"]

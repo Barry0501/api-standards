@@ -24,11 +24,16 @@ import re
 import sys
 from pathlib import Path
 
-import yaml
-
 HERE = Path(__file__).resolve().parent
 STANDARDS = HERE.parent
 sys.path.insert(0, str(STANDARDS / "scripts"))
+import toolchain  # noqa: E402
+
+if __name__ == "__main__":
+    toolchain.reexec_in_venv(__file__)   # PyYAML comes from tools.lock, not from the machine
+
+import yaml  # noqa: E402
+
 import engine  # noqa: E402  (tier 2 may use tier 1)
 import project_config  # noqa: E402
 
