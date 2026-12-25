@@ -144,7 +144,7 @@ Chapters: `GEN` general, `URL` URLs, `MTH` methods, `STS` status codes, `RES` re
 | **Generate** (with `ontology` in the config) | The ontology (`ONT-001` to `ONT-008`), and that the generated specs are exactly what it gives (`GEN-001`) | Whether the code does what the ontology says |
 | **Catalog, copies, coverage, migrations** | `ERR-002`, `ERR-003`, `GEN-002`, `GEN-001` (routes against specs), `REL-002` | Code paths |
 | **Runtime stage** | `RES-006`, `RES-007`, `STS-003`, `ERR-004`, `ERR-005`, `HDR-003` (both credentials at once), `HDR-005`, `HDR-006`, `MTH-005`, `ERR-006` on a running instance, with its own canary | Paths the generated requests do not reach; data of two tenants |
-| **Independent review** (AI) | The 31 rules marked `AI` or `CI + AI` (5 of them `AI` only, all Group 2), and the rules without a code | Nothing is run |
+| **Independent review** (AI) | The 34 rules marked `AI` or `CI + AI` (5 of them `AI` only, all Group 2), and the rules without a code | Nothing is run |
 | **Probe** (written per service) | What each API answers, as a view for people | Not a gate |
 
 No tool here checks the service's own tests, cookie attributes, the `Origin` check, transactions, auditing, per-object authorization or tenant isolation at runtime. Tier 2 of the framework is meant to cover most of it; none of that exists yet.

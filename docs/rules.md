@@ -145,10 +145,13 @@ resource, and is not a partial update (MTH-004).
 
 <a id="mth-006"></a>
 ### MTH-006 `DELETE` returns `204`
-Scan: CI
+Scan: CI + AI
 
 A successful `DELETE` MUST return `204` with no body and no other 2xx. A resource that does not exist or was already
 deleted returns `404`.
+
+CI: the spec stage checks that a `DELETE` declares `204` and no other 2xx. Review: what the service really answers,
+`204` with no body, and `404` for a resource that does not exist or was already deleted (CI checks neither).
 
 ---
 
@@ -397,10 +400,13 @@ that the handler reports every invalid field, not only the first.
 
 <a id="col-001"></a>
 ### COL-001 Every list must be paginated
-Scan: CI
+Scan: CI + AI
 
 A list endpoint MUST take `page` + `page_size`, or `cursor` + `page_size` (COL-004). `page` starts at 1; `page_size`
 declares `maximum` ≤ 50, and a larger value returns `400`, never silently capped. `page_size` MUST declare `default: 10`.
+
+CI: the spec stage checks the pagination parameters, the `maximum` and the `default` of `page_size`. Review: that `page`
+starts at 1, and that the service answers `400` to a `page_size` above the maximum (CI checks neither).
 
 <a id="col-002"></a>
 ### COL-002 Structure of `pagination`
@@ -410,10 +416,13 @@ A page-based list's `pagination` MUST require `page`, `page_size`, `total_items`
 
 <a id="col-003"></a>
 ### COL-003 Sorting via the `sort` parameter
-Scan: CI
+Scan: CI + AI
 
 Sorting MUST use `sort=-created_at,name`: `-` descending, no sign ascending, `+` forbidden, no `sort_by` / `order`.
 Allowed fields are declared via `enum` / `pattern`; an unknown field returns `400`.
+
+CI: the spec stage checks the parameter names, that `sort` declares an `enum` or `pattern`, and that neither allows `+`.
+Review: that the service sorts as `sort` says and answers `400` to an unknown field (CI checks neither).
 
 <a id="col-004"></a>
 ### COL-004 Cursor pagination for infinite-scroll lists
