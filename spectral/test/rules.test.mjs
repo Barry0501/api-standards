@@ -413,3 +413,17 @@ test("DAT-002: a field named *_at is a timestamp in UTC", () => {
   for (const [label, schema] of Object.entries(good)) assert.deepEqual(onSchema("dat-002", { created_at: schema }), [], label);
   assert.deepEqual(onSchema("dat-002", { format: { type: "string" }, seat: { type: "integer" } }), [], "other names");
 });
+
+test("DAT-007: the enum of a query parameter is checked, sort aside", () => {
+  const rule = RULE_FUNCTIONS.find((r) => r.id === "dat-007");
+  const run = (parameters, shared = []) => rule.fn({ openapi: "3.1.0", paths: { "/v1/orders": { parameters: shared, get: { parameters, responses: {} } } } });
+  const q = (name, schema, place = "query") => ({ name, in: place, schema });
+  const lower = { type: "string", enum: ["pending", "paid"] };
+  assert.deepEqual(run([q("status", lower)]).map((r) => r.path.join("/")), ["paths//v1/orders/get/parameters/0/schema/enum"]);
+  assert.equal(run([q("status", { type: "array", items: lower })]).length, 1, "several values");
+  assert.equal(run([q("priority", { type: "integer", enum: [1, 2] })]).length, 1, "numbers");
+  assert.equal(run([], [q("status", lower)]).length, 1, "a parameter of the path item");
+  assert.deepEqual(run([q("status", { type: "string", enum: ["PENDING", "PAID"] })]), []);
+  assert.deepEqual(run([q("sort", { type: "string", enum: ["created_at", "-created_at"] })]), [], "sort names fields");
+  assert.deepEqual(run([q("Accept-Language", { type: "string", enum: ["vi"] }, "header")]), [], "not a filter");
+});

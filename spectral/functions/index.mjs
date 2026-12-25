@@ -642,12 +642,17 @@ export function dat006IdString(doc) {
 export function dat007EnumUpperSnake(doc) {
   const out = [];
   const seen = new WeakSet();
-  for (const root of allSchemaRoots(doc)) {
-    walk(root.schema, root.path, (s, path) => {
-      if (!Array.isArray(s.enum)) return;
-      const bad = s.enum.filter((v) => v !== null && !(typeof v === "string" && UPPER_SNAKE.test(v)));
-      if (bad.length) out.push(res(`Enum values must be UPPER_SNAKE_CASE strings: ${bad.join(", ")}`, [...path, "enum"]));
-    }, seen);
+  const check = (s, path) => {
+    if (!Array.isArray(s.enum)) return;
+    const bad = s.enum.filter((v) => v !== null && !(typeof v === "string" && UPPER_SNAKE.test(v)));
+    if (bad.length) out.push(res(`Enum values must be UPPER_SNAKE_CASE strings: ${bad.join(", ")}`, [...path, "enum"]));
+  };
+  for (const root of allSchemaRoots(doc)) walk(root.schema, root.path, check, seen);
+  // A filter is a query parameter. The values of sort are field names, not enum values.
+  for (const o of operations(doc)) {
+    for (const { p, path } of paramsOf(o)) {
+      if (p.in === "query" && p.name !== "sort") walk(p.schema, [...path, "schema"], check, seen);
+    }
   }
   return out;
 }
