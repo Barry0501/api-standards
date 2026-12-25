@@ -600,3 +600,34 @@ def test_a_waiver_dated_in_the_future_is_a_config_error(tmp_path):
     assert entries == [] and "in the future" in problems[0]
     entries, problems = book(tmp_path, [{**WVR, "created": TODAY.isoformat(), "expires": (TODAY + day).isoformat()}])
     assert problems == [] and len(entries) == 1
+
+
+def not_run_notes(res):
+    return sorted(n.split(":")[0] + (" ERR-002" if "ERR-002" in n else "") for n in res["notes"] if "NOT RUN" in n)
+
+
+def test_a_pass_says_what_it_did_not_run(service):
+    code, res, err = check(service)
+    assert code == 0, err
+    assert not_run_notes(res) == ["base.catalog ERR-002", "base.coverage", "base.runtime"]
+    spec = service / "api" / "openapi.yaml"
+    spec.write_text("".join(line for line in spec.read_text().splitlines(True) if "x-error-codes" not in line))
+    code, res, err = check(service)
+    assert code == 0, err
+    assert any("ERR-002 checked no error code" in n for n in res["notes"])
+
+
+def test_nothing_is_called_not_run_when_it_ran(service):
+    (service / "routes.py").write_text("import json\nprint(json.dumps([{'method': 'GET', 'path': '/v1/orders'}]))\n")
+    (service / "codes.py").write_text("import json\nprint(json.dumps([{'code': 'NOT_FOUND', 'location': 'a.py:1'}]))\n")
+    cfg = service / "api-standards.config.yaml"
+    cfg.write_text(cfg.read_text() + "service:\n  routes_command: python3 routes.py\n  error_codes_command: python3 codes.py\n")
+    code, res, err = check(service)
+    assert res is not None, err
+    assert not_run_notes(res) == ["base.runtime"]
+
+
+def test_a_partial_run_announces_itself_once(service):
+    code, res, err = check(service, "--stage", "spec")
+    assert code == 0 and res["partial"], err
+    assert not_run_notes(res) == []
