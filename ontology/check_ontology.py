@@ -670,6 +670,7 @@ CRUD_VERBS = ("get", "list", "create", "add", "update", "edit", "delete", "remov
 TOKEN_FIELDS = ("accesstoken", "refreshtoken", "sessiontoken", "bearertoken", "authtoken", "idtoken", "token", "jwt")
 TOKEN_QUERIES = ("access_token", "refresh_token", "session_token", "token", "jwt", "api_key", "apikey")
 ID_NAME = re.compile(r"(^id|_id)$")
+TIMESTAMP_NAME = re.compile(r"_at$")
 DATE_NAME = re.compile(r"_date$")
 MONEY_NAME = re.compile(r"(amount|price|fee|cost|balance|salary)$|(^|_)total$")
 STRING_TYPES = ("id", "string", "enum", "time", "date", "timestamp")
@@ -727,6 +728,8 @@ def check_names(docs: list[Doc], base: dict, names: dict, fx: Findings) -> None:
         inner = fd.get("of")
         if ID_NAME.search(key) and (t not in STRING_TYPES or (t == "timestamp" and fd.get("nullable"))):
             add("DAT-006", doc, path, f"{key!r} is named as an ID, so it is a string: type id")
+        if TIMESTAMP_NAME.search(key) and t not in ("timestamp", "boolean"):
+            add("DAT-002", doc, path, f"{key!r} is named as a point in time, so its type is timestamp")
         if DATE_NAME.search(key) and t != "date":
             add("DAT-003", doc, path, f"{key!r} is named as a date, so its type is date")
         beside = fields[owner]

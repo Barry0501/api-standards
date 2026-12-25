@@ -391,3 +391,25 @@ test("DAT-005: a money field may be null, and only that way", () => {
   assert.equal(count({ anyOf: [money, { type: "number" }] }), 1);
   assert.equal(count({ anyOf: [{ type: "number" }, { type: "null" }] }), 1);
 });
+
+// one rule over one schema, as a component: the messages
+function onSchema(id, properties) {
+  const rule = RULE_FUNCTIONS.find((r) => r.id === id);
+  return rule.fn({ openapi: "3.1.0", components: { schemas: { A: { type: "object", properties } } } }, rule.options).map((r) => r.message);
+}
+
+test("DAT-002: a field named *_at is a timestamp in UTC", () => {
+  const stamp = { type: "string", format: "date-time", pattern: "Z$" };
+  const bad = {
+    integer: { type: "integer" }, "plain string": { type: "string" }, date: { type: "string", format: "date" },
+    "nullable string": { type: ["string", "null"] }, untyped: {}, "array of integers": { type: "array", items: { type: "integer" } },
+    "string or number": { anyOf: [stamp, { type: "number" }] }, "no Z$": { type: "string", format: "date-time" },
+  };
+  for (const [label, schema] of Object.entries(bad)) assert.equal(onSchema("dat-002", { created_at: schema }).length, 1, label);
+  const good = {
+    timestamp: stamp, "nullable timestamp": { ...stamp, type: ["string", "null"] }, "anyOf null": { anyOf: [stamp, { type: "null" }] },
+    "allOf timestamp": { allOf: [stamp] }, "array of timestamps": { type: "array", items: stamp }, flag: { type: "boolean" },
+  };
+  for (const [label, schema] of Object.entries(good)) assert.deepEqual(onSchema("dat-002", { created_at: schema }), [], label);
+  assert.deepEqual(onSchema("dat-002", { format: { type: "string" }, seat: { type: "integer" } }), [], "other names");
+});

@@ -518,6 +518,20 @@ export function dat001SnakeCaseProperties(doc) {
   return out;
 }
 
+// A field that holds points in time: a date-time string, one of those or null, or an array of them. A boolean named
+// *_at (is_open_at) says something about a time and holds none.
+function holdsTimestamps(e) {
+  const options = e?.anyOf ?? e?.oneOf;
+  if (Array.isArray(options)) {
+    const values = options.filter((o) => !(isObj(o) && o.type === "null"));
+    return values.length > 0 && values.every((o) => holdsTimestamps(eff(o)));
+  }
+  const types = typesOf(e).filter((t) => t !== "null");
+  if (types.length !== 1) return false;
+  if (types[0] === "array") return holdsTimestamps(eff(e.items));
+  return types[0] === "boolean" || (types[0] === "string" && e.format === "date-time");
+}
+
 export function dat002Timestamp(doc) {
   const out = [];
   const seen = new WeakSet();
@@ -528,7 +542,13 @@ export function dat002Timestamp(doc) {
       }
     }, seen);
   }
-  return out;
+  // By name, as DAT-003 does for *_date: an integer or a plain string named created_at is a timestamp written wrong.
+  forEachProperty(doc, allSchemaRoots(doc), (name, e, path) => {
+    if (/_at$/.test(name) && !holdsTimestamps(e)) {
+      out.push(res(`Field "${name}" is a point in time, so it must use the Timestamp schema (a string with format date-time, RFC 3339 UTC, ending in Z)`, path));
+    }
+  });
+  return dedupe(out);
 }
 
 // Checks based on field names walk at the parent object level, so that shared schemas
