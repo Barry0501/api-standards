@@ -43,6 +43,9 @@ jobs:
       - name: Graph tests (adding a field to Order returns its rules, terms and actions; a stale graph is refused)
         run: python3 -m pytest graph/ -q
 
+      - name: Eval scorer tests (a report that names everything does not score well)
+        run: python3 -m pytest eval/test_score.py -q
+
       - name: Real Spectral — the compliant sample specs must pass
         run: |
           "$SPECTRAL" lint examples/orders.openapi.yaml examples/auth.openapi.yaml --ruleset spectral/ruleset.mjs --fail-severity warn
