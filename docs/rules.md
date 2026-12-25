@@ -1,7 +1,7 @@
 # API Conventions — rule text
 
 > Rule text only (the version of the conventions is in the `VERSION` file); the reasons live in the source document "Conventions v1.0".
-> `Scan:` **CI** = `scripts/check.py` or the framework's tests; for `STS-003`, `RES-006`, `RES-007`, `ERR-004`, `ERR-005`, `ERR-006`, `HDR-006` and part of `HDR-003` that is
+> `Scan:` **CI** = `scripts/check.py` or the framework's tests; for `STS-003`, `RES-006`, `RES-007`, `ERR-004`, `ERR-005`, `ERR-006`, `HDR-005`, `HDR-006`, `MTH-005` and part of `HDR-003` that is
 > the stage `base.runtime`, which probes a running, disposable instance · **AI** = an agent reviewing the service's spec and code.
 > Groups and exemptions are set in `rules/registry.yaml`, not here.
 

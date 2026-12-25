@@ -181,7 +181,7 @@ The requests are hostile on purpose. A host that is not local is refused unless 
 
 ## The probe
 
-The runtime stage gates nine rules on a running instance; a probe shows a person everything a running API answers, from scenarios written for one service:
+The runtime stage gates ten rules on a running instance; a probe shows a person everything a running API answers, from scenarios written for one service:
 
 1. Copy `examples/probe_example.py`, a worked example for one service, and change the scenarios for yours. It uses `scripts/probe_lib.py`, which records requests and responses and applies the checks that hold for any response (status, headers, envelope, error shape, formats).
 2. Run the probe against a **local, disposable** instance with test data: it sends invalid and hostile requests on purpose. Save the result as `api-standards/out/probe-result.json`. One probe per module is fine: `Probe.save(path, append=True)` adds to the same file.
