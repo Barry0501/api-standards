@@ -161,7 +161,7 @@ One book, `api-standards/waivers.yaml` (template: [docs/waivers.example.yaml](do
 
 ### Breaking changes (API-11)
 
-Each spec is compared with the same spec at the merge base (`oasdiff`, pinned in `tools.lock`). A breaking change fails the check (Group 1) unless the change lives in a new major version next to the old one (`/v2` beside `/v1`; removing `/v1` is still breaking, also after it was marked `deprecated`) or an owner approved it in `standards/breaking-changes.yaml`: one kind of change on the operations it names, at most 30 days. **An AI never writes an approval: it asks the user.** Without a merge base or without oasdiff the stage is NOT RUN, never a pass. Details: [reference](docs/reference.md#breaking-changes-api-11).
+Each spec is compared with the same spec at the merge base (`oasdiff`, pinned in `tools.lock`). A breaking change fails the check (Group 1) unless the change lives in a new major version next to the old one (`/v2` beside `/v1`; removing `/v1` is still breaking, also after it was marked `deprecated`) or an owner approved it in `api-standards/breaking-changes.yaml`: one kind of change on the operations it names, at most 30 days. **An AI never writes an approval: it asks the user.** Without a merge base or without oasdiff the stage is NOT RUN, never a pass. Details: [reference](docs/reference.md#breaking-changes-api-11).
 
 ### Project rules
 
