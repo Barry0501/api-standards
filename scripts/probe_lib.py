@@ -12,6 +12,10 @@ live here. The probe writes a JSON file that scripts/runtime_report.py turns int
     P.rec("STS-002", st == 200, "GET /health", f"status {st}")   # one check of your own
     P.save("probe-result.json")
 
+A password or token must not reach the result file. A value under a key naming a password, secret or token is
+hidden, and so are the probe's own session; give every other secret value (a password sent inside an array, say) to
+`Probe(..., secrets=[...])`.
+
 Only point a probe at a local or disposable instance with test data: it sends invalid and hostile requests on purpose.
 
 Result file format (version 1):
@@ -28,6 +32,7 @@ import datetime
 import http.client
 import json
 import re
+import urllib.parse
 
 UPPER = re.compile(r"^[A-Z][A-Z0-9_]*$")
 SNAKE = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -39,13 +44,44 @@ ALLOWED_STATUS = {200, 201, 202, 204, 400, 401, 403, 404, 409, 412, 413, 422, 42
 ERROR_STATUS = {400, 401, 403, 404, 409, 412, 413, 422, 429, 500, 503}
 
 
+SENSITIVE_KEY = re.compile(r"token|secret|password", re.I)
+FORM_SECRET = re.compile(r"((?:token|secret|password)[\w-]*=)[^&\s]+", re.I)
+
+
+def mask(text: str, secrets=()) -> str:
+    """text with every secret value replaced, also as JSON or a form writes it."""
+    for s in sorted(secrets, key=len, reverse=True):
+        for form in (s, json.dumps(s)[1:-1], json.dumps(s, ensure_ascii=False)[1:-1],
+                     urllib.parse.quote(s, safe=""), urllib.parse.quote_plus(s)):
+            text = text.replace(form, "***")
+    return text
+
+
+def hide(v, secrets=()):
+    """A parsed JSON value with secrets hidden at every depth: by key name, and by value."""
+    if isinstance(v, dict):
+        return {mask(k, secrets): ("***" if SENSITIVE_KEY.search(k) else hide(x, secrets)) for k, x in v.items()}
+    if isinstance(v, list):
+        return [hide(x, secrets) for x in v]
+    if isinstance(v, str):
+        return mask(v, secrets)
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and str(v) in secrets:
+        return "***"
+    return v
+
+
 class Probe:
-    def __init__(self, host, port, base="", origin=None, title="API runtime report", timeout=15):
+    def __init__(self, host, port, base="", origin=None, title="API runtime report", timeout=15, secrets=()):
+        self.secrets = {str(s) for s in secrets if s}
         self.host, self.port, self.base, self.origin, self.title, self.timeout = host, port, base, origin, title, timeout
         self.cookie = None          # "name=value" of the session cookie; set it after login
         self.bearer = None          # or the bearer token of a client that is not a browser (HDR-003); set the one the operations accept
         self.log = []
         self.results = []
+
+    def _secrets(self) -> set:
+        session = (self.bearer, (self.cookie or "").partition("=")[2])
+        return self.secrets | {v for v in session if v}
 
     # ---------------------------------------------------------------- sending
     def call(self, method, path, body=None, raw=None, headers=None, origin="default", use_cookie=True):
@@ -77,42 +113,35 @@ class Probe:
         except ValueError:
             j = None
         hdrs = {k.lower(): v for k, v in r.getheaders()}
+        secrets = self._secrets()
         self.log.append({
-            "i": len(self.log), "method": method, "path": path, "origin": org, "session": bool(use_cookie and (self.cookie or self.bearer)),
+            "i": len(self.log), "method": method, "path": mask(path, secrets), "origin": org, "session": bool(use_cookie and (self.cookie or self.bearer)),
             "req_ct": h.get("Content-Type"),
-            "extra": {k: v for k, v in (headers or {}).items() if k.lower() in ("if-match", "idempotency-key")},
-            "req_body": self._show_request(data), "status": r.status, "resp_headers": self._show_headers(hdrs),
-            "resp_body": self._show_response(j, b),
+            "extra": {k: mask(v, secrets) for k, v in (headers or {}).items() if k.lower() in ("if-match", "idempotency-key")},
+            "req_body": self._show_request(data, secrets), "status": r.status,
+            "resp_headers": {k: mask(v, secrets) for k, v in self._show_headers(hdrs).items()},
+            "resp_body": self._show_response(j, b, secrets),
         })
         return r.status, hdrs, j, b
 
     @staticmethod
-    def _show_request(data):
+    def _show_request(data, secrets=()):
         if data is None:
             return None
         try:
             x = json.loads(data)
-            if isinstance(x, dict):
-                x = {k: ("***" if "password" in k.lower() or "secret" in k.lower() or "token" in k.lower() else v) for k, v in x.items()}
-            return json.dumps(x, ensure_ascii=False)[:400]
         except ValueError:
-            return data.decode("utf-8", "replace")[:400]
+            return mask(FORM_SECRET.sub(r"\1***", data.decode("utf-8", "replace")), secrets)[:400]
+        return json.dumps(hide(x, secrets), ensure_ascii=False)[:400]
 
     @staticmethod
-    def _show_response(j, b):
+    def _show_response(j, b, secrets=()):
         """The response body as recorded: a token, secret or password anywhere in it is hidden."""
         if not b:
             return ""
         if j is None:
-            return b.decode("utf-8", "replace")[:600]
-
-        def hide(v):
-            if isinstance(v, dict):
-                return {k: ("***" if re.search(r"token|secret|password", k, re.I) else hide(x)) for k, x in v.items()}
-            if isinstance(v, list):
-                return [hide(x) for x in v]
-            return v
-        return json.dumps(hide(j), ensure_ascii=False)[:600]
+            return mask(b.decode("utf-8", "replace"), secrets)[:600]
+        return json.dumps(hide(j, secrets), ensure_ascii=False)[:600]
 
     @staticmethod
     def _show_headers(hdrs):
@@ -134,7 +163,9 @@ class Probe:
         if rule == "RES-006" and detail == "status 403":   # permission is checked before the body is read: the case tests nothing
             kind, detail = "skip", "status 403: permission checked before the body"
         k = kind or ("pass" if ok else "fail")
-        self.results.append({"rule": rule, "ok": bool(ok) or k in ("skip",), "kind": k, "where": where, "detail": detail,
+        secrets = self._secrets()
+        self.results.append({"rule": rule, "ok": bool(ok) or k in ("skip",), "kind": k, "where": mask(where, secrets),
+                             "detail": mask(detail, secrets),
                              "xid": len(self.log) - 1})
 
     # ---------------------------------------------------------------- checks that hold for every response
@@ -148,11 +179,11 @@ class Probe:
         if st >= 400:
             e = j.get("error") if isinstance(j, dict) else None
             good = isinstance(e, dict) and all(k in e for k in ("code", "message", "details", "trace_id")) and isinstance(e.get("details"), list)
-            self.rec("ERR-001", good, where, "" if good else f"body={str(j)[:90]}")
+            self.rec("ERR-001", good, where, "" if good else f"body={str(hide(j, self._secrets()))[:90]}")
             if isinstance(e, dict):
                 self.rec("ERR-002", isinstance(e.get("code"), str) and bool(UPPER.match(e["code"])), where, str(e.get("code")))
                 self.rec("ERR-005", e.get("trace_id") == hd.get("x-request-id"), where, f"{e.get('trace_id')} vs {hd.get('x-request-id')}")
-                self.rec("ERR-004", not TECH.search(json.dumps(e)), where, str(e.get("message", ""))[:80])
+                self.rec("ERR-004", not TECH.search(json.dumps(e)), where, str(hide(e.get("message", ""), self._secrets()))[:80])
                 self.rec("RES-001", set(j) <= {"error"}, where, f"top-level keys {sorted(j)}")
             self.rec("STS-002", st in ERROR_STATUS, where, f"status {st} is not in the status table")
         elif st != 204 and isinstance(j, dict):
