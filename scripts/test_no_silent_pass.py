@@ -4,10 +4,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 import check
 import local_check as lc
 import project_config
 import report
+import run_tool
 
 SCRIPTS = Path(__file__).resolve().parent
 GOOD_TABLE = ("CREATE TABLE notes (id TEXT PRIMARY KEY, tenant_id TEXT, created_at TIMESTAMPTZ, created_by TEXT,"
@@ -104,3 +107,67 @@ def test_runtime_with_nothing_to_probe_is_an_engine_failure():
     doc = {"openapi": "3.1.0", "paths": {"/v1/orders/{order_id}": {"delete": {}}}}   # no body, no GET
     found, _ = rc.check_spec(doc, "api", rc.Client("http://127.0.0.1:9", None, None, 1), {})
     assert any(f["rule"] == "ENG-001" and "nothing to probe" in f["message"] for f in found)
+
+
+# ---------- a spec that is not there, or is no spec ----------
+
+@pytest.mark.parametrize("text, tool_id", [(None, "spec-missing"), ("title: a note\n", "spec-not-openapi"),
+                                           ("- a\n- b\n", "spec-not-openapi"), ("a: [", "spec-unreadable")])
+def test_a_missing_or_foreign_spec_is_gen_001(tmp_path, text, tool_id):
+    ctx = ctx_for(tmp_path, text or "")
+    if text is None:
+        (tmp_path / "openapi.yaml").unlink()
+    out = check.stage_preflight(ctx)
+    assert [(f["rule"], f["tool_id"]) for f in out] == [("GEN-001", tool_id)] and ctx.specs_ok == []
+
+
+# ---------- a stage or a canary that went wrong ----------
+
+def test_a_stage_that_crashes_is_an_engine_failure_not_an_empty_result(tmp_path):
+    def crash(ctx):
+        raise KeyError("boom")
+
+    out = check.run_stage(ctx_for(tmp_path, "openapi: 3.1.0\n"), "catalog", crash)
+    assert [f["rule"] for f in out] == ["ENG-001"] and "boom" in out[0]["message"]
+
+
+def canary_with(tmp_path, monkeypatch, found, expected, status="fail"):
+    listing = tmp_path / "expected.txt"
+    listing.write_text("".join(f"{code}\n" for code in expected))
+    monkeypatch.setattr(check, "CANARY_EXPECTED", listing)
+    monkeypatch.setattr(check, "spectral_findings", lambda ctx, name, spec, rs, label: [{"rule": r} for r in found])
+    monkeypatch.setattr(check.gate, "judge", lambda *a: [{"status": status}])
+    return check.canary(ctx_for(tmp_path, "openapi: 3.1.0\n"))
+
+
+@pytest.mark.parametrize("found, expected, status, why", [
+    (["DAT-005"], ["DAT-005", "DAT-006"], "fail", "missing ['DAT-006']"),
+    (["DAT-005", "DAT-006"], ["DAT-005"], "fail", "unexpected ['DAT-006']"),
+    (["DAT-005"], ["DAT-005"], "info", "does not fail the known-bad spec"),
+])
+def test_a_canary_that_differs_is_an_engine_failure(tmp_path, monkeypatch, found, expected, status, why):
+    out = canary_with(tmp_path, monkeypatch, found, expected, status)
+    assert [f["rule"] for f in out] == ["ENG-001"] and why in out[0]["message"]
+
+
+def test_a_canary_that_matches_reports_nothing(tmp_path, monkeypatch):
+    assert canary_with(tmp_path, monkeypatch, ["DAT-005"], ["DAT-005"]) == []
+
+
+# ---------- tool output ----------
+
+def tool(tmp_path, script, **kw):
+    return run_tool.run("t", [sys.executable, "-c", script], cwd=tmp_path, **kw)
+
+
+def test_an_output_file_of_an_earlier_run_is_never_read(tmp_path):
+    out = tmp_path / "out.json"
+    out.write_text("[]")
+    with pytest.raises(run_tool.ToolFailure, match="wrote no output"):
+        tool(tmp_path, "pass", valid_exits={0}, output=out)
+
+
+def test_only_the_valid_exit_codes_are_accepted(tmp_path):
+    with pytest.raises(run_tool.ToolFailure, match="exited 3"):
+        tool(tmp_path, "print('[]'); raise SystemExit(3)", valid_exits={0, 1})
+    assert tool(tmp_path, "print('[1]'); raise SystemExit(1)", valid_exits={0, 1}) == (1, [1])

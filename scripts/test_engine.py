@@ -665,3 +665,12 @@ def test_every_field_of_a_waiver_is_required(tmp_path, field, empty):
         entry[field] = ""
     entries, problems = book(tmp_path, [entry])
     assert entries == [] and f"missing field(s) {field}" in problems[0]
+
+
+def test_findings_of_an_earlier_run_are_not_judged_again(service):
+    (service / "findings").mkdir()
+    old = engine.finding("DAT-005", "t", "dat-005", "api", "api:paths", "api/openapi.yaml:1:1", "left over")
+    engine.write_findings(service / "findings" / "base.old.jsonl", [old])
+    code, res, err = check(service, "--stage", "spec")
+    assert code == 0, (res, err)
+    assert not (service / "findings" / "base.old.jsonl").exists()
