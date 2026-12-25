@@ -57,7 +57,7 @@ claude plugin marketplace add Barry0501/api-standards
 claude plugin install api-standards@api-standards
 ```
 
-The repo is private: Claude Code uses the machine's git login (`gh auth login`, `gh auth setup-git`). Without the plugin, run the scripts from a clone.
+Without the plugin, run the scripts from a clone.
 
 | Skill | Use it to |
 |---|---|
