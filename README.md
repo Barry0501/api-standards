@@ -63,7 +63,7 @@ The repo is private: Claude Code uses the machine's git login (`gh auth login`, 
 |---|---|
 | `/api-standards:onboard` | Read an existing service before setting it up: checklist, inventory, the owner's questions |
 | `/api-standards:setup` | Set up a service repo once (runs `scripts/init.py`) |
-| `api-standards:api-workflow` | Starts by itself when Claude writes or changes an API: the process above |
+| `api-standards:api-workflow` | Starts by itself when Claude writes or changes an API in a service that is set up: the process above |
 | `api-standards:query-first` | Starts before an edit of an ontology: asks the graph what the change touches |
 | `/api-standards:check` | Run `local_check.py` and report it without calling an incomplete run a pass |
 | `/api-standards:review` | The independent review; writes `api-standards/out/review.md` and `review.json` |
