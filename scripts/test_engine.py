@@ -631,3 +631,37 @@ def test_a_partial_run_announces_itself_once(service):
     code, res, err = check(service, "--stage", "spec")
     assert code == 0 and res["partial"], err
     assert not_run_notes(res) == []
+
+
+# ---------- the limits of a waiver, one day on each side ----------
+
+DAY = dt.timedelta(days=1)
+
+
+def dated(created, expires):
+    return {**WVR, "created": created.isoformat(), "expires": expires.isoformat()}
+
+
+@pytest.mark.parametrize("expires, status", [(TODAY - DAY, "fail"), (TODAY, "exempted"), (TODAY + DAY, "exempted")])
+def test_a_waiver_holds_through_the_day_it_expires(tmp_path, expires, status):
+    entries, problems = book(tmp_path, [dated(TODAY - 5 * DAY, expires)])
+    assert problems == []
+    assert gate.judge([f("URL-007")], REG, entries, TODAY)[0]["status"] == status
+
+
+@pytest.mark.parametrize("days, accepted", [(14, True), (15, False)])
+def test_a_waiver_lasts_fourteen_days_and_not_fifteen(tmp_path, days, accepted):
+    entries, problems = book(tmp_path, [dated(TODAY, TODAY + days * DAY)])
+    assert (len(entries), len(problems)) == ((1, 0) if accepted else (0, 1))
+
+
+@pytest.mark.parametrize("field", ["id", "rule", "target", "reason", "compensating", "approved_by", "created", "expires"])
+@pytest.mark.parametrize("empty", ["absent", "empty"])
+def test_every_field_of_a_waiver_is_required(tmp_path, field, empty):
+    entry = dict(WVR)
+    if empty == "absent":
+        del entry[field]
+    else:
+        entry[field] = ""
+    entries, problems = book(tmp_path, [entry])
+    assert entries == [] and f"missing field(s) {field}" in problems[0]
