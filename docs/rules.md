@@ -64,6 +64,15 @@ that the segment ends in "s"; uncountable and singleton names (`me`, `settings`)
 the service's config. There is no shared list: a project declares every such name it uses. AI checks the real
 plural.
 
+CI checks the first segment after the version as a resource. `POST /v1/login` is checked as a resource named by a
+singular noun: adding `login` to `plural_allowlist` stops URL-003 only, and MTH-003 still requires `201`.
+`plural_allowlist` names resources (`me`, `settings`), not root actions. The one exception is `search`: a path that
+declares only `POST` and ends in `search` (`/v1/search`, `/v1/orders/search`) has an action as its last segment, not
+a collection. Model a login as a resource you create (`POST /sessions` returning `201`, `DELETE /sessions/{session_id}`
+returning `204`, as in `examples/auth.openapi.yaml`), or put the action under a resource (`/v1/me/logout` with `me` in
+`plural_allowlist`, `/v1/auth/login` with `auth` in `plural_allowlist`). Changing a released path this way is a
+breaking change: an API-11 approval or a new major version.
+
 A first segment that only groups resources and names none itself (`admin` in `/admin/orders`) is not a collection. The
 project declares it in `path_prefixes` of the config. CI skips it only in front of a plural collection: on its own
 (`/admin`), before an ID (`/admin/{admin_id}`) or before a singular name (`/admin/order`) it is checked. A skipped
@@ -95,6 +104,10 @@ Scan: CI + AI
 A business action that is not CRUD SHOULD be `POST /<resource>/{id}/<verb>`, the verb in kebab-case
 (`POST /orders/{order_id}/cancel`), not a `PATCH` of `status` and never a `GET`.
 
+CI applies this shape to an action after a parameter: there a singular last segment is read as the verb, and the path
+must declare `POST` only (`/v1/orders/{order_id}/cancel`). A root or collection action (`POST /v1/search`,
+`POST /v1/orders/search`) is outside this CI check; `search` on a `POST`-only path is the root action URL-003 accepts.
+
 <a id="url-008"></a>
 ### URL-008 At most 2 levels of nesting
 Scan: CI
@@ -123,6 +136,12 @@ Scan: CI + AI
 Scan: CI
 
 A `POST` that creates a resource MUST return `201`.
+
+CI checks the first segment after the version as a resource, so a `POST` on `/v1/login` creates one and MUST return
+`201`; `plural_allowlist` does not change that. CI skips an action path (URL-007) and a last segment `search`
+(`/v1/search`, `/v1/orders/search`). To answer a login with `200`, model it as a resource (`POST /sessions` returns
+`201`, `DELETE /sessions/{session_id}` returns `204`) or as a `POST`-only action under a resource (`/v1/me/logout`
+with `me` in `plural_allowlist`, see URL-003).
 
 <a id="mth-004"></a>
 ### MTH-004 `PATCH` for partial updates, with JSON Merge Patch semantics

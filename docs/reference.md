@@ -151,7 +151,7 @@ A service set up before the folder has `api-standards.config.yaml` at its root, 
 | `required_stages` | Extra stages the gate must see findings for |
 | `tenancy` | `multi` (default: `tenant_id` required on every business table) or `single` |
 | `session_cookie_name` | HDR-003: the session cookie is `__Host-<name>`; default `session`. The bearer scheme needs no setting |
-| `plural_allowlist` | Resource nouns that do not end in "s", `me` and `settings` included: there is no shared list. Add a word only when it really is the resource name |
+| `plural_allowlist` | Resource nouns that do not end in "s", `me` and `settings` included: there is no shared list. Add a word only when it really is the resource name. It does not accept a root action: the first segment after the version is checked as a resource, so `POST /v1/login` returning `200` still fails MTH-003; only `search` on a `POST`-only path is exempt (URL-003) |
 | `path_prefixes` | First path segments that group resources and name none themselves, e.g. `admin` in `/admin/orders`: URL-003 does not ask them to be plural, URL-008 does not count them as a level. Not in `v1.9.0` |
 | `service` | Optional `error_codes_command` (prints `[{"code", "location"}]`), `routes_command` (prints `[{"method", "path", "location"}]`, full paths as a client calls them; turns on `base.coverage`), `infra_routes` (`/healthz`, `GET /metrics`, `/docs/*`: routes that are not a client API) |
 | `runtime` | Optional, for the [runtime stage](#runtime-stage): `base_url`, `start_command`, `start_timeout_seconds`, `cookie_env`, `auth` (`cookie` or `bearer`), `bearer_env`, `login_command`, `path_params`, `origin`, `allow_non_local`, `timeout_seconds`; `probe_command` and `probe_timeout_seconds` for the [probe](#the-probe) |

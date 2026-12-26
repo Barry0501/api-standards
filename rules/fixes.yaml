@@ -253,9 +253,14 @@ fixes:
     how: >-
       A segment that names a collection must be a plural noun (`/orders`). For an uncountable or singleton name that
       really is the resource (`me`, `settings`) add it to `plural_allowlist` in the api-standards config. A first
-      segment that only groups resources (`admin` in `/admin/orders`) goes in `path_prefixes` instead. Endpoints
-      that are not resources (`/health`, `/auth/login`) are a decision for the team: this is Group 1, so no waiver is
-      possible; either reshape the path (for example `/sessions`) or add the word to the allowlist on purpose.
+      segment that only groups resources (`admin` in `/admin/orders`) goes in `path_prefixes` instead. The first
+      segment after the version is checked as a resource (except a `POST`-only `search`, `/v1/search`): `POST
+      /v1/login` returning `200` fails URL-003 and MTH-003, and adding `login` to `plural_allowlist` stops URL-003
+      only, while MTH-003 still requires `201`. `plural_allowlist` names resources, not root actions. Model a login as
+      a resource you create (`POST /sessions` returning `201`, `DELETE /sessions/{session_id}` returning `204`, as in
+      `examples/auth.openapi.yaml`), or put the action under a resource: `/v1/me/logout` with `me` in
+      `plural_allowlist`, or `/v1/auth/login` with `auth` in `plural_allowlist`. Changing a released path this way is
+      a breaking change: get an approval (API-11) or put the new path under a new major version.
   URL-004:
     how: Remove the CRUD verb from the path. The method is the verb (`POST /orders`, not `/create-order`).
   URL-005:
