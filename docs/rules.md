@@ -325,6 +325,10 @@ Scan: CI
 
 A date without a time MUST be a string with `format: date` (`"2026-12-04"`), no time zone.
 
+CI: in request and response bodies and in `components.schemas`, the spec stage checks that every field named `*_date`
+is a string with `format: date`, one or `null`; a boolean `*_date` (`is_up_to_date`) holds no date and passes. This
+rule does not check parameters.
+
 <a id="dat-004"></a>
 ### DAT-004 Naming of time fields
 Scan: CI
@@ -338,6 +342,12 @@ Scan: CI + AI
 Money MUST be the shared `Money`: `{ "amount": <integer in the smallest unit>, "currency": "<ISO 4217>" }`. Never a
 float or a formatted string. A money
 field that may be empty is `anyOf: [Money, { type: "null" }]` (DAT-008).
+
+CI: in request and response bodies and in `components.schemas`, the spec stage checks the shape, not the `$ref`. A
+field whose name ends in `amount`, `price`, `fee`, `cost`, `balance`, `salary` or `total` as a whole word (`total_fee`,
+`unit_price`; not `coffee` or `subtotal`) must be an object with an integer `amount` and a string `currency`, or
+`anyOf:` exactly that object and `{ "type": "null" }`; any object that has both `amount` and `currency` must use those
+types. This rule does not check parameters.
 
 <a id="dat-006"></a>
 ### DAT-006 IDs are opaque strings
