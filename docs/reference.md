@@ -77,7 +77,7 @@ approvals:
     expires: 2026-12-31                               # at most 30 days after created
 ```
 
-An approval that matches nothing, or has expired, is reported as a note: remove it. A malformed file is exit 2, never "approve nothing" or "approve everything". CODEOWNERS gives the file to the backend leads and the client representatives ([CODEOWNERS.example](CODEOWNERS.example)). **An AI never writes an approval: it asks the user.** oasdiff runs on spec files with no external reference, in an empty directory with its own home, and never reads the network.
+An approval that matches nothing, or has expired, is reported as a note: remove it. A malformed file is exit 2, never "approve nothing" or "approve everything". `created` is dated the day the owner gives it: a date up to one day after today (UTC) is accepted for time zones ahead of UTC, and more than one day ahead is exit 2. CODEOWNERS gives the file to the backend leads and the client representatives ([CODEOWNERS.example](CODEOWNERS.example)). **An AI never writes an approval: it asks the user.** oasdiff runs on spec files with no external reference, in an empty directory with its own home, and never reads the network.
 
 ## Trend
 
@@ -197,7 +197,7 @@ To run the probes with the check, in one command, set `runtime.probe_command` (s
 
 ## Waivers (Group 2)
 
-A Group 2 finding passes only with a waiver in `api-standards/waivers.yaml` (template: [docs/waivers.example.yaml](waivers.example.yaml)) with `id`, `rule`, `target`, `reason`, `compensating`, `approved_by`, `created` and `expires`. One book serves both tiers: the conventions rules here and the framework's Group 2 criteria (`API-xx`). A waiver lasts at most 14 days from `created`, which is not later than today, and names a compensating control; past `expires` the finding fails again. The `target` is `<spec name>:<path in the spec>` (for example `api:paths./v1/tenant-settings.put`), `src:<file>` or an action id, matched as a prefix on whole segments. Group 1 and `ENG-*` codes are never waived. CODEOWNERS makes a backend lead approve every change to the book. **An AI does not add waivers: it asks the user.**
+A Group 2 finding passes only with a waiver in `api-standards/waivers.yaml` (template: [docs/waivers.example.yaml](waivers.example.yaml)) with `id`, `rule`, `target`, `reason`, `compensating`, `approved_by`, `created` and `expires`. One book serves both tiers: the conventions rules here and the framework's Group 2 criteria (`API-xx`). A waiver lasts at most 14 days from `created`, which is dated the day of the approval in the approver's time zone: a date up to one day after today (UTC) is accepted for time zones ahead of UTC, and a later date fails with "more than one day after today"; it names a compensating control, and past `expires` the finding fails again. The `target` is `<spec name>:<path in the spec>` (for example `api:paths./v1/tenant-settings.put`), `src:<file>` or an action id, matched as a prefix on whole segments. Group 1 and `ENG-*` codes are never waived. CODEOWNERS makes a backend lead approve every change to the book. **An AI does not add waivers: it asks the user.**
 
 Up to `v1.3.0`, tier 1 used a separate register, `api/exceptions.yaml`, with a `review_date` and no time limit. It is no longer read: an entry left there fails the gate (exit 2) until it is moved to the waiver book.
 
