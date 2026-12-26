@@ -29,6 +29,12 @@ def test_the_code_of_a_service_finds_no_token_in_its_checkout():
     assert all("permissions" not in job for job in wf["jobs"].values())
 
 
+def test_the_service_example_grants_the_called_workflow_only_read_access():
+    example = yaml.safe_load((ROOT / "docs" / "service-ci.example.yml").read_text(encoding="utf-8"))
+    assert example["permissions"] == {"contents": "read"}
+    assert all("permissions" not in job for job in example["jobs"].values())
+
+
 ALL = ["api-checks.yml", "self-test.yml"]
 
 

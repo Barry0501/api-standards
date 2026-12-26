@@ -6,6 +6,10 @@ on:
   push:
     branches: [main]
 
+# The called workflow runs the service's own code: give it read access only, as api-checks.yml declares.
+permissions:
+  contents: read
+
 jobs:
   checks:
     uses: my-org/api-standards/.github/workflows/api-checks.yml@v1.9.0

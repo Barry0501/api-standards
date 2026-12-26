@@ -12,8 +12,10 @@ What it does, per spec:
      `x-stability-level` are taken out, because oasdiff forgives breaks behind them. oasdiff then gets
      self-contained files and may not follow any external reference.
   2. `oasdiff breaking` lists the breaking changes; `oasdiff changelog` tells a minor change from a patch.
-  3. A breaking change is a finding for API-11, unless an approval names it (`api-standards/breaking-changes.yaml`:
-     one operation, one oasdiff change id, a reason, an approver, at most 30 days). An AI never writes an approval.
+  3. A breaking change is a finding for API-11, unless an approval names it (`api-standards/breaking-changes.yaml`,
+     `standards/breaking-changes.yaml` in a service set up before that folder, or `paths.breaking_changes` when the
+     config sets it: one operation, one oasdiff change id, a reason, an approver, at most 30 days). An AI never writes
+     an approval.
   A new major version next to the old one (`/v2` beside `/v1`) changes nothing in `/v1`, so it is no finding and
   the run is `major`. Removing `/v1` is a finding for every operation it had, unless approved: also when it was
   deprecated first (oasdiff still names the change `...-without-deprecation`, as it is not shown the marker).
