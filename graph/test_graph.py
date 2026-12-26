@@ -243,7 +243,7 @@ def service_with_rules(project):
         '  ACM-002: { group: 2, scan: AI, title: "A list states its sort" }\n')
     (project / "api-standards").mkdir()
     (project / "api-standards" / "config.yaml").write_text(
-        "version: 2\nstandards_version: v1.9.0\nontology: { dir: ontology }\nproject_rules:\n  prefix: ACM\n  dir: standards/project\n"
+        "version: 2\nstandards_version: v1.10.0\nontology: { dir: ontology }\nproject_rules:\n  prefix: ACM\n  dir: standards/project\n"
         "  doc: standards/project/rules.md\n  registry: standards/project/registry.yaml\n")
     return d
 
@@ -406,7 +406,7 @@ def test_a_service_s_naming_settings_apply_to_its_ontology(project, capsys):
         second_module("things").replace("resource: things", "resource: equipment"))
     config = project / "api-standards" / "config.yaml"
     config.parent.mkdir()
-    base = "version: 2\nstandards_version: v1.9.0\nontology: { dir: ontology }\n"
+    base = "version: 2\nstandards_version: v1.10.0\nontology: { dir: ontology }\n"
     config.write_text(base)
     code, out = run(project, "build", "--service", str(project), capsys=capsys)
     assert code == 1 and "URL-003" in out, out

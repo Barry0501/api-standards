@@ -64,7 +64,7 @@ def test_a_new_service_keeps_the_files_in_one_folder(tmp_path):
 
 
 def test_a_service_set_up_before_keeps_its_places(tmp_path):
-    (tmp_path / "api-standards.config.yaml").write_text("version: 2\nstandards_version: v1.9.0\ntenancy: single\n")
+    (tmp_path / "api-standards.config.yaml").write_text("version: 2\nstandards_version: v1.10.0\ntenancy: single\n")
     code, out = init(tmp_path)
     assert code == 0, out
     assert (tmp_path / "errors/catalog.yaml").is_file() and (tmp_path / "api/common.yaml").is_file()
@@ -121,7 +121,7 @@ def test_code_owners_without_a_remote_stay_placeholders(tmp_path):
 
 
 def test_released_codes_are_still_compared_after_a_service_moves_its_files(tmp_path):
-    (tmp_path / "api-standards.config.yaml").write_text("version: 2\nstandards_version: v1.9.0\ntenancy: single\n")
+    (tmp_path / "api-standards.config.yaml").write_text("version: 2\nstandards_version: v1.10.0\ntenancy: single\n")
     (tmp_path / "errors").mkdir()
     (tmp_path / "errors/catalog.yaml").write_text("codes:\n  ORDER_CLOSED: {status: 409, message: closed}\n")
     git(tmp_path, "init", "-q", "-b", "main")
@@ -159,7 +159,7 @@ def test_a_common_yaml_of_its_own_does_not_make_a_service_old(tmp_path):
 
 
 def test_an_old_service_with_the_conventions_checked_out_in_the_folder_can_run_init_again(tmp_path):
-    (tmp_path / "api-standards.config.yaml").write_text("version: 2\nstandards_version: v1.9.0\ntenancy: single\n")
+    (tmp_path / "api-standards.config.yaml").write_text("version: 2\nstandards_version: v1.10.0\ntenancy: single\n")
     (tmp_path / "api-standards").mkdir()
     (tmp_path / "api-standards" / "VERSION").write_text("v1.0.0\n")
     code, out = init(tmp_path)
