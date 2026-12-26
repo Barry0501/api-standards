@@ -289,11 +289,13 @@ fixes:
       Clients of this version would break (the message names the operation and the change). Do not edit the spec until
       the change is wrong: instead keep the current version as it is and put the change under a new major version next
       to it (`/v2`), or agree it with the clients and have an owner record an approval in
-      `standards/breaking-changes.yaml` (one operation, one oasdiff change id, a reason, an approver, at most 30 days).
+      `api-standards/breaking-changes.yaml` (`standards/breaking-changes.yaml` in a service set up before that folder;
+      `paths.breaking_changes` when the config sets it): one operation, one oasdiff change id, a reason, an approver, at
+      most 30 days.
       Marking it `deprecated` first does not change that. Never write that approval yourself, and never remove the operation or field the finding points at to make it go
       away: a removed operation is a breaking change too, and no waiver applies (Group 1).
     example: |
-      # standards/breaking-changes.yaml, written by an owner after the clients agreed
+      # api-standards/breaking-changes.yaml, written by an owner after the clients agreed
       approvals:
         - id: BC-001
           operation: "GET /v1/orders/{order_id}"

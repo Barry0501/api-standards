@@ -5,6 +5,7 @@
 #   src:<file or folder>            for findings on code (tier 2 tools)
 #   an action id                    e.g. QIZ-ACT-012
 # matched as a prefix on whole segments. Group 1 rules and ENG-* codes can never be waived.
+# `created` is the day of the approval: a later date than today is a configuration error.
 # A waiver lasts at most 14 days from `created` to `expires` and names a compensating control: what limits the risk
 # until the violation is fixed. Renew it with a new entry only after a new approval.
 # CODEOWNERS requires a backend lead to approve every change to this file. An AI never adds a waiver: it asks the user.
@@ -15,5 +16,5 @@ waivers:
     reason: Expired push tokens hold no business data; the soft-delete column is added in the next migration
     compensating: The audit log records every deleted token with who deleted it and when
     approved_by: backend-lead
-    created: 2027-01-04
-    expires: 2027-01-18
+    created: 2026-12-01
+    expires: 2026-12-15

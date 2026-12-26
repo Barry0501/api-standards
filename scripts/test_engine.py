@@ -590,3 +590,87 @@ def test_framework_codes_are_only_the_criteria_tier_1_does_not_own():
     owned_by_tier_1 = {"API-10", "API-13", "API-19", "API-24", "API-25", "API-27", "API-28", "API-29", "API-30", "API-31"}
     assert framework.isdisjoint(owned_by_tier_1)
     assert len(framework | owned_by_tier_1) == 32
+
+
+def test_a_waiver_dated_in_the_future_is_a_config_error(tmp_path):
+    """Its 14 days count from `created`, so a later date would be in force now and for as long as it is away."""
+    day = dt.timedelta(days=1)
+    future = {**WVR, "created": (TODAY + day).isoformat(), "expires": (TODAY + 2 * day).isoformat()}
+    entries, problems = book(tmp_path, [future])
+    assert entries == [] and "in the future" in problems[0]
+    entries, problems = book(tmp_path, [{**WVR, "created": TODAY.isoformat(), "expires": (TODAY + day).isoformat()}])
+    assert problems == [] and len(entries) == 1
+
+
+def not_run_notes(res):
+    return sorted(n.split(":")[0] + (" ERR-002" if "ERR-002" in n else "") for n in res["notes"] if "NOT RUN" in n)
+
+
+def test_a_pass_says_what_it_did_not_run(service):
+    code, res, err = check(service)
+    assert code == 0, err
+    assert not_run_notes(res) == ["base.catalog ERR-002", "base.coverage", "base.runtime"]
+    spec = service / "api" / "openapi.yaml"
+    spec.write_text("".join(line for line in spec.read_text().splitlines(True) if "x-error-codes" not in line))
+    code, res, err = check(service)
+    assert code == 0, err
+    assert any("ERR-002 checked no error code" in n for n in res["notes"])
+
+
+def test_nothing_is_called_not_run_when_it_ran(service):
+    (service / "routes.py").write_text("import json\nprint(json.dumps([{'method': 'GET', 'path': '/v1/orders'}]))\n")
+    (service / "codes.py").write_text("import json\nprint(json.dumps([{'code': 'NOT_FOUND', 'location': 'a.py:1'}]))\n")
+    cfg = service / "api-standards.config.yaml"
+    cfg.write_text(cfg.read_text() + "service:\n  routes_command: python3 routes.py\n  error_codes_command: python3 codes.py\n")
+    code, res, err = check(service)
+    assert res is not None, err
+    assert not_run_notes(res) == ["base.runtime"]
+
+
+def test_a_partial_run_announces_itself_once(service):
+    code, res, err = check(service, "--stage", "spec")
+    assert code == 0 and res["partial"], err
+    assert not_run_notes(res) == []
+
+
+# ---------- the limits of a waiver, one day on each side ----------
+
+DAY = dt.timedelta(days=1)
+
+
+def dated(created, expires):
+    return {**WVR, "created": created.isoformat(), "expires": expires.isoformat()}
+
+
+@pytest.mark.parametrize("expires, status", [(TODAY - DAY, "fail"), (TODAY, "exempted"), (TODAY + DAY, "exempted")])
+def test_a_waiver_holds_through_the_day_it_expires(tmp_path, expires, status):
+    entries, problems = book(tmp_path, [dated(TODAY - 5 * DAY, expires)])
+    assert problems == []
+    assert gate.judge([f("URL-007")], REG, entries, TODAY)[0]["status"] == status
+
+
+@pytest.mark.parametrize("days, accepted", [(14, True), (15, False)])
+def test_a_waiver_lasts_fourteen_days_and_not_fifteen(tmp_path, days, accepted):
+    entries, problems = book(tmp_path, [dated(TODAY, TODAY + days * DAY)])
+    assert (len(entries), len(problems)) == ((1, 0) if accepted else (0, 1))
+
+
+@pytest.mark.parametrize("field", ["id", "rule", "target", "reason", "compensating", "approved_by", "created", "expires"])
+@pytest.mark.parametrize("empty", ["absent", "empty"])
+def test_every_field_of_a_waiver_is_required(tmp_path, field, empty):
+    entry = dict(WVR)
+    if empty == "absent":
+        del entry[field]
+    else:
+        entry[field] = ""
+    entries, problems = book(tmp_path, [entry])
+    assert entries == [] and f"missing field(s) {field}" in problems[0]
+
+
+def test_findings_of_an_earlier_run_are_not_judged_again(service):
+    (service / "findings").mkdir()
+    old = engine.finding("DAT-005", "t", "dat-005", "api", "api:paths", "api/openapi.yaml:1:1", "left over")
+    engine.write_findings(service / "findings" / "base.old.jsonl", [old])
+    code, res, err = check(service, "--stage", "spec")
+    assert code == 0, (res, err)
+    assert not (service / "findings" / "base.old.jsonl").exists()

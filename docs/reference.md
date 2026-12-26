@@ -181,7 +181,7 @@ The requests are hostile on purpose. A host that is not local is refused unless 
 
 ## The probe
 
-The runtime stage gates nine rules on a running instance; a probe shows a person everything a running API answers, from scenarios written for one service:
+The runtime stage gates ten rules on a running instance; a probe shows a person everything a running API answers, from scenarios written for one service:
 
 1. Copy `examples/probe_example.py`, a worked example for one service, and change the scenarios for yours. It uses `scripts/probe_lib.py`, which records requests and responses and applies the checks that hold for any response (status, headers, envelope, error shape, formats).
 2. Run the probe against a **local, disposable** instance with test data: it sends invalid and hostile requests on purpose. Save the result as `api-standards/out/probe-result.json`. One probe per module is fine: `Probe.save(path, append=True)` adds to the same file.
@@ -197,7 +197,7 @@ To run the probes with the check, in one command, set `runtime.probe_command` (s
 
 ## Waivers (Group 2)
 
-A Group 2 finding passes only with a waiver in `api-standards/waivers.yaml` (template: [docs/waivers.example.yaml](waivers.example.yaml)) with `id`, `rule`, `target`, `reason`, `compensating`, `approved_by`, `created` and `expires`. One book serves both tiers: the conventions rules here and the framework's Group 2 criteria (`API-xx`). A waiver lasts at most 14 days and names a compensating control; past `expires` the finding fails again. The `target` is `<spec name>:<path in the spec>` (for example `api:paths./v1/tenant-settings.put`), `src:<file>` or an action id, matched as a prefix on whole segments. Group 1 and `ENG-*` codes are never waived. CODEOWNERS makes a backend lead approve every change to the book. **An AI does not add waivers: it asks the user.**
+A Group 2 finding passes only with a waiver in `api-standards/waivers.yaml` (template: [docs/waivers.example.yaml](waivers.example.yaml)) with `id`, `rule`, `target`, `reason`, `compensating`, `approved_by`, `created` and `expires`. One book serves both tiers: the conventions rules here and the framework's Group 2 criteria (`API-xx`). A waiver lasts at most 14 days from `created`, which is not later than today, and names a compensating control; past `expires` the finding fails again. The `target` is `<spec name>:<path in the spec>` (for example `api:paths./v1/tenant-settings.put`), `src:<file>` or an action id, matched as a prefix on whole segments. Group 1 and `ENG-*` codes are never waived. CODEOWNERS makes a backend lead approve every change to the book. **An AI does not add waivers: it asks the user.**
 
 Up to `v1.3.0`, tier 1 used a separate register, `api/exceptions.yaml`, with a `review_date` and no time limit. It is no longer read: an entry left there fails the gate (exit 2) until it is moved to the waiver book.
 

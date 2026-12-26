@@ -4,7 +4,7 @@ oasdiff (pinned in tools.lock, installed by scripts/toolchain.py). Tier 2 code: 
 
     python3 <api-standards>/framework/check_breaking.py --root . --base-root <tree at the merge base> \\
         --oasdiff <path> --spec public=api/public.openapi.yaml [--base-spec api/old.openapi.yaml] \\
-        [--approvals standards/breaking-changes.yaml] [--format json]
+        [--approvals api-standards/breaking-changes.yaml] [--format json]
 
 What it does, per spec:
   1. Resolve every `$ref` and fold the server path (`servers: [{url: /v1}]`) into the path keys, so an operation is
@@ -12,8 +12,8 @@ What it does, per spec:
      `x-stability-level` are taken out, because oasdiff forgives breaks behind them. oasdiff then gets
      self-contained files and may not follow any external reference.
   2. `oasdiff breaking` lists the breaking changes; `oasdiff changelog` tells a minor change from a patch.
-  3. A breaking change is a finding for API-11, unless an approval names it (`standards/breaking-changes.yaml`: one
-     operation, one oasdiff change id, a reason, an approver, at most 30 days). An AI never writes an approval.
+  3. A breaking change is a finding for API-11, unless an approval names it (`api-standards/breaking-changes.yaml`:
+     one operation, one oasdiff change id, a reason, an approver, at most 30 days). An AI never writes an approval.
   A new major version next to the old one (`/v2` beside `/v1`) changes nothing in `/v1`, so it is no finding and
   the run is `major`. Removing `/v1` is a finding for every operation it had, unless approved: also when it was
   deprecated first (oasdiff still names the change `...-without-deprecation`, as it is not shown the marker).
@@ -162,9 +162,9 @@ def _date(value, where: str) -> dt.date:
         raise Problem(f"{where}: {value!r} is not a date (YYYY-MM-DD)") from e
 
 
-def load_approvals(path: Path | None, rel: str) -> list[dict]:
-    """The approvals of standards/breaking-changes.yaml. A missing file is no approval; a malformed one is exit 2, never
-    a silent 'approve nothing' or 'approve everything'."""
+def load_approvals(path: Path | None, rel: str, today: dt.date) -> list[dict]:
+    """The approvals of the breaking-changes file (`paths.breaking_changes`). A missing file is no approval; a
+    malformed one is exit 2, never a silent 'approve nothing' or 'approve everything'."""
     if path is None or not path.exists():
         return []
     try:
@@ -199,6 +199,9 @@ def load_approvals(path: Path | None, rel: str) -> list[dict]:
         if not m or (m.group(1) != "*" and m.group(1).lower() not in HTTP_METHODS):
             raise Problem(f"{where}: operation must be `METHOD /path` (`*` and a path glob are allowed), got {e['operation']!r}")
         created, expires = _date(e["created"], f"{where} created"), _date(e["expires"], f"{where} expires")
+        if created > today:
+            raise Problem(f"{where}: created ({created}) is in the future (today is {today}): an approval is dated the day "
+                          "the owner gives it")
         if expires < created or (expires - created).days > APPROVAL_MAX_DAYS:
             raise Problem(f"{where}: expires must be within {APPROVAL_MAX_DAYS} days after created")
         out.append({"id": e["id"], "method": m.group(1).upper(), "pattern": m.group(2), "change": e["change"],
@@ -227,7 +230,7 @@ def classify(breaking: list, changelog: list, new_versions: set, is_new: bool) -
 
 def run(root: Path, base_root: Path, oasdiff: Path, specs: list[tuple[str, str]], base_specs: list[str],
         approvals_rel: str | None, today: dt.date) -> dict:
-    approvals = load_approvals(root / approvals_rel if approvals_rel else None, approvals_rel or "")
+    approvals = load_approvals(root / approvals_rel if approvals_rel else None, approvals_rel or "", today)
     notes: list[str] = []
     findings: list[dict] = []
     approved: list[dict] = []

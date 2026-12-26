@@ -37,6 +37,7 @@ def test_the_sample_has_no_bad_name(tmp_path):
 
 @pytest.mark.parametrize("name, ftype, rule", [("token", "string", "HDR-003"), ("access_token", "string", "HDR-003"),
                                                ("owner_id", "integer", "DAT-006"), ("ship_date", "string", "DAT-003"),
+                                               ("shipped_at", "string", "DAT-002"),
                                                ("total_fee", "integer", "DAT-005")])
 def test_a_returned_field_name(tmp_path, name, ftype, rule):
     rules, findings = check(tmp_path, lambda m: add_field(m, name, ftype))
@@ -49,14 +50,22 @@ def test_a_name_that_never_reaches_the_spec_is_left_alone(tmp_path):
     assert check(tmp_path, change)[0] == []
 
 
-@pytest.mark.parametrize("verb, rule", [("dismiss", "MTH-003"), ("delete-all", "URL-004")])
+@pytest.mark.parametrize("verb, rule", [("dismiss", "MTH-003"), ("delete", "URL-004")])
 def test_a_command_verb(tmp_path, verb, rule):
     assert check(tmp_path, lambda m: m["actions"]["ORD-ACT-007"].update(verb=verb))[0] == [rule]
 
 
-@pytest.mark.parametrize("resource, rule", [("equipment", "URL-003"), ("create-orders", "URL-004")])
+@pytest.mark.parametrize("resource, rule", [("equipment", "URL-003"), ("create", "URL-004")])
 def test_a_resource(tmp_path, resource, rule):
     assert check(tmp_path, lambda m: m["entities"]["Order"].update(resource=resource))[0] == [rule]
+
+
+def test_a_compound_with_a_verb_in_it_is_no_crud_segment(tmp_path):
+    assert check(tmp_path, lambda m: m["entities"]["Order"].update(resource="add-ons"))[0] == []
+
+
+def test_a_boolean_named_as_a_date_is_no_date(tmp_path):
+    assert check(tmp_path, lambda m: add_field(m, "is_up_to_date", "boolean"))[0] == []
 
 
 def test_the_services_allowlist_counts(tmp_path):
@@ -74,7 +83,7 @@ def test_a_filter_is_a_query_parameter(tmp_path):
 
 WORDS = ["orders", "equipment", "me", "create", "delete-all", "dismiss", "cancel", "status", "addresses", "get-x",
          "token", "access_token", "accessToken", "jwt", "api_key", "owner_id", "id", "paid", "ship_date", "update_date",
-         "total", "subtotal", "grand_total", "amount", "unit_price", "prices", "fee", "session", "session_token"]
+         "created_at", "seat", "add-ons", "update-logs", "coffee", "total", "subtotal", "grand_total", "amount", "unit_price", "prices", "fee", "session", "session_token"]
 
 
 def test_the_words_are_judged_as_tier_1_judges_them(tmp_path):
@@ -95,6 +104,7 @@ for (const w of {json.dumps(WORDS)}) {{
     crud: hit(f.url004NoCrudVerbs, doc("/" + w, {{}})),
     token_field: (f.hdr003SessionCookie(doc("/a", res)) ?? []).some((r) => r.message.includes("must not carry")),
     token_query: (f.hdr003SessionCookie(doc("/a", {{ parameters: [{{ name: w, in: "query", schema: str }}] }})) ?? []).some((r) => r.message.includes("passed in the query")),
+    timestamp: hit(f.dat002Timestamp, doc("/a", res)),
     date: hit(f.dat003DateFields, doc("/a", res)),
     money: hit(f.dat005Money, doc("/a", res)),
     id: hit(f.dat006IdString, doc("/a", res)),
@@ -104,7 +114,7 @@ console.log(JSON.stringify(out));
 """)
     theirs = json.loads(subprocess.run(["node", str(script)], capture_output=True, text=True, check=True).stdout)
     ours = {w: {"plural": c.looks_plural(w) or c.crud(w), "crud": c.crud(w), "token_field": c.token_field(w),
-                "token_query": c.token_query(w, "session"), "date": bool(c.DATE_NAME.search(w)),
+                "token_query": c.token_query(w, "session"), "timestamp": bool(c.TIMESTAMP_NAME.search(w)), "date": bool(c.DATE_NAME.search(w)),
                 "money": bool(c.MONEY_NAME.search(w)), "id": bool(c.ID_NAME.search(w))} for w in WORDS}
     assert ours == theirs
 

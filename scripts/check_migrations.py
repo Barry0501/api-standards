@@ -18,15 +18,23 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import toolchain  # noqa: E402
+
+if __name__ == "__main__":
+    toolchain.reexec_in_venv(__file__)   # PyYAML comes from tools.lock, not from the machine
+
 import project_config  # noqa: E402
 
 AUDIT_COLUMNS = ["created_at", "created_by", "updated_at", "updated_by", "deleted_at", "version"]
 
-IDENT = r'(?:"?[\w.]+"?)'
+# A name, plain or quoted ("name", or `name` as MySQL writes it), with or without a schema in front.
+NAME_PART = r'(?:`[^`\n]+`|"[^"\n]+"|\w+)'
+IDENT = rf'(?:{NAME_PART}(?:\.{NAME_PART})*)'
 CREATE = re.compile(rf"CREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?({IDENT})\s*\((.*?)\)\s*;", re.I | re.S)
 # Every persistent CREATE TABLE (TEMP tables are not business tables). One that CREATE does not read, such as
 # CREATE TABLE x AS SELECT or PARTITION OF, is reported: its columns were not checked.
-ANY_CREATE = re.compile(rf"\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?({IDENT})", re.I)
+# Its name is taken as it stands, so that a form IDENT does not know ([name]) is reported too, never skipped.
+ANY_CREATE = re.compile(r"\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([^\s(;]+)", re.I)
 ALTER = re.compile(rf"ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?({IDENT})\s+(.*?);", re.I | re.S)
 ADD_COL = re.compile(rf"ADD\s+(?:COLUMN\s+)?(?:IF\s+NOT\s+EXISTS\s+)?({IDENT})", re.I)
 DROP_COL = re.compile(rf"DROP\s+(?:COLUMN\s+)?(?:IF\s+EXISTS\s+)?({IDENT})", re.I)
@@ -36,7 +44,7 @@ CONSTRAINT_WORDS = {"constraint", "primary", "unique", "foreign", "check", "excl
 
 
 def norm(name: str) -> str:
-    return name.strip('"').split(".")[-1].lower()
+    return name.replace('"', "").replace("`", "").split(".")[-1].lower()
 
 
 def strip_comments(sql: str) -> str:
@@ -61,7 +69,8 @@ def split_top_level(body: str) -> list[str]:
 
 
 def is_down_migration(path: Path) -> bool:
-    return path.name.endswith(".down.sql") or "/down" in path.as_posix()
+    """path is relative to the migrations directory: down.sql, *.down.sql, or a file in a folder named down."""
+    return path.name == "down.sql" or path.name.endswith(".down.sql") or "down" in path.parts[:-1]
 
 
 def read_tables(directory: Path, key=norm) -> tuple[dict[str, set[str]], dict[str, str], list[str]]:
@@ -70,7 +79,7 @@ def read_tables(directory: Path, key=norm) -> tuple[dict[str, set[str]], dict[st
     tables: dict[str, set[str]] = {}
     origin: dict[str, str] = {}
     unread: list[str] = []
-    for file in sorted(p for p in directory.rglob("*.sql") if not is_down_migration(p)):
+    for file in sorted(p for p in directory.rglob("*.sql") if not is_down_migration(p.relative_to(directory))):
         sql = strip_comments(file.read_text(encoding="utf-8"))
         read_at = {m.start() for m in CREATE.finditer(sql)}
         for m in ANY_CREATE.finditer(sql):

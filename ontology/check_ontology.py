@@ -24,11 +24,16 @@ import re
 import sys
 from pathlib import Path
 
-import yaml
-
 HERE = Path(__file__).resolve().parent
 STANDARDS = HERE.parent
 sys.path.insert(0, str(STANDARDS / "scripts"))
+import toolchain  # noqa: E402
+
+if __name__ == "__main__":
+    toolchain.reexec_in_venv(__file__)   # PyYAML comes from tools.lock, not from the machine
+
+import yaml  # noqa: E402
+
 import engine  # noqa: E402  (tier 2 may use tier 1)
 import project_config  # noqa: E402
 
@@ -670,8 +675,9 @@ CRUD_VERBS = ("get", "list", "create", "add", "update", "edit", "delete", "remov
 TOKEN_FIELDS = ("accesstoken", "refreshtoken", "sessiontoken", "bearertoken", "authtoken", "idtoken", "token", "jwt")
 TOKEN_QUERIES = ("access_token", "refresh_token", "session_token", "token", "jwt", "api_key", "apikey")
 ID_NAME = re.compile(r"(^id|_id)$")
+TIMESTAMP_NAME = re.compile(r"_at$")
 DATE_NAME = re.compile(r"_date$")
-MONEY_NAME = re.compile(r"(amount|price|fee|cost|balance|salary)$|(^|_)total$")
+MONEY_NAME = re.compile(r"(^|_)(amount|price|fee|cost|balance|salary|total)$")
 STRING_TYPES = ("id", "string", "enum", "time", "date", "timestamp")
 SORT_QUERIES = ("sort_by", "order_by", "order", "sort_order", "direction", "sort_direction")
 RANGE_QUERIES = ("filter", "filters", "from", "to", "start", "end", "start_date", "end_date")
@@ -692,7 +698,7 @@ def looks_plural(seg: str, allow=()) -> bool:
 
 
 def crud(seg: str) -> bool:
-    return seg.split("-")[0] in CRUD_VERBS
+    return seg in CRUD_VERBS
 
 
 def token_field(name: str) -> bool:
@@ -727,7 +733,9 @@ def check_names(docs: list[Doc], base: dict, names: dict, fx: Findings) -> None:
         inner = fd.get("of")
         if ID_NAME.search(key) and (t not in STRING_TYPES or (t == "timestamp" and fd.get("nullable"))):
             add("DAT-006", doc, path, f"{key!r} is named as an ID, so it is a string: type id")
-        if DATE_NAME.search(key) and t != "date":
+        if TIMESTAMP_NAME.search(key) and t not in ("timestamp", "boolean"):
+            add("DAT-002", doc, path, f"{key!r} is named as a point in time, so its type is timestamp")
+        if DATE_NAME.search(key) and t not in ("date", "boolean"):
             add("DAT-003", doc, path, f"{key!r} is named as a date, so its type is date")
         beside = fields[owner]
         if key == "amount" and "currency" in beside:
@@ -761,7 +769,7 @@ def check_names(docs: list[Doc], base: dict, names: dict, fx: Findings) -> None:
                         "plural_allowlist of the service's config")
             verb, kind = a.get("verb"), a["kind"]
             if verb and crud(verb):
-                add("URL-004", doc, ("actions", aid, "verb"), f"verb {verb!r} starts with a CRUD verb; use the kind")
+                add("URL-004", doc, ("actions", aid, "verb"), f"verb {verb!r} is a CRUD verb; use the kind")
             elif verb and kind == "command" and looks_plural(verb, allow):
                 add("MTH-003", doc, ("actions", aid, "verb"), f"verb {verb!r} looks like a plural resource, so tier 1 "
                     "expects 201 of its POST; choose a verb that does not end in \"s\"")

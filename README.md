@@ -57,13 +57,13 @@ claude plugin marketplace add Barry0501/api-standards
 claude plugin install api-standards@api-standards
 ```
 
-The repo is private: Claude Code uses the machine's git login (`gh auth login`, `gh auth setup-git`). Without the plugin, run the scripts from a clone.
+Without the plugin, run the scripts from a clone.
 
 | Skill | Use it to |
 |---|---|
 | `/api-standards:onboard` | Read an existing service before setting it up: checklist, inventory, the owner's questions |
 | `/api-standards:setup` | Set up a service repo once (runs `scripts/init.py`) |
-| `api-standards:api-workflow` | Starts by itself when Claude writes or changes an API: the process above |
+| `api-standards:api-workflow` | Starts by itself when Claude writes or changes an API in a service that is set up: the process above |
 | `api-standards:query-first` | Starts before an edit of an ontology: asks the graph what the change touches |
 | `/api-standards:check` | Run `local_check.py` and report it without calling an incomplete run a pass |
 | `/api-standards:review` | The independent review; writes `api-standards/out/review.md` and `review.json` |
@@ -144,7 +144,7 @@ Chapters: `GEN` general, `URL` URLs, `MTH` methods, `STS` status codes, `RES` re
 | **Generate** (with `ontology` in the config) | The ontology (`ONT-001` to `ONT-008`), and that the generated specs are exactly what it gives (`GEN-001`) | Whether the code does what the ontology says |
 | **Catalog, copies, coverage, migrations** | `ERR-002`, `ERR-003`, `GEN-002`, `GEN-001` (routes against specs), `REL-002` | Code paths |
 | **Runtime stage** | `RES-006`, `RES-007`, `STS-003`, `ERR-004`, `ERR-005`, `HDR-003` (both credentials at once), `HDR-005`, `HDR-006`, `MTH-005`, `ERR-006` on a running instance, with its own canary | Paths the generated requests do not reach; data of two tenants |
-| **Independent review** (AI) | The 31 rules marked `AI` or `CI + AI` (5 of them `AI` only, all Group 2), and the rules without a code | Nothing is run |
+| **Independent review** (AI) | The 34 rules marked `AI` or `CI + AI` (5 of them `AI` only, all Group 2), and the rules without a code | Nothing is run |
 | **Probe** (written per service) | What each API answers, as a view for people | Not a gate |
 
 No tool here checks the service's own tests, cookie attributes, the `Origin` check, transactions, auditing, per-object authorization or tenant isolation at runtime. Tier 2 of the framework is meant to cover most of it; none of that exists yet.
@@ -161,7 +161,7 @@ One book, `api-standards/waivers.yaml` (template: [docs/waivers.example.yaml](do
 
 ### Breaking changes (API-11)
 
-Each spec is compared with the same spec at the merge base (`oasdiff`, pinned in `tools.lock`). A breaking change fails the check (Group 1) unless the change lives in a new major version next to the old one (`/v2` beside `/v1`; removing `/v1` is still breaking, also after it was marked `deprecated`) or an owner approved it in `standards/breaking-changes.yaml`: one kind of change on the operations it names, at most 30 days. **An AI never writes an approval: it asks the user.** Without a merge base or without oasdiff the stage is NOT RUN, never a pass. Details: [reference](docs/reference.md#breaking-changes-api-11).
+Each spec is compared with the same spec at the merge base (`oasdiff`, pinned in `tools.lock`). A breaking change fails the check (Group 1) unless the change lives in a new major version next to the old one (`/v2` beside `/v1`; removing `/v1` is still breaking, also after it was marked `deprecated`) or an owner approved it in `api-standards/breaking-changes.yaml`: one kind of change on the operations it names, at most 30 days. **An AI never writes an approval: it asks the user.** Without a merge base or without oasdiff the stage is NOT RUN, never a pass. Details: [reference](docs/reference.md#breaking-changes-api-11).
 
 ### Project rules
 

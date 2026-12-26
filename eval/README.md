@@ -44,6 +44,8 @@ Suggested: each sample × each set-up × 3 runs = 12 gradings.
 
 `python3 eval/score.py` does the hits, misses and `unplanted` matches itself, then prints the remaining findings (marked `?`) for a person to judge.
 
+Coverage alone rewards a report that names every code on every endpoint, so read it with the other numbers of the same line: **precision** (findings that hit a planted or `unplanted` violation, of all findings; a lower bound until the `?` lines are judged) and **on clean endpoints** (other findings that name an endpoint in `clean_endpoints`). A row naming more than 3 codes hits nothing. A report without a `## Violations` table is not scored and `score.py` exits 2.
+
 Numbers to record for each run: hits / total violations (coverage), false positives, which violations were missed. Grouped by sample × set-up: the average, and which violations were missed in every run (stable misses) or only in some (random misses).
 
 ## Limits

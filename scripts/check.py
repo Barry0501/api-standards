@@ -162,7 +162,7 @@ def base_ref(ctx: Ctx) -> tuple[str | None, str | None]:
 
     ref = resolve()
     if ref is None and git(ctx, "remote").stdout.split():
-        git(ctx, "fetch", "--quiet", "origin", branch)
+        git(ctx, "fetch", "--quiet", "--", "origin", branch)
         ref = resolve()
         if ref is None and git(ctx, "rev-parse", "--verify", "--quiet", "FETCH_HEAD^{commit}").returncode == 0:
             ref = "FETCH_HEAD"
@@ -620,6 +620,8 @@ def stage_catalog(ctx: Ctx) -> list[dict]:
         except run_tool.ToolFailure as e:
             out.append(engine.engine_failure("error_codes_command", str(e)))
     else:
+        ctx.notes.append("base.catalog: NOT RUN: ERR-002 on the service's code: no service.error_codes_command"
+                         + ("" if used else "; and no spec declares x-error-codes, so ERR-002 checked no error code"))
         print("api-standards: no service.error_codes_command in the config: ERR-002 is checked on the spec and "
               "the catalog only, not on the service's code", file=sys.stderr)
 
@@ -965,6 +967,14 @@ def main() -> int:
         try:
             stage_results = {"preflight": run_stage(ctx, "preflight", stage_preflight)}
             ran.append("base.preflight")
+            # A stage with nothing to run on is not selected: say so, or the verdict reads as if it had run.
+            if not args.stage and not coverage_on:
+                not_run[stage_key("coverage")] = ("no service.routes_command in the config: the routes the code serves "
+                                                  "were not compared with the specs")
+            if not args.stage and not runtime_on:
+                not_run[stage_key("runtime")] = ("no runtime.base_url in the config and no --runtime-url: no request was "
+                                                 "sent to a running service, so runtime behaviour was not checked")
+            ctx.notes += [f"{stage}: NOT RUN: {why}" for stage, why in not_run.items()]
             for st in selected:
                 if st == "project":
                     for stage_id, found in run_project(ctx).items():

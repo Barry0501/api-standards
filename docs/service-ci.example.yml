@@ -19,3 +19,4 @@ jobs:
       standards_token: ${{ secrets.API_STANDARDS_TOKEN }}
       # optional, for the runtime stage (runtime: in the config): a test session of the instance start_command starts
       # runtime_session_cookie: ${{ secrets.API_STANDARDS_SESSION_COOKIE }}
+      # runtime_bearer_token: ${{ secrets.API_STANDARDS_BEARER_TOKEN }}        # runtime.auth: bearer

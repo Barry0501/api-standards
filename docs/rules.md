@@ -1,7 +1,7 @@
 # API Conventions — rule text
 
 > Rule text only (the version of the conventions is in the `VERSION` file); the reasons live in the source document "Conventions v1.0".
-> `Scan:` **CI** = `scripts/check.py` or the framework's tests; for `STS-003`, `RES-006`, `RES-007`, `ERR-004`, `ERR-005`, `ERR-006`, `HDR-006` and part of `HDR-003` that is
+> `Scan:` **CI** = `scripts/check.py` or the framework's tests; for `STS-003`, `RES-006`, `RES-007`, `ERR-004`, `ERR-005`, `ERR-006`, `HDR-005`, `HDR-006`, `MTH-005` and part of `HDR-003` that is
 > the stage `base.runtime`, which probes a running, disposable instance · **AI** = an agent reviewing the service's spec and code.
 > Groups and exemptions are set in `rules/registry.yaml`, not here.
 
@@ -145,10 +145,13 @@ resource, and is not a partial update (MTH-004).
 
 <a id="mth-006"></a>
 ### MTH-006 `DELETE` returns `204`
-Scan: CI
+Scan: CI + AI
 
 A successful `DELETE` MUST return `204` with no body and no other 2xx. A resource that does not exist or was already
 deleted returns `404`.
+
+CI: the spec stage checks that a `DELETE` declares `204` and no other 2xx. Review: what the service really answers,
+`204` with no body, and `404` for a resource that does not exist or was already deleted (CI checks neither).
 
 ---
 
@@ -293,6 +296,10 @@ Scan: CI
 
 A point in time MUST be an RFC 3339 string in UTC ending in `Z` (`"2026-12-04T03:00:00Z"`): the shared `Timestamp`.
 
+CI: in request and response bodies and in `components.schemas`, the spec stage checks that every `date-time` schema has
+`pattern: Z$`, and that a field named `*_at` is such a `date-time` string, one or `null`, or an array of them (a boolean
+`*_at` holds no time and passes). This rule does not check parameters.
+
 <a id="dat-003"></a>
 ### DAT-003 Dates without a time use `YYYY-MM-DD`
 Scan: CI
@@ -324,6 +331,9 @@ Every `id` / `*_id` field MUST be a string. Clients never parse, compare or gene
 Scan: CI
 
 Enum values MUST be `UPPER_SNAKE_CASE` strings, never numbers.
+
+CI: the spec stage checks the enums in request and response bodies, in `components.schemas` and in query parameters
+except `sort`, whose values are field names. Path and header parameters are not checked.
 
 <a id="dat-008"></a>
 ### DAT-008 `null` for empty values, `[]` for empty lists
@@ -397,10 +407,13 @@ that the handler reports every invalid field, not only the first.
 
 <a id="col-001"></a>
 ### COL-001 Every list must be paginated
-Scan: CI
+Scan: CI + AI
 
 A list endpoint MUST take `page` + `page_size`, or `cursor` + `page_size` (COL-004). `page` starts at 1; `page_size`
 declares `maximum` ≤ 50, and a larger value returns `400`, never silently capped. `page_size` MUST declare `default: 10`.
+
+CI: the spec stage checks the pagination parameters, the `maximum` and the `default` of `page_size`. Review: that `page`
+starts at 1, and that the service answers `400` to a `page_size` above the maximum (CI checks neither).
 
 <a id="col-002"></a>
 ### COL-002 Structure of `pagination`
@@ -410,10 +423,13 @@ A page-based list's `pagination` MUST require `page`, `page_size`, `total_items`
 
 <a id="col-003"></a>
 ### COL-003 Sorting via the `sort` parameter
-Scan: CI
+Scan: CI + AI
 
 Sorting MUST use `sort=-created_at,name`: `-` descending, no sign ascending, `+` forbidden, no `sort_by` / `order`.
 Allowed fields are declared via `enum` / `pattern`; an unknown field returns `400`.
+
+CI: the spec stage checks the parameter names, that `sort` declares an `enum` or `pattern`, and that neither allows `+`.
+Review: that the service sorts as `sort` says and answers `400` to an unknown field (CI checks neither).
 
 <a id="col-004"></a>
 ### COL-004 Cursor pagination for infinite-scroll lists

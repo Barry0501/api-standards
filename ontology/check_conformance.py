@@ -26,9 +26,15 @@ import re
 import sys
 from pathlib import Path
 
-import yaml
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+import toolchain  # noqa: E402
 
-import check_ontology as co
+if __name__ == "__main__":
+    toolchain.reexec_in_venv(__file__)   # PyYAML comes from tools.lock, not from the machine
+
+import yaml  # noqa: E402
+
+import check_ontology as co  # noqa: E402
 
 METHODS = ("get", "put", "post", "delete", "options", "head", "patch", "trace")
 # kind -> (method, addresses one item, success status)

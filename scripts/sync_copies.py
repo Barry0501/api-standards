@@ -24,6 +24,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import toolchain  # noqa: E402
+
+if __name__ == "__main__":
+    toolchain.reexec_in_venv(__file__)   # PyYAML comes from tools.lock, not from the machine
+
 STANDARDS = Path(__file__).resolve().parent.parent
 BEGIN = re.compile(r"^<!-- api-standards:begin ref=(\S+) .*-->$", re.M)
 END = "<!-- api-standards:end -->"

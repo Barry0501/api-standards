@@ -30,6 +30,14 @@ on:
       runtime_session_cookie:
         description: '"name=value" of a test session for the base.runtime stage (runtime in the config); exported as API_STANDARDS_SESSION_COOKIE'
         required: false
+      runtime_bearer_token:
+        description: Bearer token of a test account, for a service whose runtime.auth is bearer; exported as API_STANDARDS_BEARER_TOKEN
+        required: false
+
+# The contract job runs the service's own commands (routes, start, probe): no job gets more than read access, and
+# persist-credentials keeps the token of a checkout out of .git/config, where that code could read it.
+permissions:
+  contents: read
 
 jobs:
   contract:
@@ -37,17 +45,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Full history: ERR-003 compares the error catalog with the one on the base branch.
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ inputs.standards_repo }}
           ref: ${{ inputs.standards_ref }}
           path: .standards
           token: ${{ secrets.standards_token || github.token }}
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: "22" }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: "3.12" }
 
       # Exit 0 pass, 1 violations, 2 the check could not run (wrong version, tool error, base branch not found).
@@ -56,6 +65,7 @@ jobs:
         # With runtime.base_url (and runtime.start_command) in the config, this also starts the service and probes it.
         env:
           API_STANDARDS_SESSION_COOKIE: ${{ secrets.runtime_session_cookie }}
+          API_STANDARDS_BEARER_TOKEN: ${{ secrets.runtime_bearer_token }}
           API_STANDARDS_CONFIG: ${{ inputs.config_path }}
         run: python3 .standards/scripts/check.py ${API_STANDARDS_CONFIG:+--config "$API_STANDARDS_CONFIG"}
 
@@ -63,32 +73,35 @@ jobs:
     name: migrations (REL-002)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ inputs.standards_repo }}
           ref: ${{ inputs.standards_ref }}
           path: .standards
           token: ${{ secrets.standards_token || github.token }}
-      - uses: actions/setup-python@v5
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: "3.12" }
-      - run: pip install pyyaml==6.*
 
       - name: REL-002 — audit columns on every business table
         env:
           API_STANDARDS_CONFIG: ${{ inputs.config_path }}
+          # Through env, never pasted into the script: the shell reads the value as data.
+          MIGRATIONS_DIR: ${{ inputs.migrations_dir }}
         run: |
           exempt=()
-          if [ -f "${{ inputs.migrations_dir }}/.audit-exempt" ]; then
-            exempt=(--exempt "${{ inputs.migrations_dir }}/.audit-exempt")
+          if [ -f "$MIGRATIONS_DIR/.audit-exempt" ]; then
+            exempt=(--exempt "$MIGRATIONS_DIR/.audit-exempt")
           fi
           # Exit 3 means nothing to check (no directory, or no CREATE TABLE: the schema lives elsewhere). The job then
           # passes with a visible warning, never silently; 1 (violations) and 2 (could not read) fail it.
           code=0
-          python3 .standards/scripts/check_migrations.py --dir "${{ inputs.migrations_dir }}" \
+          python3 .standards/scripts/check_migrations.py --dir "$MIGRATIONS_DIR" \
             ${API_STANDARDS_CONFIG:+--config "$API_STANDARDS_CONFIG"} "${exempt[@]}" || code=$?
           if [ "$code" = 3 ]; then
-            echo "::warning title=REL-002 not checked::no SQL migrations with CREATE TABLE under '${{ inputs.migrations_dir }}': audit columns were not checked; set migrations_dir or review them by hand"
+            echo "::warning title=REL-002 not checked::no SQL migrations with CREATE TABLE under '$MIGRATIONS_DIR': audit columns were not checked; set migrations_dir or review them by hand"
             exit 0
           fi
           exit "$code"

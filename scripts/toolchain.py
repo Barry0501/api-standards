@@ -107,11 +107,12 @@ def venv_python() -> Path:
 
 def ensure_python() -> Path:
     def build(d: Path):
-        _run([sys.executable, "-m", "venv", str(d)], "creating the Python venv")
+        _run([sys.executable, "-I", "-m", "venv", str(d)], "creating the Python venv")
         req = STANDARDS / lock()["python"]["requirements"]
-        _run([str(d / "bin" / "python"), "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
+        _run([str(d / "bin" / "python"), "-I", "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
               "--no-deps", "--require-hashes", "-r", str(req)], "pip install --require-hashes")
 
+    # -I: the current directory is the service repo, and `-m` would import its venv.py or pip.py first.
     # A venv records its own path, so it is built in place rather than renamed.
     d = venv_dir()
     if not (d / ".ok").exists():
