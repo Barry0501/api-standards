@@ -199,9 +199,9 @@ def load_approvals(path: Path | None, rel: str, today: dt.date) -> list[dict]:
         if not m or (m.group(1) != "*" and m.group(1).lower() not in HTTP_METHODS):
             raise Problem(f"{where}: operation must be `METHOD /path` (`*` and a path glob are allowed), got {e['operation']!r}")
         created, expires = _date(e["created"], f"{where} created"), _date(e["expires"], f"{where} expires")
-        if created > today:
-            raise Problem(f"{where}: created ({created}) is in the future (today is {today}): an approval is dated the day "
-                          "the owner gives it")
+        if created > today + dt.timedelta(days=1):
+            raise Problem(f"{where}: created ({created}) is more than one day after today ({today}): an approval is dated "
+                          "the day the owner gives it (one day of tolerance for time zones ahead of UTC)")
         if expires < created or (expires - created).days > APPROVAL_MAX_DAYS:
             raise Problem(f"{where}: expires must be within {APPROVAL_MAX_DAYS} days after created")
         out.append({"id": e["id"], "method": m.group(1).upper(), "pattern": m.group(2), "change": e["change"],

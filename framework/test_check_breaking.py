@@ -348,11 +348,11 @@ def test_no_spec_is_a_check_that_could_not_run(oasdiff, tmp_path):
     assert code == 2 and "no --spec" in res["error"]
 
 
-@pytest.mark.parametrize("today, code", [("2026-12-16", 2), ("2026-12-17", 0)])
-def test_an_approval_dated_in_the_future_is_exit_2(oasdiff, tmp_path, today, code):
+@pytest.mark.parametrize("today, code", [("2026-12-15", 2), ("2026-12-16", 0), ("2026-12-17", 0)])
+def test_an_approval_dated_at_most_one_day_ahead_is_accepted(oasdiff, tmp_path, today, code):
     head = spec({"/v1/orders": get_orders(note=False)})
-    rel = approvals_file(tmp_path, [approval()])   # created 2026-12-17
+    rel = approvals_file(tmp_path, [approval()])   # created 2026-12-17, expires 2026-12-30
     got, res, _ = run_check(oasdiff, tmp_path, {"api/openapi.yaml": BASE}, {"api/openapi.yaml": head},
                             "--approvals", rel, "--today", today)
     assert got == code, res
-    assert code == 0 or "in the future" in res["error"]
+    assert code == 0 or "more than one day after today" in res["error"]

@@ -592,14 +592,17 @@ def test_framework_codes_are_only_the_criteria_tier_1_does_not_own():
     assert len(framework | owned_by_tier_1) == 32
 
 
-def test_a_waiver_dated_in_the_future_is_a_config_error(tmp_path):
-    """Its 14 days count from `created`, so a later date would be in force now and for as long as it is away."""
+@pytest.mark.parametrize("days, accepted", [(0, True), (1, True), (2, False)])
+def test_a_waiver_dated_at_most_one_day_ahead_is_accepted(tmp_path, days, accepted):
+    """A waiver is dated where the approver lives, so a date ahead of UTC by one day is accepted. Its 14 days count
+    from `created`, because a later date would be in force now and for as long as it is away."""
     day = dt.timedelta(days=1)
-    future = {**WVR, "created": (TODAY + day).isoformat(), "expires": (TODAY + 2 * day).isoformat()}
-    entries, problems = book(tmp_path, [future])
-    assert entries == [] and "in the future" in problems[0]
-    entries, problems = book(tmp_path, [{**WVR, "created": TODAY.isoformat(), "expires": (TODAY + day).isoformat()}])
-    assert problems == [] and len(entries) == 1
+    created = TODAY + days * day
+    entries, problems = book(tmp_path, [{**WVR, "created": created.isoformat(), "expires": (created + 14 * day).isoformat()}])
+    if accepted:
+        assert problems == [] and len(entries) == 1
+    else:
+        assert entries == [] and "more than one day after today" in problems[0]
 
 
 def not_run_notes(res):
