@@ -86,8 +86,8 @@ A path MUST NOT contain the segments `get`, `list`, `create`, `add`, `update`, `
 segment that names an operation MUST NOT use one of these verbs either (`/get-orders`, `/create-order`); the method is
 the verb.
 
-CI: the spec stage checks whole segments only; `/v1/get-orders` and `/v1/order/create-order` pass CI. Review: that a
-hyphenated segment naming an operation uses no CRUD verb (CI does not check it).
+CI: the spec stage checks whole segments only; `/v1/get-orders` passes CI. Review: that a hyphenated segment naming
+an operation uses no CRUD verb (CI does not check it).
 
 <a id="url-005"></a>
 ### URL-005 Path and query parameters use `snake_case`
