@@ -86,7 +86,7 @@ def steps(root: Path) -> dict:
 
 def test_status_writes_nothing_and_runs_no_project_code(tmp_path):
     root = project(tmp_path, {"api-standards.config.yaml":
-                              "version: 2\nstandards_version: v1.9.0\nstandards_repo: a/b\n"
+                              "version: 2\nstandards_version: v1.10.0\nstandards_repo: a/b\n"
                               "service: {routes_command: 'touch ran'}\n"})
     before = snapshot(root)
     steps(root)
@@ -321,7 +321,7 @@ def test_a_spec_that_does_not_parse_is_an_error_not_left_out(tmp_path):
 
 def test_a_declared_spec_that_is_missing_is_an_error(tmp_path):
     root = project(tmp_path, {"api-standards.config.yaml":
-                              "version: 2\nstandards_version: v1.9.0\ntenancy: single\nspecs:\n"
+                              "version: 2\nstandards_version: v1.10.0\ntenancy: single\nspecs:\n"
                               "  - {name: api, path: api/openapi.yaml}\n  - {name: b, path: api/b.yaml}\n"})
     code, out, err = onboard(root, "scan", "--now", NOW)
     assert code == 2 and "api/b.yaml" in out, out + err

@@ -92,7 +92,7 @@ def write(root: Path):
         f"ACM-{n:03d}": {"group": 2 if g == 1 else g, "scan": "AI", "title": t, "applies_to": at}
         for n, (g, at, t, _) in RULES.items()}}, sort_keys=False))
     (root / "api-standards" / "config.yaml").write_text(
-        "version: 2\nstandards_version: v1.9.0\nontology: { dir: ontology }\nproject_rules:\n  prefix: ACM\n"
+        "version: 2\nstandards_version: v1.10.0\nontology: { dir: ontology }\nproject_rules:\n  prefix: ACM\n"
         "  dir: standards/project\n  doc: standards/project/rules.md\n  registry: standards/project/registry.yaml\n")
     (root / "ontology" / "operations.ontology.yaml").write_text(yaml.safe_dump(module(), sort_keys=False, width=120))
     (root / "CLAUDE.md").write_text("The APIs follow AGENTS.md and this service's own rules, standards/project/rules.md "

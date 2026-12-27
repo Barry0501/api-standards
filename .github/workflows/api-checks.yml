@@ -15,7 +15,7 @@ on:
       standards_ref:
         description: Version of the conventions (tag); must equal standards_version in the config
         type: string
-        default: v1.9.0
+        default: v1.10.0
       config_path:
         description: Project configuration; leave empty for api-standards/config.yaml (or api-standards.config.yaml in a service set up before that folder). Defaults apply without a file
         type: string

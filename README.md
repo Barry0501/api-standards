@@ -2,7 +2,7 @@
 
 REST API conventions, an ontology and the tools that check them, so that **coding agents write APIs that follow a project's conventions and ontology instead of generic defaults** ([purpose](docs/purpose.md)). Every API follows the conventions, whether an ontology generator, an AI or a person wrote it.
 
-Version: [VERSION](VERSION) (currently `v1.9.0`). Purpose: [docs/purpose.md](docs/purpose.md). Design, decisions and next steps: [docs/design.md](docs/design.md). Every command, stage and config key: [docs/reference.md](docs/reference.md).
+Version: [VERSION](VERSION) (currently `v1.10.0`). Purpose: [docs/purpose.md](docs/purpose.md). Design, decisions and next steps: [docs/design.md](docs/design.md). Every command, stage and config key: [docs/reference.md](docs/reference.md).
 
 ## Why
 
@@ -107,7 +107,7 @@ Call the reusable workflow `.github/workflows/api-checks.yml` from the service (
 
 ### Adopting on an existing service
 
-Read the service first (not in `v1.9.0`):
+Read the service first (from `v1.10.0`):
 
 ```bash
 python3 <clone>/scripts/onboard.py status --root <service>
@@ -187,7 +187,7 @@ A service with its own standard adds it as a third rule book (`policy: project`,
 
 ### Status
 
-Released: `v1.4.0` (runtime gate, one waiver book for both tiers, framework criteria in the registry), `v1.5.0` (project rules, route recipes, `draft-spec`), `v1.6.0` (`HDR-005`, `HDR-006`, `HDR-008`, `MTH-005` moved to Group 1), `v1.7.0` (`ERR-006` moved to Group 1), `v1.8.0` (`RES-007`, a request body size limit, added to Group 1) and `v1.9.0` (`HDR-003` allows a bearer token for clients that are not browsers). Merged, not released yet: the OpenAPI generator and stage `base.generate` ([ontology/](ontology/README.md)); the ontology is still a draft. Not done: generated DTOs and handler skeletons, the other tier 2 checks, and a run of the runtime stage and of `api-checks.yml` on a real service. Details: [docs/design.md](docs/design.md), sections 8 and 9.
+Released: `v1.4.0` (runtime gate, one waiver book for both tiers, framework criteria in the registry), `v1.5.0` (project rules, route recipes, `draft-spec`), `v1.6.0` (`HDR-005`, `HDR-006`, `HDR-008`, `MTH-005` moved to Group 1), `v1.7.0` (`ERR-006` moved to Group 1), `v1.8.0` (`RES-007`, a request body size limit, added to Group 1) `v1.9.0` (`HDR-003` allows a bearer token for clients that are not browsers) and `v1.10.0` (the breaking-change gate `API-11`, the OpenAPI generator and stage `base.generate`, `onboard.py`, one `api-standards/` folder per service, the graph and `query-first`). The ontology is still a draft. Not done: generated DTOs and handler skeletons, the other tier 2 checks, and a run of the runtime stage and of `api-checks.yml` on a real service. Details: [docs/design.md](docs/design.md), sections 8 and 9.
 
 ### Release and tests
 

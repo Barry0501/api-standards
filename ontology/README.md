@@ -111,7 +111,7 @@ This is tier 2 code. It may use tier 1 (`scripts/engine.py`, `errors/catalog.yam
 
 ## Using it in a service
 
-Needs a release after `v1.9.0`: `v1.9.0` has no generator and refuses the `ontology` key (exit 2).
+Needs `v1.10.0` or later: `v1.9.0` has no generator and refuses the `ontology` key (exit 2).
 
 1. Put the modules in `ontology/` and name the directory in `api-standards/config.yaml`:
    ```yaml
