@@ -80,9 +80,14 @@ prefix does not count as a nesting level (URL-008).
 
 <a id="url-004"></a>
 ### URL-004 No verbs for CRUD operations
-Scan: CI
+Scan: CI + AI
 
-A path MUST NOT contain the segments `get`, `list`, `create`, `add`, `update`, `edit`, `delete`, `remove`.
+A path MUST NOT contain the segments `get`, `list`, `create`, `add`, `update`, `edit`, `delete`, `remove`. A hyphenated
+segment that names an operation MUST NOT use one of these verbs either (`/get-orders`, `/create-order`); the method is
+the verb.
+
+CI: the spec stage checks whole segments only; `/v1/get-orders` and `/v1/order/create-order` pass CI. Review: that a
+hyphenated segment naming an operation uses no CRUD verb (CI does not check it).
 
 <a id="url-005"></a>
 ### URL-005 Path and query parameters use `snake_case`
