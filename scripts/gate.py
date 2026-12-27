@@ -108,6 +108,11 @@ def load_waivers(path: Path, registry: engine.Registry, today: dt.date) -> tuple
         except ValueError as err:
             problems.append(f"{where}: bad date: {err}")
             continue
+        if created > today + dt.timedelta(days=1):
+            problems.append(f"{where}: created ({created}) is more than one day after today ({today}): a waiver is dated "
+                            f"the day it is approved and lasts at most {WAIVER_MAX_DAYS} days from it (one day of tolerance "
+                            f"for time zones ahead of UTC)")
+            continue
         if until < created:
             problems.append(f"{where}: expires ({until}) is before created ({created})")
             continue

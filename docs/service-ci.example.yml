@@ -6,6 +6,10 @@ on:
   push:
     branches: [main]
 
+# The called workflow runs the service's own code: give it read access only, as api-checks.yml declares.
+permissions:
+  contents: read
+
 jobs:
   checks:
     uses: my-org/api-standards/.github/workflows/api-checks.yml@v1.10.0
@@ -19,3 +23,4 @@ jobs:
       standards_token: ${{ secrets.API_STANDARDS_TOKEN }}
       # optional, for the runtime stage (runtime: in the config): a test session of the instance start_command starts
       # runtime_session_cookie: ${{ secrets.API_STANDARDS_SESSION_COOKIE }}
+      # runtime_bearer_token: ${{ secrets.API_STANDARDS_BEARER_TOKEN }}        # runtime.auth: bearer

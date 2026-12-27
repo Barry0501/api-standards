@@ -77,7 +77,7 @@ approvals:
     expires: 2026-12-31                               # at most 30 days after created
 ```
 
-An approval that matches nothing, or has expired, is reported as a note: remove it. A malformed file is exit 2, never "approve nothing" or "approve everything". CODEOWNERS gives the file to the backend leads and the client representatives ([CODEOWNERS.example](CODEOWNERS.example)). **An AI never writes an approval: it asks the user.** oasdiff runs on spec files with no external reference, in an empty directory with its own home, and never reads the network.
+An approval that matches nothing, or has expired, is reported as a note: remove it. A malformed file is exit 2, never "approve nothing" or "approve everything". `created` is dated the day the owner gives it: a date up to one day after today (UTC) is accepted for time zones ahead of UTC, and more than one day ahead is exit 2. CODEOWNERS gives the file to the backend leads and the client representatives ([CODEOWNERS.example](CODEOWNERS.example)). **An AI never writes an approval: it asks the user.** oasdiff runs on spec files with no external reference, in an empty directory with its own home, and never reads the network.
 
 ## Trend
 
@@ -151,7 +151,7 @@ A service set up before the folder has `api-standards.config.yaml` at its root, 
 | `required_stages` | Extra stages the gate must see findings for |
 | `tenancy` | `multi` (default: `tenant_id` required on every business table) or `single` |
 | `session_cookie_name` | HDR-003: the session cookie is `__Host-<name>`; default `session`. The bearer scheme needs no setting |
-| `plural_allowlist` | Resource nouns that do not end in "s", `me` and `settings` included: there is no shared list. Add a word only when it really is the resource name |
+| `plural_allowlist` | Resource nouns that do not end in "s", `me` and `settings` included: there is no shared list. Add a word only when it really is the resource name. It does not accept a root action: the first segment after the version is checked as a resource, so `POST /v1/login` returning `200` still fails MTH-003; only `search` on a `POST`-only path is exempt (URL-003) |
 | `path_prefixes` | First path segments that group resources and name none themselves, e.g. `admin` in `/admin/orders`: URL-003 does not ask them to be plural, URL-008 does not count them as a level. From `v1.10.0` |
 | `service` | Optional `error_codes_command` (prints `[{"code", "location"}]`), `routes_command` (prints `[{"method", "path", "location"}]`, full paths as a client calls them; turns on `base.coverage`), `infra_routes` (`/healthz`, `GET /metrics`, `/docs/*`: routes that are not a client API) |
 | `runtime` | Optional, for the [runtime stage](#runtime-stage): `base_url`, `start_command`, `start_timeout_seconds`, `cookie_env`, `auth` (`cookie` or `bearer`), `bearer_env`, `login_command`, `path_params`, `origin`, `allow_non_local`, `timeout_seconds`; `probe_command` and `probe_timeout_seconds` for the [probe](#the-probe) |
@@ -181,7 +181,7 @@ The requests are hostile on purpose. A host that is not local is refused unless 
 
 ## The probe
 
-The runtime stage gates nine rules on a running instance; a probe shows a person everything a running API answers, from scenarios written for one service:
+The runtime stage gates ten rules on a running instance; a probe shows a person everything a running API answers, from scenarios written for one service:
 
 1. Copy `examples/probe_example.py`, a worked example for one service, and change the scenarios for yours. It uses `scripts/probe_lib.py`, which records requests and responses and applies the checks that hold for any response (status, headers, envelope, error shape, formats).
 2. Run the probe against a **local, disposable** instance with test data: it sends invalid and hostile requests on purpose. Save the result as `api-standards/out/probe-result.json`. One probe per module is fine: `Probe.save(path, append=True)` adds to the same file.
@@ -197,7 +197,7 @@ To run the probes with the check, in one command, set `runtime.probe_command` (s
 
 ## Waivers (Group 2)
 
-A Group 2 finding passes only with a waiver in `api-standards/waivers.yaml` (template: [docs/waivers.example.yaml](waivers.example.yaml)) with `id`, `rule`, `target`, `reason`, `compensating`, `approved_by`, `created` and `expires`. One book serves both tiers: the conventions rules here and the framework's Group 2 criteria (`API-xx`). A waiver lasts at most 14 days and names a compensating control; past `expires` the finding fails again. The `target` is `<spec name>:<path in the spec>` (for example `api:paths./v1/tenant-settings.put`), `src:<file>` or an action id, matched as a prefix on whole segments. Group 1 and `ENG-*` codes are never waived. CODEOWNERS makes a backend lead approve every change to the book. **An AI does not add waivers: it asks the user.**
+A Group 2 finding passes only with a waiver in `api-standards/waivers.yaml` (template: [docs/waivers.example.yaml](waivers.example.yaml)) with `id`, `rule`, `target`, `reason`, `compensating`, `approved_by`, `created` and `expires`. One book serves both tiers: the conventions rules here and the framework's Group 2 criteria (`API-xx`). A waiver lasts at most 14 days from `created`, which is dated the day of the approval in the approver's time zone: a date up to one day after today (UTC) is accepted for time zones ahead of UTC, and a later date fails with "more than one day after today"; it names a compensating control, and past `expires` the finding fails again. The `target` is `<spec name>:<path in the spec>` (for example `api:paths./v1/tenant-settings.put`), `src:<file>` or an action id, matched as a prefix on whole segments. Group 1 and `ENG-*` codes are never waived. CODEOWNERS makes a backend lead approve every change to the book. **An AI does not add waivers: it asks the user.**
 
 Up to `v1.3.0`, tier 1 used a separate register, `api/exceptions.yaml`, with a `review_date` and no time limit. It is no longer read: an entry left there fails the gate (exit 2) until it is moved to the waiver book.
 

@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import local_check as lc
+import project_config
 import pytest
 import report
 
@@ -192,6 +193,15 @@ def test_the_page_is_self_contained(tmp_path):
 def test_status_classes_are_single_tokens():
     assert [report.status_class(s) for s in ("PASS", "FAIL", "ERROR", "NOT RUN", "N/A")] == \
         ["pass", "fail", "error", "not-run", "na"]
+
+
+def test_the_api_11_fix_names_the_approvals_file_the_gate_reads():
+    fix = report.load_fixes()["API-11"]
+    new = project_config.FOLDER_PATHS["breaking_changes"]
+    # the new layout comes first; an older service and a configured path are named too
+    assert re.search(r"[\w./-]*breaking-changes\.yaml", fix["how"]).group(0) == new
+    assert f"`{project_config.V2_PATHS['breaking_changes']}`" in fix["how"] and "`paths.breaking_changes`" in fix["how"]
+    assert fix["example"].startswith(f"# {new},")
 
 
 # ---------- local_check writes it ----------

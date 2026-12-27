@@ -1,6 +1,6 @@
 # Measuring how well an agent writes an API (roadmap B4)
 
-Four writing tasks on the orders module (`tasks/`). An agent gets the conventions, the framework, the ontology format and one task, edits the ontology, and runs no checker: what is counted is what it writes first. `grade.py` counts the findings of `check_ontology.py` plus a rubric of what the rules demand and the checker cannot see.
+Four writing tasks on the orders module (`tasks/`). An agent gets the conventions, the framework, the ontology format and one task, edits the ontology, and runs no checker: what is counted is what it writes first. `grade.py` counts the findings of `check_ontology.py` plus a rubric of what the rules demand and the checker cannot see. A run that leaves part of its task undone is failed (`completed: false`, exit 1) and its count is not compared with the others: an untouched module would otherwise score better than a finished one with a mistake. Every saved run is completed.
 
 ```bash
 python3 eval/writing/grade.py T1 eval/writing/runs/base-T1.ontology.yaml
@@ -75,7 +75,14 @@ Then T9 and T10 again with Haiku, two more runs without the query and three with
 | T10 | 2, 2, 0 | 0, 0, 0 |
 | Total | 9 in 6 runs | 3 in 5 runs |
 
-One "with the query" run of T9 is left out: it never built the graph (4 violations). The graph refused ACM-121's `applies_to` in the first version of the rule book; the registry entry was fixed after the first round, the rule text is unchanged.
+One "with the query" run of T9 (`q2-T9`) is left out: it never built the graph (4 violations). It was left out after it ran, and the result depends on that:
+
+| Runs with the query | T9 without / with | Both tasks without / with |
+| --- | --- | --- |
+| `q2-T9` left out | 5 in 3 runs / 3 in 2 runs | 9 in 6 runs / 3 in 5 runs |
+| `q2-T9` counted | 5 in 3 runs / 7 in 3 runs | 9 in 6 runs / 7 in 6 runs |
+
+Counted, the difference nearly disappears, and on T9 the runs with the query are worse. The graph refused ACM-121's `applies_to` in the first version of the rule book; the registry entry was fixed after the first round, the rule text is unchanged.
 
 **What this shows.** B4 has a baseline for Haiku: an agent without the query makes real violations, most of them against the amendments. Sonnet 5.6 still makes none, so these tasks cannot measure the query for it. For Haiku the difference points the expected way, clearly only on T10; ACM-088 was still missed with the query on T9.
 

@@ -253,9 +253,14 @@ fixes:
     how: >-
       A segment that names a collection must be a plural noun (`/orders`). For an uncountable or singleton name that
       really is the resource (`me`, `settings`) add it to `plural_allowlist` in the api-standards config. A first
-      segment that only groups resources (`admin` in `/admin/orders`) goes in `path_prefixes` instead. Endpoints
-      that are not resources (`/health`, `/auth/login`) are a decision for the team: this is Group 1, so no waiver is
-      possible; either reshape the path (for example `/sessions`) or add the word to the allowlist on purpose.
+      segment that only groups resources (`admin` in `/admin/orders`) goes in `path_prefixes` instead. The first
+      segment after the version is checked as a resource (except a `POST`-only `search`, `/v1/search`): `POST
+      /v1/login` returning `200` fails URL-003 and MTH-003, and adding `login` to `plural_allowlist` stops URL-003
+      only, while MTH-003 still requires `201`. `plural_allowlist` names resources, not root actions. Model a login as
+      a resource you create (`POST /sessions` returning `201`, `DELETE /sessions/{session_id}` returning `204`, as in
+      `examples/auth.openapi.yaml`), or put the action under a resource: `/v1/me/logout` with `me` in
+      `plural_allowlist`, or `/v1/auth/login` with `auth` in `plural_allowlist`. Changing a released path this way is
+      a breaking change: get an approval (API-11) or put the new path under a new major version.
   URL-004:
     how: Remove the CRUD verb from the path. The method is the verb (`POST /orders`, not `/create-order`).
   URL-005:
@@ -289,11 +294,13 @@ fixes:
       Clients of this version would break (the message names the operation and the change). Do not edit the spec until
       the change is wrong: instead keep the current version as it is and put the change under a new major version next
       to it (`/v2`), or agree it with the clients and have an owner record an approval in
-      `standards/breaking-changes.yaml` (one operation, one oasdiff change id, a reason, an approver, at most 30 days).
+      `api-standards/breaking-changes.yaml` (`standards/breaking-changes.yaml` in a service set up before that folder;
+      `paths.breaking_changes` when the config sets it): one operation, one oasdiff change id, a reason, an approver, at
+      most 30 days.
       Marking it `deprecated` first does not change that. Never write that approval yourself, and never remove the operation or field the finding points at to make it go
       away: a removed operation is a breaking change too, and no waiver applies (Group 1).
     example: |
-      # standards/breaking-changes.yaml, written by an owner after the clients agreed
+      # api-standards/breaking-changes.yaml, written by an owner after the clients agreed
       approvals:
         - id: BC-001
           operation: "GET /v1/orders/{order_id}"

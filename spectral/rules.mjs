@@ -73,7 +73,7 @@ function optionsFor(config = {}) {
   const allowlist = [...(config.plural_allowlist ?? [])];
   const prefixes = [...(config.path_prefixes ?? [])];
   const cookieName = config.session_cookie_name ?? f.DEFAULT_SESSION_COOKIE_NAME;
-  return { "url-003": { allowlist, prefixes }, "url-007": { allowlist }, "url-008": { prefixes, pluralWords: allowlist }, "hdr-003": { cookieName } };
+  return { "url-003": { allowlist, prefixes }, "url-007": { allowlist }, "url-008": { allowlist, prefixes, pluralWords: allowlist }, "mth-003": { allowlist }, "hdr-003": { cookieName } };
 }
 
 // Code → function mapping with the options that apply, used by makeRuleset, tests and scripts that run without Spectral.

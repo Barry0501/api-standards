@@ -41,6 +41,7 @@ args = ap.parse_args()
 P = Probe(args.host, args.port, base=args.base, origin=args.origin, title=args.title)
 ORIGIN, USER = args.origin, args.user
 PW = args.password_file.read_text().strip()
+P.secrets.add(PW)   # the cases below send it inside arrays and strings, where no key name marks it as a password
 BASE = args.base
 HOST, PORT = args.host, args.port
 

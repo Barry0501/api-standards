@@ -10,12 +10,20 @@ jobs:
   rules:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: "22" }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: "3.12" }
-      - run: pip install pyyaml==6.* pytest==8.*
+      - name: Python dependencies (PyYAML by hash, as tools.lock pins it)
+        run: |
+          pip install --no-deps --require-hashes -r scripts/requirements.lock
+          pip install pytest==8.4.2
+
+      - name: Pinned tools (tools.lock), the Spectral a service gets
+        run: |
+          python3 scripts/toolchain.py install
+          echo "SPECTRAL=$(python3 scripts/toolchain.py paths | python3 -c 'import json,sys; print(json.load(sys.stdin)["spectral"])')" >> "$GITHUB_ENV"
 
       - name: Rule function tests (no Spectral needed)
         run: node --test spectral/test/rules.test.mjs
@@ -35,14 +43,19 @@ jobs:
       - name: Graph tests (adding a field to Order returns its rules, terms and actions; a stale graph is refused)
         run: python3 -m pytest graph/ -q
 
+      - name: Eval scorer tests (naming everything or writing nothing does not score well)
+        run: python3 -m pytest eval/test_score.py eval/writing/test_grade.py -q
+
       - name: Real Spectral — the compliant sample specs must pass
-        run: npx --yes @stoplight/spectral-cli@6 lint examples/orders.openapi.yaml examples/auth.openapi.yaml --ruleset spectral/ruleset.mjs --fail-severity warn
+        run: |
+          "$SPECTRAL" lint examples/orders.openapi.yaml examples/auth.openapi.yaml --ruleset spectral/ruleset.mjs --fail-severity warn
 
       - name: Real Spectral — the violating spec must fail
         run: |
-          if npx --yes @stoplight/spectral-cli@6 lint examples/bad.openapi.yaml --ruleset spectral/ruleset.mjs --fail-severity error; then
+          if "$SPECTRAL" lint examples/bad.openapi.yaml --ruleset spectral/ruleset.mjs --fail-severity error; then
             echo "The violating spec passed — the ruleset no longer works"; exit 1
           fi
 
       - name: The sample spec is valid OpenAPI
-        run: npx --yes @stoplight/spectral-cli@6 lint examples/orders.openapi.yaml examples/auth.openapi.yaml schemas/v1/common.yaml --ruleset spectral/oas-structure.yaml --fail-severity error
+        run: |
+          "$SPECTRAL" lint examples/orders.openapi.yaml examples/auth.openapi.yaml schemas/v1/common.yaml --ruleset spectral/oas-structure.yaml --fail-severity error

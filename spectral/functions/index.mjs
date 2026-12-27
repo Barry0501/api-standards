@@ -25,7 +25,7 @@ const ISSUED_TOKEN_FIELDS = ["access_token", "refresh_token"];
 const CRUD_VERBS = ["get", "list", "create", "add", "update", "edit", "delete", "remove"];
 const SNAKE_CASE = /^[a-z][a-z0-9_]*$/;
 const UPPER_SNAKE = /^[A-Z][A-Z0-9_]*$/;
-const MONEY_NAME = /(amount|price|fee|cost|balance|salary)$|(^|_)total$/;
+const MONEY_NAME = /(^|_)(amount|price|fee|cost|balance|salary|total)$/;
 const JOB_STATUSES = ["PENDING", "RUNNING", "SUCCEEDED", "FAILED"];
 const RESERVED_SCHEMAS = ["Id", "Timestamp", "Date", "Money", "Pagination", "CursorPagination", "ErrorDetail", "ErrorBody", "Error", "Job", "JobResponse"];
 
@@ -138,8 +138,9 @@ function paramsOf(o) {
 
 function is2xx(code) { return /^2\d\d$/.test(code); }
 
-// Classify the last segment: it is an action (not a resource) when it follows a parameter,
-// is not plural, and the path has only POST.
+// Classify the last segment: it is an action (not a resource) when the path has only POST and the segment is
+// `search`, or is not plural and follows something it acts on. Right after the version (/v1/order) it acts on nothing:
+// it names what is created.
 function isActionPath(key, item, allowlist) {
   const segs = segmentsOf(key);
   if (segs.length < 2) return false;
@@ -149,6 +150,7 @@ function isActionPath(key, item, allowlist) {
   const onlyPost = methods.length > 0 && methods.every((m) => m === "post");
   if (!onlyPost) return false;
   if (last === "search") return true;
+  if (isVersionSeg(segs[segs.length - 2])) return false;
   return !looksPlural(last, allowlist);
 }
 
@@ -273,8 +275,7 @@ export function url004NoCrudVerbs(doc) {
   const out = [];
   for (const key of Object.keys(doc?.paths ?? {})) {
     for (const s of segmentsOf(key)) {
-      const words = s.split("-");
-      if (CRUD_VERBS.includes(words[0])) out.push(res(`Segment "${s}" in "${key}" is a CRUD verb; use the HTTP method instead`, ["paths", key]));
+      if (CRUD_VERBS.includes(s)) out.push(res(`Segment "${s}" in "${key}" is a CRUD verb; use the HTTP method instead`, ["paths", key]));
     }
   }
   return out;
@@ -518,6 +519,20 @@ export function dat001SnakeCaseProperties(doc) {
   return out;
 }
 
+// A field that holds points in time: a date-time string, one of those or null, or an array of them. A boolean named
+// *_at (is_open_at) says something about a time and holds none.
+function holdsTimestamps(e) {
+  const options = e?.anyOf ?? e?.oneOf;
+  if (Array.isArray(options)) {
+    const values = options.filter((o) => !(isObj(o) && o.type === "null"));
+    return values.length > 0 && values.every((o) => holdsTimestamps(eff(o)));
+  }
+  const types = typesOf(e).filter((t) => t !== "null");
+  if (types.length !== 1) return false;
+  if (types[0] === "array") return holdsTimestamps(eff(e.items));
+  return types[0] === "boolean" || (types[0] === "string" && e.format === "date-time");
+}
+
 export function dat002Timestamp(doc) {
   const out = [];
   const seen = new WeakSet();
@@ -528,7 +543,13 @@ export function dat002Timestamp(doc) {
       }
     }, seen);
   }
-  return out;
+  // By name, as DAT-003 does for *_date: an integer or a plain string named created_at is a timestamp written wrong.
+  forEachProperty(doc, allSchemaRoots(doc), (name, e, path) => {
+    if (/_at$/.test(name) && !holdsTimestamps(e)) {
+      out.push(res(`Field "${name}" is a point in time, so it must use the Timestamp schema (a string with format date-time, RFC 3339 UTC, ending in Z)`, path));
+    }
+  });
+  return dedupe(out);
 }
 
 // Checks based on field names walk at the parent object level, so that shared schemas
@@ -550,6 +571,7 @@ export function dat003DateFields(doc) {
   const out = [];
   forEachProperty(doc, allSchemaRoots(doc), (name, e, path) => {
     if (!/_date$/.test(name)) return;
+    if (typesOf(e).includes("boolean") && typesOf(e).every((t) => t === "boolean" || t === "null")) return; // is_up_to_date
     if (!(typesOf(e).includes("string") && e.format === "date")) {
       out.push(res(`Field "${name}" is a date, so it must be a string with format date (YYYY-MM-DD)`, path));
     }
@@ -622,12 +644,17 @@ export function dat006IdString(doc) {
 export function dat007EnumUpperSnake(doc) {
   const out = [];
   const seen = new WeakSet();
-  for (const root of allSchemaRoots(doc)) {
-    walk(root.schema, root.path, (s, path) => {
-      if (!Array.isArray(s.enum)) return;
-      const bad = s.enum.filter((v) => v !== null && !(typeof v === "string" && UPPER_SNAKE.test(v)));
-      if (bad.length) out.push(res(`Enum values must be UPPER_SNAKE_CASE strings: ${bad.join(", ")}`, [...path, "enum"]));
-    }, seen);
+  const check = (s, path) => {
+    if (!Array.isArray(s.enum)) return;
+    const bad = s.enum.filter((v) => v !== null && !(typeof v === "string" && UPPER_SNAKE.test(v)));
+    if (bad.length) out.push(res(`Enum values must be UPPER_SNAKE_CASE strings: ${bad.join(", ")}`, [...path, "enum"]));
+  };
+  for (const root of allSchemaRoots(doc)) walk(root.schema, root.path, check, seen);
+  // A filter is a query parameter. The values of sort are field names, not enum values.
+  for (const o of operations(doc)) {
+    for (const { p, path } of paramsOf(o)) {
+      if (p.in === "query" && p.name !== "sort") walk(p.schema, [...path, "schema"], check, seen);
+    }
   }
   return out;
 }

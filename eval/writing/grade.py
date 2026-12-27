@@ -4,7 +4,10 @@
     python3 eval/writing/grade.py T1 path/to/orders.ontology.yaml
 
 A violation is one finding of ontology/check_ontology.py, or one rubric item that fails: the things the rules demand
-and the checker cannot see. An item that does not apply because its subject is missing counts as `done: ...` once.
+and the checker cannot see. A rubric item `done: ...` is not a violation: it says part of the task was not done
+(`not_done`), and such a run is failed (`completed: false`), so that writing nothing never scores well.
+
+Exit code: 0 the task was done (violations or not), 1 it was not, 2 the file could not be graded.
 """
 import json
 import sys
@@ -293,8 +296,17 @@ def grade(task, path):
     except (AttributeError, KeyError, TypeError) as e:
         items = [f"done: the file is not shaped as a module ({e})"]
     checker = [f"{f['rule']}: {f['target']}: {f['message']}" for f in findings]
-    return {"checker": checker, "rubric": items, "violations": len(checker) + len(items)}
+    not_done = [i for i in items if i.startswith("done:")]
+    broken = [i for i in items if not i.startswith("done:")]
+    return {"completed": not not_done, "not_done": not_done, "checker": checker, "rubric": broken,
+            "violations": len(checker) + len(broken)}
+
+
+def main(argv) -> int:
+    result = grade(argv[0], argv[1])
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 2 if "error" in result else 0 if result["completed"] else 1
 
 
 if __name__ == "__main__":
-    print(json.dumps(grade(sys.argv[1], sys.argv[2]), indent=2, ensure_ascii=False))
+    sys.exit(main(sys.argv[1:]))

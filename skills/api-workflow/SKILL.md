@@ -1,6 +1,6 @@
 ---
 name: api-workflow
-description: Use whenever you write, change or review a REST API - endpoints, routes, handlers, OpenAPI specs, request or response shapes, status codes, pagination, error codes, headers, auth or session handling. Enforces the api-standards conventions - read the rules, change the ontology (or, for APIs not generated from it, write the spec first), run the checks, have a separate agent review what machines cannot check, report honestly.
+description: Use in a repo set up for api-standards (it has api-standards/config.yaml or api-standards.config.yaml), or when the user asks for api-standards, whenever you write, change or review a REST API - endpoints, routes, handlers, OpenAPI specs, request or response shapes, status codes, pagination, error codes, headers, auth or session handling. Enforces the api-standards conventions - read the rules, change the ontology (or, for APIs not generated from it, write the spec first), run the checks, have a separate agent review what machines cannot check, report honestly.
 ---
 
 # API workflow (api-standards)
@@ -9,7 +9,7 @@ Paths here are those of a service with `api-standards/`. In a service set up bef
 
 Do every step. Skip none, even for a small change.
 
-If the repo has neither `api-standards/config.yaml` nor `api-standards.config.yaml` (set up before that folder), it has not been set up: tell the user to run `/api-standards:setup` first, and stop.
+If the repo has neither `api-standards/config.yaml` nor `api-standards.config.yaml` (set up before that folder), it has not been set up. If the user asked for api-standards, tell them to run `/api-standards:setup` first, and stop. Otherwise this skill does not apply: say so in one sentence that names `/api-standards:setup`, then do the task without the steps below.
 
 APIs are built from an ontology (the API criteria control framework, tier 2). These conventions are tier 1: what every API looks like on the wire, whether the framework's generator, an AI or a person wrote it.
 

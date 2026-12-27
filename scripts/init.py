@@ -29,6 +29,11 @@ from pathlib import Path
 
 STANDARDS = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import toolchain  # noqa: E402
+
+if __name__ == "__main__":
+    toolchain.reexec_in_venv(__file__)   # PyYAML comes from tools.lock, not from the machine
+
 import project_config  # noqa: E402
 import route_recipes  # noqa: E402
 import sync_copies  # noqa: E402

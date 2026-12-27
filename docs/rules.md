@@ -1,7 +1,7 @@
 # API Conventions — rule text
 
 > Rule text only (the version of the conventions is in the `VERSION` file); the reasons live in the source document "Conventions v1.0".
-> `Scan:` **CI** = `scripts/check.py` or the framework's tests; for `STS-003`, `RES-006`, `RES-007`, `ERR-004`, `ERR-005`, `ERR-006`, `HDR-006` and part of `HDR-003` that is
+> `Scan:` **CI** = `scripts/check.py` or the framework's tests; for `STS-003`, `RES-006`, `RES-007`, `ERR-004`, `ERR-005`, `ERR-006`, `HDR-005`, `HDR-006`, `MTH-005` and part of `HDR-003` that is
 > the stage `base.runtime`, which probes a running, disposable instance · **AI** = an agent reviewing the service's spec and code.
 > Groups and exemptions are set in `rules/registry.yaml`, not here.
 
@@ -64,6 +64,15 @@ that the segment ends in "s"; uncountable and singleton names (`me`, `settings`)
 the service's config. There is no shared list: a project declares every such name it uses. AI checks the real
 plural.
 
+CI checks the first segment after the version as a resource. `POST /v1/login` is checked as a resource named by a
+singular noun: adding `login` to `plural_allowlist` stops URL-003 only, and MTH-003 still requires `201`.
+`plural_allowlist` names resources (`me`, `settings`), not root actions. The one exception is `search`: a path that
+declares only `POST` and ends in `search` (`/v1/search`, `/v1/orders/search`) has an action as its last segment, not
+a collection. Model a login as a resource you create (`POST /sessions` returning `201`, `DELETE /sessions/{session_id}`
+returning `204`, as in `examples/auth.openapi.yaml`), or put the action under a resource (`/v1/me/logout` with `me` in
+`plural_allowlist`, `/v1/auth/login` with `auth` in `plural_allowlist`). Changing a released path this way is a
+breaking change: an API-11 approval or a new major version.
+
 A first segment that only groups resources and names none itself (`admin` in `/admin/orders`) is not a collection. The
 project declares it in `path_prefixes` of the config. CI skips it only in front of a plural collection: on its own
 (`/admin`), before an ID (`/admin/{admin_id}`) or before a singular name (`/admin/order`) it is checked. A skipped
@@ -71,9 +80,14 @@ prefix does not count as a nesting level (URL-008).
 
 <a id="url-004"></a>
 ### URL-004 No verbs for CRUD operations
-Scan: CI
+Scan: CI + AI
 
-A path MUST NOT contain the segments `get`, `list`, `create`, `add`, `update`, `edit`, `delete`, `remove`.
+A path MUST NOT contain the segments `get`, `list`, `create`, `add`, `update`, `edit`, `delete`, `remove`. A hyphenated
+segment that names an operation MUST NOT use one of these verbs either (`/get-orders`, `/create-order`); the method is
+the verb.
+
+CI: the spec stage checks whole segments only; `/v1/get-orders` passes CI. Review: that a hyphenated segment naming
+an operation uses no CRUD verb (CI does not check it).
 
 <a id="url-005"></a>
 ### URL-005 Path and query parameters use `snake_case`
@@ -94,6 +108,10 @@ Scan: CI + AI
 
 A business action that is not CRUD SHOULD be `POST /<resource>/{id}/<verb>`, the verb in kebab-case
 (`POST /orders/{order_id}/cancel`), not a `PATCH` of `status` and never a `GET`.
+
+CI applies this shape to an action after a parameter: there a singular last segment is read as the verb, and the path
+must declare `POST` only (`/v1/orders/{order_id}/cancel`). A root or collection action (`POST /v1/search`,
+`POST /v1/orders/search`) is outside this CI check; `search` on a `POST`-only path is the root action URL-003 accepts.
 
 <a id="url-008"></a>
 ### URL-008 At most 2 levels of nesting
@@ -124,6 +142,12 @@ Scan: CI
 
 A `POST` that creates a resource MUST return `201`.
 
+CI checks the first segment after the version as a resource, so a `POST` on `/v1/login` creates one and MUST return
+`201`; `plural_allowlist` does not change that. CI skips an action path (URL-007) and a last segment `search`
+(`/v1/search`, `/v1/orders/search`). To answer a login with `200`, model it as a resource (`POST /sessions` returns
+`201`, `DELETE /sessions/{session_id}` returns `204`) or as a `POST`-only action under a resource (`/v1/me/logout`
+with `me` in `plural_allowlist`, see URL-003).
+
 <a id="mth-004"></a>
 ### MTH-004 `PATCH` for partial updates, with JSON Merge Patch semantics
 Scan: AI
@@ -145,10 +169,13 @@ resource, and is not a partial update (MTH-004).
 
 <a id="mth-006"></a>
 ### MTH-006 `DELETE` returns `204`
-Scan: CI
+Scan: CI + AI
 
 A successful `DELETE` MUST return `204` with no body and no other 2xx. A resource that does not exist or was already
 deleted returns `404`.
+
+CI: the spec stage checks that a `DELETE` declares `204` and no other 2xx. Review: what the service really answers,
+`204` with no body, and `404` for a resource that does not exist or was already deleted (CI checks neither).
 
 ---
 
@@ -293,11 +320,19 @@ Scan: CI
 
 A point in time MUST be an RFC 3339 string in UTC ending in `Z` (`"2026-12-04T03:00:00Z"`): the shared `Timestamp`.
 
+CI: in request and response bodies and in `components.schemas`, the spec stage checks that every `date-time` schema has
+`pattern: Z$`, and that a field named `*_at` is such a `date-time` string, one or `null`, or an array of them (a boolean
+`*_at` holds no time and passes). This rule does not check parameters.
+
 <a id="dat-003"></a>
 ### DAT-003 Dates without a time use `YYYY-MM-DD`
 Scan: CI
 
 A date without a time MUST be a string with `format: date` (`"2026-12-04"`), no time zone.
+
+CI: in request and response bodies and in `components.schemas`, the spec stage checks that every field named `*_date`
+is a string with `format: date`, one or `null`; a boolean `*_date` (`is_up_to_date`) holds no date and passes. This
+rule does not check parameters.
 
 <a id="dat-004"></a>
 ### DAT-004 Naming of time fields
@@ -313,6 +348,12 @@ Money MUST be the shared `Money`: `{ "amount": <integer in the smallest unit>, "
 float or a formatted string. A money
 field that may be empty is `anyOf: [Money, { type: "null" }]` (DAT-008).
 
+CI: in request and response bodies and in `components.schemas`, the spec stage checks the shape, not the `$ref`. A
+field whose name ends in `amount`, `price`, `fee`, `cost`, `balance`, `salary` or `total` as a whole word (`total_fee`,
+`unit_price`; not `coffee` or `subtotal`) must be an object with an integer `amount` and a string `currency`, or
+`anyOf:` exactly that object and `{ "type": "null" }`; any object that has both `amount` and `currency` must use those
+types. This rule does not check parameters.
+
 <a id="dat-006"></a>
 ### DAT-006 IDs are opaque strings
 Scan: CI + AI
@@ -324,6 +365,9 @@ Every `id` / `*_id` field MUST be a string. Clients never parse, compare or gene
 Scan: CI
 
 Enum values MUST be `UPPER_SNAKE_CASE` strings, never numbers.
+
+CI: the spec stage checks the enums in request and response bodies, in `components.schemas` and in query parameters
+except `sort`, whose values are field names. Path and header parameters are not checked.
 
 <a id="dat-008"></a>
 ### DAT-008 `null` for empty values, `[]` for empty lists
@@ -397,10 +441,13 @@ that the handler reports every invalid field, not only the first.
 
 <a id="col-001"></a>
 ### COL-001 Every list must be paginated
-Scan: CI
+Scan: CI + AI
 
 A list endpoint MUST take `page` + `page_size`, or `cursor` + `page_size` (COL-004). `page` starts at 1; `page_size`
 declares `maximum` ≤ 50, and a larger value returns `400`, never silently capped. `page_size` MUST declare `default: 10`.
+
+CI: the spec stage checks the pagination parameters, the `maximum` and the `default` of `page_size`. Review: that `page`
+starts at 1, and that the service answers `400` to a `page_size` above the maximum (CI checks neither).
 
 <a id="col-002"></a>
 ### COL-002 Structure of `pagination`
@@ -410,10 +457,13 @@ A page-based list's `pagination` MUST require `page`, `page_size`, `total_items`
 
 <a id="col-003"></a>
 ### COL-003 Sorting via the `sort` parameter
-Scan: CI
+Scan: CI + AI
 
 Sorting MUST use `sort=-created_at,name`: `-` descending, no sign ascending, `+` forbidden, no `sort_by` / `order`.
 Allowed fields are declared via `enum` / `pattern`; an unknown field returns `400`.
+
+CI: the spec stage checks the parameter names, that `sort` declares an `enum` or `pattern`, and that neither allows `+`.
+Review: that the service sorts as `sort` says and answers `400` to an unknown field (CI checks neither).
 
 <a id="col-004"></a>
 ### COL-004 Cursor pagination for infinite-scroll lists

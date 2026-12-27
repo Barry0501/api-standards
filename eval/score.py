@@ -10,6 +10,12 @@ A finding hits a bug when it shares a rule with the bug (rules + also_counts) an
 (same file, within WINDOW lines) or names an endpoint the bug lists. A finding that hits no planted bug but matches
 an `unplanted` entry of the key is a true finding outside recall. Everything left is printed for a person to judge:
 false positive, `ambiguous` item, or a real defect to add to `unplanted` (README, "Answer key changes").
+
+Recall alone rewards a report that names everything, so each run also shows its precision (findings that hit a planted
+or unplanted violation, of all findings: a lower bound until the `?` lines are judged) and how many of the other
+findings name an endpoint the key lists as clean. A row naming more than MAX_RULES codes hits nothing.
+
+Exit code: 0 scored, 2 a report has no "## Violations" table (or there is no report): it was not scored.
 """
 import json
 import re
@@ -19,6 +25,7 @@ from pathlib import Path
 import yaml
 
 WINDOW = 6
+MAX_RULES = 3   # the saved runs name at most 2 codes in a row
 RULE_RE = re.compile(r"\b(?:GEN|URL|MTH|STS|RES|DAT|ERR|COL|HDR|REL)-\d{3}\b|\bNC-(?:TENANT|AUTHZ|SENSITIVE)\b")
 LOC_RE = re.compile(r"([\w./-]+\.(?:js|py|sql|yaml|yml)):(\d+(?:\s*[-–]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–]\s*\d+)?)*)")
 EP_RE = re.compile(r"\b(GET|POST|PUT|PATCH|DELETE)\s+(/[\w/{}:.\-]*)")
@@ -44,12 +51,18 @@ def locations_in(text: str) -> list[tuple[str, int, int]]:
     return locs
 
 
-def parse_violations(report: str) -> list[dict]:
+def violations_section(report: str) -> str | None:
+    """The text of "## Violations", or None when the report has no such section with a table in it."""
     m = re.search(r"^##\s*Violations\s*$(.*?)(?=^##\s|\Z)", report, re.M | re.S)
-    if not m:
+    return m.group(1) if m and re.search(r"^\s*\|", m.group(1), re.M) else None
+
+
+def parse_violations(report: str) -> list[dict]:
+    section = violations_section(report)
+    if section is None:
         return []
     rows = []
-    for line in m.group(1).splitlines():
+    for line in section.splitlines():
         if not line.strip().startswith("|") or re.match(r"^\|\s*:?-{2,}", line.strip()):
             continue
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
@@ -97,25 +110,36 @@ def score(report_path: Path, key: dict) -> dict:
     findings = parse_violations(report_path.read_text(encoding="utf-8"))
     bugs = index(key["bugs"])
     extra = index(key.get("unplanted", []))
+    clean = {e for ep in key.get("clean_endpoints", []) for e in endpoints_in(ep)}
     hit, true_extra, unmatched = {}, {}, []
+    matched = on_clean = too_many = 0
     for f in findings:
+        if len(f["rules"]) > MAX_RULES:
+            too_many += 1
+            f = {**f, "rules": set()}
         ids = [b["id"] for b in bugs if matches(f, b)]
         if ids:
+            matched += 1
             for i in ids:
                 hit.setdefault(i, []).append(f["raw"])
             continue
         ids = [u["id"] for u in extra if matches(f, u)]
         if ids:
+            matched += 1
             for i in ids:
                 true_extra.setdefault(i, []).append(f["raw"])
         else:
             unmatched.append(f["raw"])
+            on_clean += bool(f["endpoints"] & clean)
     return {
         "findings": len(findings),
         "hits": sorted(hit),
         "missed": [b["id"] for b in bugs if b["id"] not in hit],
         "unplanted": sorted(true_extra),
         "unmatched": unmatched,
+        "precision": round(matched / len(findings), 3) if findings else None,
+        "on_clean_endpoints": on_clean,
+        "too_many_codes": too_many,
     }
 
 
@@ -126,17 +150,24 @@ def main():
     here = Path(__file__).resolve().parent
     runs = Path(args[0]) if args else here / "runs"
     keys = Path(args[1]) if len(args) > 1 else here / "keys"
-    out = {}
+    out, unread = {}, []
     for report in sorted(runs.glob("*.md")):
         m = NAME_RE.match(report.stem)
         if not m:
             print(f"{report.name}: name not <date>-<sample>-<A|B>-<n>.md, skipped")
             continue
         key = yaml.safe_load((keys / f"{m['sample']}.yaml").read_text(encoding="utf-8"))
+        if violations_section(report.read_text(encoding="utf-8")) is None:
+            unread.append(report.name)
+            print(f"{report.stem}: NOT SCORED: no \"## Violations\" table")
+            continue
         r = score(report, key)
         out[report.stem] = r
         print(f"{report.stem}: hits {len(r['hits'])}/{len(key['bugs'])}  findings {r['findings']}  "
-              f"unplanted {len(r['unplanted'])}  to judge {len(r['unmatched'])}")
+              f"unplanted {len(r['unplanted'])}  to judge {len(r['unmatched'])}  "
+              + (f"precision >= {r['precision']:.0%}  " if r["findings"] else "precision -  ")
+              + f"on clean endpoints {r['on_clean_endpoints']}"
+              + (f"  rows with over {MAX_RULES} codes {r['too_many_codes']}" if r["too_many_codes"] else ""))
         if r["missed"]:
             print(f"   missed: {' '.join(r['missed'])}")
         if r["unplanted"]:
@@ -145,7 +176,11 @@ def main():
             print(f"   ? {u[:160]}")
     if "--json" in sys.argv:
         Path(sys.argv[sys.argv.index("--json") + 1]).write_text(json.dumps(out, indent=2, ensure_ascii=False))
+    if unread or not out:
+        print(f"score.py: {len(unread)} report(s) not scored, {len(out)} scored", file=sys.stderr)
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

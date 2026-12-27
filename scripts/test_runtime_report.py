@@ -3,6 +3,8 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
+import pytest
+
 import probe_lib
 import runtime_report
 
@@ -203,3 +205,60 @@ def test_a_second_probe_appends_to_the_same_result_file(tmp_path):
     data = q.save(out, append=True)
     assert len(data["log"]) == len(first["log"]) + 1 and data["log"][-1]["i"] == len(first["log"])
     assert data["results"][-1]["xid"] == len(first["log"]) and data["meta"]["title"] == "Shop API + Second"
+
+
+class Echo(BaseHTTPRequestHandler):
+    """Sends the request body back inside an error message, as a careless API would."""
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        sent = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+        body = json.dumps({"error": {"code": "INVALID_REQUEST", "message": sent, "details": []}}).encode()
+        self.send_response(400)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+PW = 'FAKE-"pass word"-123'
+SHAPES = {
+    "array of values": json.dumps(["admin", PW]),
+    "string": json.dumps(PW),
+    "not JSON": f"username=admin&pw={PW}",
+    "form encoded": "username=admin&pw=FAKE-%22pass+word%22-123",
+    "broken JSON": '{"pw": ' + json.dumps(PW),
+}
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_a_declared_secret_is_hidden_in_every_shape(tmp_path, shape):
+    srv = HTTPServer(("127.0.0.1", 0), Echo)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        p = probe_lib.Probe("127.0.0.1", srv.server_port, secrets=[PW])
+        st, hd, j, b = p.call("POST", "/login", raw=SHAPES[shape].encode())
+        p.common("POST /login", st, hd, j, b)
+        p.save(tmp_path / "r.json")
+    finally:
+        srv.shutdown()
+    saved = (tmp_path / "r.json").read_text()
+    assert "pass word" not in saved and "pass+word" not in saved
+    assert "***" in p.log[-1]["req_body"]
+
+
+@pytest.mark.parametrize("raw", [
+    json.dumps({"user": {"password": "FAKE-123", "name": "n"}}),
+    json.dumps([{"client_secret": "FAKE-123", "name": "n"}]),
+    "name=n&password=FAKE-123",
+])
+def test_a_nested_or_form_password_is_hidden_without_being_declared(raw):
+    shown = probe_lib.Probe._show_request(raw.encode())
+    assert "FAKE-123" not in shown and "n" in shown
+
+
+def test_the_session_of_the_probe_is_hidden_and_ordinary_values_stay():
+    p = probe_lib.Probe("127.0.0.1", 1, secrets=["", None])
+    p.cookie, p.bearer = "__Host-s=FAKE-cookie-value", "FAKE-bearer-value"
+    shown = p._show_request(json.dumps(["FAKE-cookie-value", "FAKE-bearer-value", "order"]).encode(), p._secrets())
+    assert "FAKE" not in shown and "order" in shown

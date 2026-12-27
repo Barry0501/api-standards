@@ -391,3 +391,195 @@ test("DAT-005: a money field may be null, and only that way", () => {
   assert.equal(count({ anyOf: [money, { type: "number" }] }), 1);
   assert.equal(count({ anyOf: [{ type: "number" }, { type: "null" }] }), 1);
 });
+
+// one rule over one schema, as a component: the messages
+function onSchema(id, properties) {
+  const rule = RULE_FUNCTIONS.find((r) => r.id === id);
+  return rule.fn({ openapi: "3.1.0", components: { schemas: { A: { type: "object", properties } } } }, rule.options).map((r) => r.message);
+}
+
+test("DAT-002: a field named *_at is a timestamp in UTC", () => {
+  const stamp = { type: "string", format: "date-time", pattern: "Z$" };
+  const bad = {
+    integer: { type: "integer" }, "plain string": { type: "string" }, date: { type: "string", format: "date" },
+    "nullable string": { type: ["string", "null"] }, untyped: {}, "array of integers": { type: "array", items: { type: "integer" } },
+    "string or number": { anyOf: [stamp, { type: "number" }] }, "no Z$": { type: "string", format: "date-time" },
+  };
+  for (const [label, schema] of Object.entries(bad)) assert.equal(onSchema("dat-002", { created_at: schema }).length, 1, label);
+  const good = {
+    timestamp: stamp, "nullable timestamp": { ...stamp, type: ["string", "null"] }, "anyOf null": { anyOf: [stamp, { type: "null" }] },
+    "allOf timestamp": { allOf: [stamp] }, "array of timestamps": { type: "array", items: stamp }, flag: { type: "boolean" },
+  };
+  for (const [label, schema] of Object.entries(good)) assert.deepEqual(onSchema("dat-002", { created_at: schema }), [], label);
+  assert.deepEqual(onSchema("dat-002", { format: { type: "string" }, seat: { type: "integer" } }), [], "other names");
+});
+
+test("DAT-007: the enum of a query parameter is checked, sort aside", () => {
+  const rule = RULE_FUNCTIONS.find((r) => r.id === "dat-007");
+  const run = (parameters, shared = []) => rule.fn({ openapi: "3.1.0", paths: { "/v1/orders": { parameters: shared, get: { parameters, responses: {} } } } });
+  const q = (name, schema, place = "query") => ({ name, in: place, schema });
+  const lower = { type: "string", enum: ["pending", "paid"] };
+  assert.deepEqual(run([q("status", lower)]).map((r) => r.path.join("/")), ["paths//v1/orders/get/parameters/0/schema/enum"]);
+  assert.equal(run([q("status", { type: "array", items: lower })]).length, 1, "several values");
+  assert.equal(run([q("priority", { type: "integer", enum: [1, 2] })]).length, 1, "numbers");
+  assert.equal(run([], [q("status", lower)]).length, 1, "a parameter of the path item");
+  assert.deepEqual(run([q("status", { type: "string", enum: ["PENDING", "PAID"] })]), []);
+  assert.deepEqual(run([q("sort", { type: "string", enum: ["created_at", "-created_at"] })]), [], "sort names fields");
+  assert.deepEqual(run([q("Accept-Language", { type: "string", enum: ["vi"] }, "header")]), [], "not a filter");
+});
+
+test("URL-003, MTH-003: an the segment right after the version is no action", () => {
+  const run = (id, paths, config) => {
+    const rule = makeRuleFunctions(config).find((r) => r.id === id);
+    const doc = { openapi: "3.1.0", paths: Object.fromEntries(paths.map((p) => [p, { post: { responses: { "200": {} } } }])) };
+    return rule.fn(doc, rule.options).map((r) => r.path[1]);
+  };
+  for (const id of ["url-003", "mth-003"]) {
+    assert.deepEqual(run(id, ["/v1/order"]), ["/v1/order"], `${id}: the version is no resource, so this creates one`);
+    const actions = ["/v1/orders/{order_id}/cancel", "/v1/orders/search", "/v1/orders/export"];
+    assert.deepEqual(run(id, actions), [], `${id}: actions on an item and on a collection`);
+  }
+  assert.deepEqual(run("url-003", ["/v1/me/logout"], { plural_allowlist: ["me"] }), [], "an action on a declared name");
+});
+
+test("MTH-003, URL-008: a name in plural_allowlist is a resource, not an action", () => {
+  const run = (id, path, config) => {
+    const rule = makeRuleFunctions(config).find((r) => r.id === id);
+    return rule.fn({ openapi: "3.1.0", paths: { [path]: { post: { responses: { "200": {} } } } } }, rule.options).length;
+  };
+  const config = { plural_allowlist: ["feedback"] };
+  assert.equal(run("mth-003", "/v1/orders/{order_id}/feedback", config), 1, "POST creates feedback: 201");
+  assert.equal(run("mth-003", "/v1/orders/{order_id}/feedback", {}), 0, "not declared: an action");
+  assert.equal(run("url-008", "/v1/orders/{order_id}/items/{item_id}/feedback", config), 1, "a third level");
+  assert.equal(run("url-008", "/v1/orders/{order_id}/items/{item_id}/approve", config), 0, "an action is no level");
+});
+
+test("URL-004: a CRUD verb is a whole segment", () => {
+  const rule = RULE_FUNCTIONS.find((r) => r.id === "url-004");
+  const run = (path) => rule.fn({ openapi: "3.1.0", paths: { [path]: {} } }).length;
+  for (const p of ["/v1/add", "/v1/orders/update", "/v1/orders/{order_id}/delete", "/v1/list"]) assert.equal(run(p), 1, p);
+  for (const p of ["/v1/add-ons", "/v1/update-logs", "/v1/addresses", "/v1/editors"]) assert.equal(run(p), 0, p);
+});
+
+test("DAT-003, DAT-005: a boolean is no date, and a money word is a whole word", () => {
+  assert.equal(onSchema("dat-003", { ship_date: { type: "string" } }).length, 1);
+  assert.equal(onSchema("dat-003", { ship_date: { type: "integer" } }).length, 1);
+  for (const type of ["boolean", ["boolean", "null"]]) assert.deepEqual(onSchema("dat-003", { is_up_to_date: { type } }), [], String(type));
+  for (const name of ["fee", "total_fee", "unit_price", "total", "grand_total", "base_salary", "cost"]) {
+    assert.equal(onSchema("dat-005", { [name]: { type: "integer" } }).length, 1, name);
+  }
+  for (const name of ["coffee", "toffee", "subtotal", "committee_balances"]) {
+    assert.deepEqual(onSchema("dat-005", { [name]: { type: "string" } }), [], name);
+  }
+});
+
+// ---------- every finding a rule can give beyond its first ----------
+// The tests above and the canary only ask that each rule code fires at least once, so a lost branch of a code went
+// unnoticed: one violating and one valid case for each, with the exact path and message.
+const findingsOf = (id, doc) => {
+  const rule = makeRuleFunctions().find((r) => r.id === id);
+  return rule.fn({ openapi: "3.1.0", ...doc }, rule.options).map((r) => [r.path.join("/"), r.message]);
+};
+
+const json = (schema) => ({ content: { "application/json": { schema } } });
+const obj = (properties, required = Object.keys(properties)) => ({ type: "object", required, properties });
+const str = { type: "string" };
+const q = (name, schema = str) => ({ name, in: "query", schema });
+const paths = (path, item) => ({ paths: { [path]: item } });
+const get = (op, path = "/v1/orders") => paths(path, { get: { responses: {}, ...op } });
+const response = (code, r, extra = {}) => get({ responses: { [code]: r }, ...extra });
+const component = (properties) => ({ components: { schemas: { A: obj(properties) } } });
+
+const PAGE_SIZE = { type: "integer", maximum: 50, default: 10 };
+const list = (params, pagination = obj({ page_size: str, next_cursor: { type: ["string", "null"] }, has_more: str })) =>
+  get({ parameters: params, responses: { "200": json(obj({ data: { type: "array", items: { type: "object" } }, pagination })) } });
+const paged = (size) => list([q("page"), q("page_size", size)], obj({ page: str }));
+
+const LIST_200 = "paths//v1/orders/get/responses/200";
+const SCHEMA_200 = `${LIST_200}/content/application/json/schema`;
+const PARAM = "paths//v1/orders/get/parameters";
+
+const money = (amount) => component({ paid: obj({ amount: { type: amount }, currency: str }) });
+const bearer = { components: { securitySchemes: { B: { type: "http", scheme: "bearer" } } } };
+const secured = (security, extra = {}) => ({ ...bearer, security: [{ B: [] }], ...get({ security }), ...extra });
+const versioned = (headers) => paths("/v1/orders/{order_id}", { get: { responses: { "200": { headers, ...json(obj({ data: obj({ version: str }) })) } } } });
+const body = (media) => paths("/v1/orders", { post: { requestBody: { content: { [media]: {} } }, responses: {} } });
+
+// [label, rule, violating document, its path, its message, valid document]
+const CASES = [
+  ["a top level array", "res-001",
+    response("400", json({ type: "array" })), "paths//v1/orders/get/responses/400/content/application/json/schema",
+    "Response 400 must not return an array at the top level", response("400", json(obj({ error: str })))],
+  ["a key next to data", "res-001",
+    response("200", json(obj({ data: str, extra: str }))), `${SCHEMA_200}/properties/extra`,
+    "Key \"extra\" is not allowed at the top level of a response", response("200", json(obj({ data: str, meta: str })))],
+  ["a date without _date", "dat-004",
+    component({ birthday: { type: "string", format: "date" } }), "components/schemas/A/properties/birthday",
+    "Date \"birthday\" should have the suffix _date", component({ birth_date: { type: "string", format: "date" } })],
+  ["money of the wrong types", "dat-005",
+    money("number"), "components/schemas/A/properties/paid",
+    "Money must have an integer amount and a string currency", money("integer")],
+  ["a numeric ID parameter", "dat-006",
+    get({ parameters: [q("owner_id", { type: "integer" })] }), `${PARAM}/0/schema`,
+    "ID parameter \"owner_id\" must be a string", get({ parameters: [q("owner_id")] })],
+  ["a nullable list", "dat-008",
+    response("200", json(obj({ data: { type: ["array", "null"] } }))), `${SCHEMA_200}/properties/data`,
+    "List \"data\" must not be null; use []", response("200", json(obj({ data: { type: "array" } })))],
+  ["page_size without maximum", "col-001",
+    paged({ type: "integer", default: 10 }), `${PARAM}/1/schema`,
+    "page_size must declare a maximum of no more than 50", paged(PAGE_SIZE)],
+  ["page_size above 50", "col-001",
+    paged({ ...PAGE_SIZE, maximum: 100 }), `${PARAM}/1/schema`,
+    "page_size must declare a maximum of no more than 50", paged({ ...PAGE_SIZE, maximum: 20 })],
+  ["page_size without default", "col-001",
+    paged({ type: "integer", maximum: 50 }), `${PARAM}/1/schema`, "page_size must have default: 10", paged(PAGE_SIZE)],
+  ["page on a cursor list", "col-004",
+    list([q("cursor"), q("page_size", PAGE_SIZE), q("page")]), `${PARAM}/2/name`,
+    "A cursor-paginated list must not also take page", list([q("cursor"), q("page_size", PAGE_SIZE)])],
+  ["cursor pagination without has_more", "col-004",
+    list([q("cursor"), q("page_size", PAGE_SIZE)], obj({ page_size: str, next_cursor: { type: ["string", "null"] } })), LIST_200,
+    "Cursor pagination must include page_size, next_cursor, has_more (missing: has_more); use $ref CursorPagination",
+    list([q("cursor"), q("page_size", PAGE_SIZE)])],
+  ["sort without a whitelist", "col-003",
+    get({ parameters: [q("sort")] }), `${PARAM}/0/schema`, "The sort parameter must declare a whitelist via pattern or enum",
+    get({ parameters: [q("sort", { type: "string", pattern: "^-?name$" })] })],
+  ["a sort pattern that allows +", "col-003",
+    get({ parameters: [q("sort", { type: "string", pattern: "^[+-]?name$" })] }), `${PARAM}/0/schema/pattern`,
+    "The sort parameter must not allow \"+\"", get({ parameters: [q("sort", { type: "string", pattern: "^-?name$" })] })],
+  ["a sort enum with +", "col-003",
+    get({ parameters: [q("sort", { type: "string", enum: ["+name"] })] }), `${PARAM}/0/schema`,
+    "The sort parameter must not allow \"+\"", get({ parameters: [q("sort", { type: "string", enum: ["-name"] })] })],
+  ["a form request body", "hdr-002",
+    body("application/x-www-form-urlencoded"), "paths//v1/orders/post/requestBody/content/application/x-www-form-urlencoded",
+    "Request bodies must use application/json (or multipart/form-data for file uploads), not \"application/x-www-form-urlencoded\"",
+    body("multipart/form-data")],
+  ["no default security", "hdr-003",
+    { ...bearer, paths: {} }, "security", "A default security requirement must be declared for the whole API",
+    { ...bearer, security: [{ B: [] }], paths: {} }],
+  ["an operation that asks for an unknown scheme", "hdr-003",
+    secured([{ Other: [] }]), "paths//v1/orders/get/security",
+    "Each security requirement must name exactly one scheme, the session cookie or the bearer token; list both to accept either",
+    secured([{ B: [] }])],
+  ["a versioned GET without ETag", "hdr-005",
+    versioned({}), "paths//v1/orders/{order_id}/get/responses/200", "Resources with a version must return the ETag header on GET",
+    versioned({ ETag: {} })],
+  ["201 without Location", "hdr-007",
+    response("201", {}), "paths//v1/orders/get/responses/201", "Response 201 should have the Location header",
+    response("201", { headers: { Location: {} } })],
+  ["429 without Retry-After", "hdr-007",
+    response("429", {}), "paths//v1/orders/get/responses/429", "Response 429 should have the Retry-After header",
+    response("429", { headers: { "Retry-After": {} } })],
+  ["503 without Retry-After", "hdr-007",
+    response("503", {}), "paths//v1/orders/get/responses/503", "Response 503 should have the Retry-After header",
+    response("503", { headers: { "Retry-After": {} } })],
+  ["a custom request header", "hdr-008",
+    get({ parameters: [{ name: "X-Tenant", in: "header", schema: str }] }), `${PARAM}/0/name`,
+    "Header \"X-Tenant\" is not part of the conventions", get({ parameters: [{ name: "If-Match", in: "header", schema: str }] })],
+];
+
+for (const [label, id, bad, path, message, good] of CASES) {
+  test(`${id.toUpperCase()}: ${label}`, () => {
+    assert.deepEqual(findingsOf(id, bad), [[path, message]]);
+    assert.deepEqual(findingsOf(id, good), []);
+  });
+}
