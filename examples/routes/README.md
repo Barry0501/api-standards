@@ -35,11 +35,17 @@ Run every command from the service root. A service set up before the `api-standa
 ## Things to know
 
 - **The Axum recipe reads source, it does not run the app.** It reads `.route(path, methods)` where the path is a
-  string, a `const` of the same file or `format!` of such constants; `merge` is fine. It fails, naming file and line, on
+  string, a `const` of the same file or `format!` of such constants; `merge` is fine. One `nest` is read when every
+  `.route` and `.merge` of the source is inside what it nests (a `let` of the same function, `name()` of the same file,
+  `module::name()` returns, each used there once). It fails, naming file and line, on any other
   `nest`, `nest_service`, `route_service`, `any`, `on`, `routes!`, `api_route`, `typed_*`, a path held in a variable or
   imported, or a method router built by a function: a route list with a hole in it would look like full coverage. A
   macro of another crate that adds routes in a way it does not recognise is not seen, so compare the count once. It
   leaves out `#[cfg(test)]` code and a crate's `tests/`, `benches/`, `examples/` and `target/` folders.
+- **What a list with a `nest` does not prove.** The recipe compares names in the text; it does not follow values as
+  Rust does. A router it takes to be only under the prefix may also be served without it (a legacy alias), and then the
+  unprefixed routes are missing from the list. A test in the service closes this: call every path of the spec without
+  the prefix and expect `404`.
 - **Build the router without starting the service.** The Go recipes call the same registration functions as `main`
   with zero-value deps: registering a route stores it and never calls the handler. The Node and Python recipes import
   the app; importing it must not open a database connection or call `listen()`. If it does, split the app factory

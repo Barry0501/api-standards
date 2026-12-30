@@ -121,9 +121,29 @@ def spec_candidates(root: Path, files: list[str]) -> tuple[list[str], list[str]]
     return found, broken
 
 
+# A rule book by its name: a folder or a Markdown file called api-design, API_CONVENTIONS, api-guidelines, ...
+RULE_BOOK = re.compile(r"((rest|http)[-_ ]?)?api([-_ ]?(design|standards?|conventions?|guidelines?|rules|style|guide))+"
+                       r"([-_ ]?v\d+)?", re.I)
+IN_API_FOLDER = {"design", "conventions", "standards", "guidelines"}   # docs/api/<one of these>.md
+
+
 def own_standard(files: list[str]) -> list[str]:
+    listed = set(files)
+    # a copy or checkout of api-standards itself, wherever it sits
+    kit = [d for f in files for d in Path(f).parents if d.name == project_config.FOLDER
+           and {(d / "VERSION").as_posix(), (d / "config.yaml").as_posix()} & listed]
+    kit += [Path(f).parents[1] for f in files if f.endswith("/rules/registry.yaml")
+            and (Path(f).parents[1] / "VERSION").as_posix() in listed]
+
+    def rule_book(f: str) -> bool:
+        path = Path(f)
+        return (path.suffix.lower() in (".md", ".mdx") and path.parts[0] != project_config.FOLDER
+                and ("src" not in path.parts or "docs" in path.parts) and not set(kit) & set(path.parents)
+                and (any(RULE_BOOK.fullmatch(part) for part in (*path.parts[:-1], path.stem))
+                     or (path.parent.name.lower() == "api" and path.stem.lower() in IN_API_FOLDER)))
+
     return [f for f in files if f == ".api-check.json" or re.fullmatch(r"\.spectral\.(ya?ml|json|js|mjs)", f)
-            or f.startswith("standard/rules/")]
+            or f.startswith("standard/rules/") or rule_book(f)]
 
 
 def ontology_files(files: list[str]) -> list[str]:

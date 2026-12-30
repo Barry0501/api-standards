@@ -178,6 +178,34 @@ def test_scan_reports_evidence_that_breaks_the_conventions(tmp_path):
     assert inv["sources"]["standards"]["own_standard"] == [".api-check.json", "standard/rules/errors.yaml"]
 
 
+@pytest.mark.parametrize("name", ["docs/api-design/rules.md", "docs/API_CONVENTIONS.md", "api-guidelines/errors.md",
+                                  "docs/api-style-guide.md",
+                                  "docs/api-design-rules.md", "docs/rest-api-guidelines.md",
+                                  "docs/api-standards.mdx", "docs/api-standards/rules.md",
+                                  "docs/api/conventions.md", "docs/API Design.md", "docs/http-api-guidelines.md",
+                                  "docs/api-design-v2.md", "src/docs/api-design.md"])
+def test_a_rule_book_in_the_docs_is_an_api_standard_of_its_own(tmp_path, name):
+    code, inv, said = scan(project(tmp_path, {name: "# rules\n"}))
+    assert code == 0, said
+    assert inv["sources"]["standards"]["own_standard"] == [name]
+    assert "own-standard" in ask(tmp_path)
+
+
+def test_other_docs_and_the_kits_own_files_are_not_a_standard_of_the_service(tmp_path):
+    root = project(tmp_path, {"docs/specs/orders.md": "# orders\n", "docs/api-design-review-notes.md": "x\n",
+                              "docs/rules.md": "# business rules\n", "api-standards/api-conventions.md": "x\n",
+                              "api-design/logo.svg": "<svg/>",
+                              "src/api_rules/README.md": "x\n", "tools/api-standards/VERSION": "v1\n",
+                              "tools/api-standards/docs/rules.md": "x\n",
+                              "tools/api-design-standard/VERSION": "v1\n",
+                              "tools/api-design-standard/rules/registry.yaml": "version: 1\n",
+                              "tools/api-design-standard/docs/rules.md": "x\n",
+                              "tools/api-design-standard/AGENTS.md": "x\n"})
+    code, inv, said = scan(root)
+    assert code == 0, said
+    assert inv["sources"]["standards"]["own_standard"] == []
+
+
 # ---------- the owner's questions and answers ----------
 
 CONFLICT = {"api/openapi.yaml": PROBLEM_SPEC, ".api-check.json": "{}"}
