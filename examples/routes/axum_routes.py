@@ -8,10 +8,13 @@ Copy to api-standards/print-routes/print_routes.py and name the source folders t
 Axum has no route table to ask at run time, so this reads the source: every `.route(path, method_router)`, where the
 path is a string literal, a `const` of the same file (the one Rust would see there) or `format!` of such constants.
 `merge` adds nothing to a path, so merged routers need no following. Routes behind an `if` are listed: they are part
-of the API. Code under `#[cfg(test)]`, a crate's `tests/`, `benches/`, `examples/` and `target/` (the folders next to
+of the API. One `.nest(prefix, router)` is read, when every `.route` and `.merge` of the source is inside what it
+nests: written in the argument, in a `let` of the same function it names, or in what a function those call returns
+(`name()` of the same file, `module::name()`), each used there and nowhere else. The prefix then goes before every
+path. Code under `#[cfg(test)]`, a crate's `tests/`, `benches/`, `examples/` and `target/` (the folders next to
 its Cargo.toml) and hidden folders is left out.
 
-It never guesses. What it cannot read (nest, nest_service, route_service, any, on, routes!, api_route, typed_*, a
+It never guesses. What it cannot read (any other nest, nest_service, route_service, any, on, routes!, api_route, typed_*, a
 path held in a variable or imported, a method router built by a function) is named with its file and line, and the
 command fails. Routes added by a macro of another crate that looks like none of these are not seen.
 """
@@ -343,15 +346,195 @@ def methods_of(expr: list[Token], line: int) -> list[str]:
     return found
 
 
-def read_file(path: Path, source: str) -> tuple[list[dict], list[tuple[int, str]], list[str]]:
-    routes, problems = [], []
+class Source(NamedTuple):
+    path: Path
+    toks: list
+    scope: list
+    consts: tuple
+    bodies: dict          # fn name -> [(index of `{`, index after `}`)]
+    test_modules: list
+
+
+def bodies(toks: list[Token]) -> dict:
+    found: dict = {}
+    for i, t in enumerate(toks[:-1]):
+        if t.text != "fn" or toks[i + 1].kind != "ident":
+            continue
+        j = i + 2
+        while j < len(toks) and toks[j].text not in ("{", ";"):
+            j = close_of(toks, j) + 1 if toks[j].text in ("(", "[") else j + 1
+        if j < len(toks) and toks[j].text == "{":
+            found.setdefault(toks[i + 1].text, []).append((j, close_of(toks, j) + 1))
+    return found
+
+
+def parse(path: Path, source: str) -> Source:
+    toks, test_modules = strip_tests(tokens(source))
+    scope = scopes(toks)
+    modules = {i for i, t in enumerate(toks) if t.text == "{" and i >= 2 and toks[i - 2].text == "mod"}
+    consts = constants(toks, scope), imports(toks, scope), modules
+    return Source(path, toks, scope, consts, bodies(toks), test_modules)
+
+
+def let_bindings(src: Source, start: int, end: int) -> dict:
+    """name -> the token ranges every `let name = ..;` of a function body gives it."""
+    toks, found = src.toks, {}
+    for i in range(start, end):
+        if toks[i].text != "let":
+            continue
+        j = i + 2 if toks[i + 1].text == "mut" else i + 1
+        name = toks[j].text
+        while j < end and toks[j].text not in ("=", ";"):
+            j += 1
+        k = j
+        while k < end and toks[k].text != ";":
+            k = close_of(toks, k) + 1 if toks[k].text in ("(", "[", "{") else k + 1
+        found.setdefault(name, []).append((j + 1, k))
+    return found
+
+
+def module_name(path: Path) -> str:
+    return path.parent.name if path.name == "mod.rs" else path.stem
+
+
+def returned(toks: list[Token], start: int, end: int) -> tuple[int, int]:
+    """The range of what a function body returns: what follows its last statement."""
+    i = tail = start + 1
+    while i < end - 1:
+        if toks[i].text == ";":
+            tail = i + 1
+        elif toks[i].text in ("(", "[", "{"):
+            after = close_of(toks, i) + 1
+            if toks[i].text == "{" and after < end - 1 and toks[after].kind == "ident" and toks[after].text != "else":
+                tail = after   # a block used as a statement: `if .. { .. }`
+            i = after
+            continue
+        i += 1
+    return tail, end - 1
+
+
+class NotProven(Exception):
+    """Something behind the nest may also be served somewhere else, or is not part of what is returned."""
+
+
+def used_once(src: Source, body: tuple, name: str) -> None:
+    toks = src.toks
+    uses = sum(1 for i in range(*body) if toks[i].text == name and toks[i - 1].text not in (".", "::", "let")
+               and [t.text for t in toks[i - 2:i]] != ["let", "mut"] and toks[i + 1].text != "::")
+    if uses != 1:
+        raise NotProven
+
+
+def imported(src: Source, name: str) -> bool:
+    """Whether a `use` brings the function itself in, under its own name or another."""
+    toks = src.toks
+    for i, t in enumerate(toks):
+        if t.text != "use" or t.kind != "ident":
+            continue
+        j = i + 1
+        while j + 1 < len(toks) and toks[j].text != ";":
+            if toks[j].text == name and toks[j + 1].text != "::":
+                return True
+            j += 1
+    return False
+
+
+def called_once(sources: list[Source], home: Source, name: str) -> None:
+    """One use of the function `name` of `home` in the whole source, called or not; a use that cannot be placed
+    refuses."""
+    uses = 0
+    modules = {module_name(s.path) for s in sources}
+    for s in sources:
+        if imported(s, name):
+            raise NotProven
+        for i, t in enumerate(s.toks):
+            if t.text != name or t.kind != "ident":
+                continue
+            before = s.toks[i - 1].text if i else ""
+            after = [x.text for x in s.toks[i + 1:i + 3]]
+            if before in ("fn", "mod", ".") or (after[:1] == ["::"] and after[1:] != ["<"]):
+                continue   # its definition, a field or method, or a module of that name
+            if before == "::":
+                if s.toks[i - 2].text not in modules:
+                    raise NotProven
+                uses += s.toks[i - 2].text == module_name(home.path)
+            else:
+                if name not in s.bodies:
+                    raise NotProven
+                uses += s is home
+    if uses != 1:
+        raise NotProven
+
+
+def held_by(sources: list[Source], src: Source, argument: tuple, body: tuple) -> list:
+    """The (file, token range)s whose routes are served under the nest: its argument, the `let`s it names and what
+    the functions it calls return, each used there and nowhere else."""
+    todo, held = [(src, argument, body)], []
+    while todo:
+        at, (start, end), around = todo.pop()
+        if any(s is at and a == start and b == end for s, a, b in held):
+            raise NotProven
+        held.append((at, start, end))
+        toks, lets = at.toks, let_bindings(at, *around)
+        if any(toks[i].text == ";" for i in range(start, end)):
+            raise NotProven   # statements inside: a router built there need not be the value
+        for i in range(start, end):
+            name, before = toks[i].text, toks[i - 1].text
+            after = toks[i + 1].text if i + 1 < len(toks) else ""
+            if toks[i].kind != "ident" or before == ".":
+                continue
+            if name in lets and after != "::" and before != "::":
+                if len(lets[name]) != 1:
+                    raise NotProven
+                used_once(at, around, name)
+                todo.append((at, lets[name][0], around))
+                continue
+            if after != "(":
+                continue
+            where = [at]
+            if before == "::":
+                outer = toks[i - 4].text if i >= 4 and toks[i - 3].text == "::" else ""
+                if outer not in ("", "crate", "self", "super"):
+                    continue   # another crate's module
+                where = [s for s in sources if module_name(s.path) == toks[i - 2].text]
+            if len(where) == 1 and len(where[0].bodies.get(name, [])) == 1:
+                found = where[0].bodies[name][0]
+                if any(toks_.text in ("route", "merge") for toks_ in where[0].toks[slice(*found)]):
+                    called_once(sources, where[0], name)
+                    todo.append((where[0], returned(where[0].toks, *found), found))
+    return held
+
+
+def nest_prefix(sources: list[Source]) -> tuple[str, list]:
+    """(the prefix of the one nest that holds every route, [(file, index of its `nest`)]), else ("", [])."""
+    calls = [(s, i) for s in sources for i, t in enumerate(s.toks[:-1])
+             if t.text == "nest" and i and s.toks[i - 1].text == "." and s.toks[i + 1].text == "("]
+    if len(calls) != 1:
+        return "", []
+    src, i = calls[0]
     try:
-        toks, test_modules = strip_tests(tokens(source))
-        scope = scopes(toks)
-        modules = {i for i, t in enumerate(toks) if t.text == "{" and i >= 2 and toks[i - 2].text == "mod"}
-        consts = constants(toks, scope), imports(toks, scope), modules
-    except Unreadable as e:
-        return [], [(e.line, e.reason)], []
+        close = close_of(src.toks, i + 1)
+        args = split_args(src.toks[i + 2:close])
+        around = [b for found in src.bodies.values() for b in found if b[0] < i < b[1]]
+        if len(args) != 2 or not around:
+            return "", []
+        prefix = path_value(args[0], src.consts, src.scope[i], src.toks[i].line)
+        argument = (i + 2 + len(args[0]) + 1, close)
+        held = held_by(sources, src, argument, max(around))
+    except (Unreadable, NotProven):
+        return "", []
+    registers = [(s, j) for s in sources for j, t in enumerate(s.toks[:-1])
+                 if t.text in ("route", "merge") and j and s.toks[j - 1].text == "." and s.toks[j + 1].text == "("]
+    inside = [any(s is h and a <= j < b for h, a, b in held) for s, j in registers]
+    holds_a_route = any(ok and s.toks[j].text == "route" for ok, (s, j) in zip(inside, registers))
+    if not prefix.startswith("/") or prefix.endswith("/") or not all(inside) or not holds_a_route:
+        return "", []
+    return prefix, calls
+
+
+def read_file(src: Source, prefix: str, nests: list) -> tuple[list[dict], list[tuple[int, str]]]:
+    routes, problems = [], []
+    path, toks, scope, consts = src.path, src.toks, src.scope, src.consts
     for i, t in enumerate(toks):
         if t.kind != "ident" or i + 1 >= len(toks) or toks[i + 1].text != "(":
             continue
@@ -359,7 +542,7 @@ def read_file(path: Path, source: str) -> tuple[list[dict], list[tuple[int, str]
         if before == "::" and i >= 2:
             if t.text in NESTING or (t.text == "route" and toks[i - 2].text in ("Router", ">")):
                 problems.append((t.line, f"Router::{t.text}(..) is not read: write it as .route(path, methods)"))
-        if before != ".":
+        if before != "." or any(s is src and j == i for s, j in nests):
             continue
         if t.text in UNREADABLE or t.text.startswith("typed_") or (t.text == "routes" and toks[i + 2].text != ")"):
             problems.append((t.line, f".{t.text}(..) is not read: its routes would be missing from the list"))
@@ -370,10 +553,11 @@ def read_file(path: Path, source: str) -> tuple[list[dict], list[tuple[int, str]
                     raise Unreadable(t.line, f".route(..) with {len(args)} argument(s) is not read")
                 value = path_value(args[0], consts, scope[i], t.line)
                 for method in methods_of(args[1], t.line):
-                    routes.append({"method": method, "path": value, "location": f"{path.as_posix()}:{t.line}"})
+                    full = prefix + (value if value != "/" or not prefix else "")
+                    routes.append({"method": method, "path": full, "location": f"{path.as_posix()}:{t.line}"})
             except Unreadable as e:
                 problems.append((e.line, e.reason))
-    return routes, problems, test_modules
+    return routes, problems
 
 
 def left_out(folder: Path, parts: tuple) -> bool:
@@ -407,13 +591,24 @@ def main(folders: list[str]) -> int:
             print(f"axum_routes: no folder {folder}", file=sys.stderr)
             return 2
         files += source_files(Path(folder))
-    read = {f: read_file(f, f.read_text(encoding="utf-8")) for f in files}
-    test_only = [(children_of(f), name) for f, (_, _, modules) in read.items() for name in modules]
+    sources, broken = [], []
     for f in files:
-        if any(f == parent / f"{name}.rs" or (parent / name) in f.parents for parent, name in test_only):
-            del read[f]
-    problems = [f"{f.as_posix()}:{line}: {reason}" for f, (_, found, _) in read.items() for line, reason in found]
-    routes = [r for found, _, _ in read.values() for r in found]
+        try:
+            sources.append(parse(f, f.read_text(encoding="utf-8")))
+        except Unreadable as e:
+            broken.append((f, e.line, e.reason))
+    test_only = [(children_of(s.path), name) for s in sources for name in s.test_modules]
+
+    def in_tests(f: Path) -> bool:
+        return any(f == parent / f"{name}.rs" or (parent / name) in f.parents for parent, name in test_only)
+
+    sources = [s for s in sources if not in_tests(s.path)]
+    broken = [b for b in broken if not in_tests(b[0])]
+    prefix, nests = ("", []) if broken else nest_prefix(sources)
+    read = [(s.path, read_file(s, prefix, nests)) for s in sources]
+    problems = [f"{f.as_posix()}:{line}: {reason}" for f, line, reason in broken]
+    problems += [f"{f.as_posix()}:{line}: {reason}" for f, (_, found) in read for line, reason in found]
+    routes = [r for _, (found, _) in read for r in found]
     if problems:
         print("\n".join(problems), file=sys.stderr)
         print(f"axum_routes: {len(problems)} place(s) could not be read, so no list is printed", file=sys.stderr)

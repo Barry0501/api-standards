@@ -282,3 +282,82 @@ def test_axum_test_only_child_module_of_a_file_is_resolved_under_its_folder(tmp_
 def test_an_unedited_go_recipe_does_not_report_its_sample_routes(name):
     source = (rr.RECIPES_DIR / name / "main.go").read_text()
     assert "const sample = true" in source and "if sample {" in source
+
+
+NESTED = {
+    "lib.rs": '''
+const PREFIX: &str = "/api/v1";
+pub fn router(state: AppState) -> Router {
+    let public = Router::new().route("/health", get(health)).route("/", get(root));
+    let private = protect(Router::new().route("/auth/me", get(me)).merge(users::routes()), state.clone());
+    let api = public.merge(private).with_state(state);
+    apply_guards(Router::new().nest(PREFIX, api))
+}
+''',
+    "users.rs": '''
+pub fn routes() -> Router<AppState> {
+    let reads = Router::new().route("/users", get(list));
+    reads.merge(writes())
+}
+fn writes() -> Router<AppState> { Router::new().route("/users/{user_id}", patch(update)) }
+''',
+}
+
+
+def test_axum_reads_one_nest_that_holds_every_route(tmp_path):
+    assert listed(axum(tmp_path, NESTED)) == [
+        "GET /api/v1", "GET /api/v1/auth/me", "GET /api/v1/health", "GET /api/v1/users",
+        "PATCH /api/v1/users/{user_id}"]
+
+
+@pytest.mark.parametrize("extra", [
+    {"main.rs": 'fn main() { router(s).route("/metrics", get(m)); }'},
+    {"main.rs": "fn main() { router(s).merge(users::routes()); }"},
+    {"main.rs": 'fn main() { let other = Router::new().nest("/v2", users::routes()); }'},
+    {"docs.rs": 'pub fn pages() -> Router { Router::new().route("/docs", get(d)) }'},
+])
+def test_axum_refuses_a_nest_it_cannot_prove_holds_every_route(tmp_path, extra):
+    p = axum(tmp_path, {**NESTED, **extra})
+    assert p.returncode == 1 and not p.stdout
+    assert "nest" in p.stderr
+
+
+R = 'fn r(p: &str) -> Router { Router::new().route("/x", get(h)) }'
+
+
+def one(p):
+    return f'Router::new().route("{p}", get(h))'
+
+
+@pytest.mark.parametrize("files", [
+    # served with and without the prefix
+    {"a.rs": f'fn app() -> Router {{ let api = {one("/u")}; api.clone().nest("/api", api) }}'},
+    {"a.rs": f'fn app() -> Router {{ let api = {one("/u")}; Router::new().nest("/api", api.clone()).fallback_service(api) }}'},
+    {"a.rs": 'fn app() { let a = Router::new().nest("/api", health::routes()); join(serve(a), serve(health::routes())); }',
+     "health.rs": f'pub fn routes() -> Router {{ {one("/health")} }}'},
+    {"a.rs": f'fn app() -> Router {{ let api = {one("/u")}; if p {{ Router::new().nest("/api", api) }} else {{ api }} }}'},
+    # one name, two routers
+    {"a.rs": f'fn app() {{ let app = {one("/m")}; spawn(serve(app)); let app = {one("/u")}; let app = Router::new().nest("/api", app); }}'},
+    {"a.rs": f'fn app() {{ let api = {one("/u")}; let a = Router::new().nest("/api", api); let api = {one("/m")}; serve(a, api); }}'},
+    # a router a called function does not return
+    {"a.rs": f'fn app() -> Router {{ Router::new().nest("/api", routes()) }}\nfn routes() -> Router {{ let i = {one("/m")}; spawn(serve(i)); {one("/u")} }}'},
+    {"a.rs": f'fn app() -> Router {{ Router::new().nest("/api", routes()) }}\nfn routes() -> Router {{ if d {{ spawn(serve({one("/m")})) }} {one("/u")} }}'},
+    # another crate's module of the same name, and an imported function used elsewhere
+    {"a.rs": 'fn app() -> Router { Router::new().nest("/api", common::docs::routes()) }',
+     "docs.rs": f'pub fn routes() -> Router {{ {one("/docs")} }}'},
+    {"a.rs": 'fn app() -> Router { Router::new().nest("/api", users::routes()) }',
+     "users.rs": f'pub fn routes() -> Router {{ {one("/u")} }}',
+     "main.rs": "use users::routes;\nfn main() { serve(routes()); }"},
+    # other ways a function or a router is used a second time
+    {"a.rs": 'use crate::health::{routes as h};\nfn app() { let a = Router::new().nest("/api", health::routes()); join(serve(a), serve(h())); }',
+     "health.rs": f'pub fn routes() -> Router {{ {one("/health")} }}'},
+    {"a.rs": f'fn app() {{ let a = Router::new().nest("/api", routes()); join(serve(a), serve_with(routes)); }}\nfn routes() -> Router {{ {one("/health")} }}'},
+    {"a.rs": f'fn app() {{ let a = Router::new().nest("/api", routes()); join(serve(a), serve(routes::<()>())); }}\nfn routes<S>() -> Router<S> {{ {one("/health")} }}'},
+    {"a.rs": f'fn app() {{ let mut api = {one("/health")}; spawn(&mut api); serve(Router::new().nest("/api", api)); }}'},
+    # axum keeps the trailing slash
+    {"a.rs": f'fn app() -> Router {{ Router::new().nest("/api/", {one("/")}) }}'},
+])
+def test_axum_refuses_a_nest_that_would_give_a_wrong_list(tmp_path, files):
+    p = axum(tmp_path, files)
+    assert p.returncode == 1 and not p.stdout, p.stdout
+    assert "nest" in p.stderr
